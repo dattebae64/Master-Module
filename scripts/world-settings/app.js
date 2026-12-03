@@ -1,0 +1,163 @@
+import {placeSettingsWindow} from "../window-position.js";
+import {Constants as C, ROOT} from "../requests/constants.js";
+import {applySettings, collectProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
+const prefix = `${C.ID}.worldSettings`;
+const label = key => game.i18n.localize(`${prefix}.${key}`);
+const format = (key, vars) => game.i18n.format(`${prefix}.${key}`, vars);
+const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
+
+export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+        id: "master-module-world-settings",
+        classes: ["world-settings"],
+        position: {width: 720, height: "auto"},
+        window: {title: `${prefix}.title`, resizable: true, contentClasses: ["standard-form"]},
+        actions: {
+            exportSettings: WorldSettingsApp.exportSettings,
+            applySettings: WorldSettingsApp.applySelected,
+            downloadBackup: WorldSettingsApp.backup,
+            manageModules: WorldSettingsApp.manageModules,
+            reload: WorldSettingsApp.reload
+        }
+    };
+
+    static PARTS = {body: {template: `${ROOT}/templates/world-settings.hbs`}};
+
+    profile = null;
+    backup = null;
+    result = null;
+    busy = false;
+    filename = "";
+    error = "";
+
+    async _prepareContext() {
+        const context = {
+            busy: this.busy, error: this.error, filename: this.filename, imported: Boolean(this.profile),
+            result: this.result, hasBackup: Boolean(this.backup?.settings.length),
+            canManageModules: game.user.can("SETTINGS_MODIFY")
+        };
+        if (!this.profile) return context;
+
+        const plan = planImport(this.profile);
+        const groups = new Map();
+        for (const item of plan.changes) {
+            const {namespace, key, scope, id} = item;
+            const group = groups.get(namespace) ?? {id: namespace, items: []};
+            group.items.push({id, key, scope: label(`scope.${scope}`)});
+            groups.set(namespace, group);
+        }
+        context.groups = [...groups.values()].sort((a, b) => a.id.localeCompare(b.id));
+        context.summary = format("preview", {
+            changes: plan.changes.length, unchanged: plan.unchanged, skipped: plan.skipped.length
+        });
+        context.hasChanges = Boolean(plan.changes.length);
+        context.skipped = issues(plan.skipped);
+        context.missing = plan.missing;
+        context.inactive = plan.inactive;
+        context.sourceWorld = typeof this.profile.source.world === "string" ? this.profile.source.world : "";
+        const sourceSystem = this.profile.source.system;
+        if (typeof sourceSystem === "string" && sourceSystem !== game.system.id) {
+            context.otherSystem = format("otherSystem", {source: sourceSystem, target: game.system.id});
+        }
+        return context;
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        placeSettingsWindow(this);
+        const part = this.element.querySelector(".mw-content");
+        part.addEventListener("toggle", () => placeSettingsWindow(this), {capture: true});
+        part.addEventListener("change", event => {
+            const input = event.target;
+            if (input.matches("[data-profile-file]")) {
+                if (input.files[0]) this.loadFile(input.files[0]).catch(console.error);
+            } else if (input.matches("[data-group]")) {
+                for (const item of input.closest(".mw-group").querySelectorAll("[data-setting]")) item.checked = input.checked;
+            } else if (input.matches("[data-setting]")) {
+                const group = input.closest(".mw-group");
+                const items = [...group.querySelectorAll("[data-setting]")];
+                const checked = items.filter(item => item.checked).length;
+                const toggle = group.querySelector("[data-group]");
+                toggle.checked = checked === items.length;
+                toggle.indeterminate = checked > 0 && checked < items.length;
+            }
+            const apply = part.querySelector('[data-action="applySettings"]');
+            if (apply) apply.disabled = this.busy || !part.querySelector("[data-setting]:checked");
+        });
+    }
+
+    async loadFile(file) {
+        if (this.busy) return;
+        this.busy = true;
+        this.error = "";
+        this.profile = null;
+        this.result = null;
+        this.filename = file.name;
+        try {
+            this.profile = readProfile(await file.text());
+        } catch (error) {
+            this.error = label(`error.${["unsupportedVersion", "duplicateSettings"].includes(error.message) ? error.message : "invalidFile"}`);
+        } finally {
+            this.busy = false;
+        }
+        await this.render();
+    }
+
+    static exportSettings() {
+        try {
+            const {profile, unreadable} = collectProfile();
+            downloadProfile(profile);
+            if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+            ui.notifications.error(label("error.exportFailed"));
+        }
+    }
+
+    static async applySelected() {
+        if (this.busy || !this.profile) return;
+        const selected = new Set([...this.element.querySelectorAll("[data-setting]:checked")].map(input => input.value));
+        const changes = planImport(this.profile).changes.filter(item => selected.has(item.id));
+        if (!changes.length) return;
+        this.busy = true;
+        this.element.querySelector("[data-profile-file]").disabled = true;
+        this.element.querySelector('[data-action="applySettings"]').disabled = true;
+        const previousBackup = this.backup;
+        try {
+            const {backup, applied, failed} = await applySettings(changes);
+            if (previousBackup) {
+                const saved = new Set(previousBackup.settings.map(item => `${item.namespace}.${item.key}`));
+                backup.settings = previousBackup.settings.concat(backup.settings.filter(item => !saved.has(`${item.namespace}.${item.key}`)));
+            }
+            this.backup = backup;
+            this.result = {summary: format("applied", {applied, failed: failed.length}), failed: issues(failed)};
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+            this.error = label("error.applyFailed");
+        } finally {
+            this.busy = false;
+            await this.render();
+        }
+    }
+
+    static backup() {
+        if (this.backup?.settings.length) downloadProfile(this.backup, "before-import");
+    }
+
+    static manageModules() {
+        if (game.user.can("SETTINGS_MODIFY")) new foundry.applications.sidebar.apps.ModuleManagement().render({force: true});
+    }
+
+    static reload() {
+        if (!this.busy) window.location.reload();
+    }
+}
+
+Hooks.once("init", () => {
+    game.settings.registerMenu(C.ID, "worldSettings", {
+        name: `${prefix}.title`, label: `${prefix}.open`,
+        hint: `${prefix}.hint`, icon: "fa-solid fa-right-left", type: WorldSettingsApp, restricted: false
+    });
+});

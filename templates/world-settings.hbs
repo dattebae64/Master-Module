@@ -1,0 +1,76 @@
+<div class="mw-content">
+    <div class="mw-transfer">
+        <button type="button" data-action="exportSettings" {{#if busy}}disabled{{/if}}>
+            <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.export"}}
+        </button>
+        <label class="mw-file">
+            <span>{{localize "master-module.worldSettings.load"}}</span>
+            <input type="file" data-profile-file accept=".json,application/json" {{#if busy}}disabled{{/if}}>
+        </label>
+    </div>
+    {{#if error}}<p class="mw-notice" role="alert">{{error}}</p>{{/if}}
+    {{#if result}}
+        <section class="mw-summary">
+            <p role="status">{{result.summary}}</p>
+            {{#if result.failed}}
+                <ul class="mw-issues">
+                    {{#each result.failed}}<li><code>{{id}}</code> <span>{{reason}}</span></li>{{/each}}
+                </ul>
+            {{/if}}
+            <div class="mw-actions">
+                {{#if hasBackup}}<button type="button" data-action="downloadBackup">{{localize "master-module.worldSettings.backup"}}</button>{{/if}}
+                <button type="button" data-action="reload">{{localize "master-module.worldSettings.reload"}}</button>
+            </div>
+        </section>
+    {{/if}}
+    {{#if imported}}
+        <section class="mw-review">
+            <header>
+                <h2>{{#if sourceWorld}}{{sourceWorld}}{{else}}{{filename}}{{/if}}</h2>
+                <p>{{summary}}</p>
+                {{#if otherSystem}}<p class="mw-notice">{{otherSystem}}</p>{{/if}}
+            </header>
+            {{#if inactive.length}}
+                <details>
+                    <summary>{{localize "master-module.worldSettings.inactive"}} ({{inactive.length}})</summary>
+                    <ul>{{#each inactive}}<li>{{this}}</li>{{/each}}</ul>
+                    {{#if canManageModules}}<button type="button" data-action="manageModules">{{localize "master-module.worldSettings.manageModules"}}</button>{{/if}}
+                </details>
+            {{/if}}
+            {{#if missing.length}}
+                <details>
+                    <summary>{{localize "master-module.worldSettings.missing"}} ({{missing.length}})</summary>
+                    <ul>{{#each missing}}<li><code>{{this}}</code></li>{{/each}}</ul>
+                </details>
+            {{/if}}
+            {{#if skipped.length}}
+                <details>
+                    <summary>{{localize "master-module.worldSettings.skipped"}} ({{skipped.length}})</summary>
+                    <ul class="mw-issues">
+                        {{#each skipped}}<li><code>{{id}}</code> <span>{{reason}}</span></li>{{/each}}
+                    </ul>
+                </details>
+            {{/if}}
+            {{#if hasChanges}}
+                <div class="mw-groups">
+                    {{#each groups}}
+                        <div class="mw-group">
+                            <label class="mw-package"><input type="checkbox" data-group checked> {{id}}</label>
+                            <details>
+                                <summary>{{localize "master-module.worldSettings.settings"}} ({{items.length}})</summary>
+                                {{#each items}}
+                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}" checked> <span>{{key}}</span> <small>{{scope}}</small></label>
+                                {{/each}}
+                            </details>
+                        </div>
+                    {{/each}}
+                </div>
+                <footer class="mw-actions">
+                    <button type="button" data-action="applySettings" {{#if busy}}disabled{{/if}}>
+                        <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.worldSettings.apply"}}
+                    </button>
+                </footer>
+            {{/if}}
+        </section>
+    {{/if}}
+</div>

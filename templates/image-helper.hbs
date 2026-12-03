@@ -1,0 +1,40 @@
+<div class="image-helper">
+    <p class="ih-status" role="status" {{#unless missingImage}}hidden{{/unless}}>
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        {{localize "master-module.imageHelper.imageDoesntExistTooltip"}}
+    </p>
+    <label class="ih-box">
+        <span>{{localize "master-module.imageHelper.useForRequests"}}</span>
+        <select class="ih-select">
+            {{#each options}}
+                <option value="{{key}}"{{#if selected}} selected{{/if}}>{{name}}</option>
+            {{/each}}
+        </select>
+    </label>
+    <div class="ih-box ih-actor-box" {{#unless useActor}}hidden{{/unless}}
+         title="{{localize "master-module.imageHelper.choosenActorTooltip"}}">
+        <span>{{actorLabel}}</span>
+        <div class="ih-actor">
+            {{#if hasActor}}
+                {{#if imagePath}}<img src="{{imagePath}}" alt="">{{/if}}
+                <span>{{name}}</span>
+            {{else}}
+                <span>{{localize "master-module.imageHelper.actorDropArea"}}</span>
+            {{/if}}
+        </div>
+    </div>
+    <div class="ih-box">
+        <label for="master-request-image">{{localize "master-module.imageHelper.imagePath"}}</label>
+        <div class="ih-filepicker-body">
+            <input id="master-request-image" type="text" class="ih-image-path" value="{{imagePath}}" {{#unless isCustom}}readonly{{/unless}}>
+            <button type="button" class="ih-filepicker" {{#unless isCustom}}hidden{{/unless}}
+                    aria-label="{{localize "FILES.BrowseTooltip"}}" title="{{localize "FILES.BrowseTooltip"}}">
+                <i class="fa-solid fa-file-import" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <label class="ih-box">
+        <span>{{localize "master-module.imageHelper.imageName"}}</span>
+        <input type="text" class="ih-name" value="{{name}}" {{#unless isCustom}}readonly{{/unless}}>
+    </label>
+</div>

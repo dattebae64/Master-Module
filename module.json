@@ -1,0 +1,43 @@
+{
+  "id": "master-module",
+  "title": "Master Module",
+  "description": "Advanced Requests, color presets, and World Settings transfer. Supports optional integration with Dice So Nice.",
+  "version": "1.2.0",
+  "compatibility": {
+    "minimum": "14",
+    "maximum": "14"
+  },
+  "authors": [
+    {
+      "name": "Alexander"
+    },
+    {
+      "name": "Nazgob",
+      "url": "https://github.com/JabaNazgob/FoundryVTT-Advanced-requests"
+    },
+    {
+      "name": "Grok"
+    }
+  ],
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    "styles/requests.css",
+    "styles/settings-menus.css",
+    "styles/color-presets.css",
+    "styles/world-settings.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "language/en.json"
+    },
+    {
+      "lang": "ru",
+      "name": "Русский",
+      "path": "language/ru.json"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+.master-settings-menu .window-content {
+  min-height: 0;
+}
+
+.master-settings-menu .master-settings-body {
+  display: grid;
+  gap: 12px;
+}
+
+.master-settings-menu .master-settings-fields {
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-inline-end: 4px;
+}

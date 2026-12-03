@@ -1,0 +1,239 @@
+import {Constants as C} from "../requests/constants.js";
+
+// Keep the original format identifier so existing profile files still work.
+const PROFILE_FORMAT = "master-world";
+export const SCOPES = ["world", "user", "client"];
+
+const excluded = new Set([
+    "core.moduleConfiguration", "core.worldTime",
+    "master-module.queue", "master-module.requestMigrationworld", "master-module.requestMigrationclient",
+    "advanced-requests.queue"
+]);
+
+const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const moduleID = /^[a-z0-9][a-z0-9_-]*$/i;
+const prohibited = new Set(["__proto__", "prototype", "constructor"]);
+const validID = id => typeof id === "string" && moduleID.test(id) && !prohibited.has(id);
+const copy = value => JSON.parse(JSON.stringify(value));
+
+function isPortable(namespace, key) {
+    return namespace !== PROFILE_FORMAT && !excluded.has(`${namespace}.${key}`);
+}
+
+function supportedScope(scope) {
+    return SCOPES.includes(scope);
+}
+
+function writable(scope) {
+    return scope !== "world" || game.user.can("SETTINGS_MODIFY");
+}
+
+function registry() {
+    return game.settings.settings;
+}
+
+function profileHeader() {
+    return {
+        format: PROFILE_FORMAT, version: 1, exportedAt: new Date().toISOString(),
+        source: {world: game.world.title, system: game.system.id, core: game.version},
+        modules: Array.from(game.modules.values()).filter(module => module.active && module.id !== PROFILE_FORMAT).map(module => module.id)
+    };
+}
+
+export function collectProfile() {
+    const settings = [];
+    const unreadable = [];
+    for (const config of registry().values()) {
+        const {namespace, key, scope} = config;
+        if (!isPortable(namespace, key) || !supportedScope(scope) || !writable(scope)) continue;
+        try {
+            const value = game.settings.get(namespace, key);
+            if (value !== undefined) settings.push({namespace, key, scope, value: copy(value)});
+            else unreadable.push(`${namespace}.${key}`);
+        } catch {
+            unreadable.push(`${namespace}.${key}`);
+        }
+    }
+    return {profile: {...profileHeader(), settings}, unreadable};
+}
+
+function legacyEntries(groups, scope) {
+    const entries = [];
+    for (const [namespace, settings] of Object.entries(groups)) {
+        if (!isRecord(settings)) throw new Error("invalidFile");
+        for (const [key, value] of Object.entries(settings)) entries.push({namespace, key, value, scope});
+    }
+    return entries;
+}
+
+function parseInput(data) {
+    if (Array.isArray(data)) {
+        // Forien settings exports also contain account data and compendium folder documents.
+        const settings = [];
+        let modules = [];
+        for (const entry of data) {
+            if (typeof entry?.key !== "string" || typeof entry.value !== "string") continue;
+            const dot = entry.key.indexOf(".");
+            if (dot < 1) throw new Error("invalidFile");
+            let value;
+            try { value = JSON.parse(entry.value); }
+            catch { throw new Error("invalidFile"); }
+            if (entry.key === "core.moduleConfiguration" && isRecord(value)) {
+                modules = Object.keys(value).filter(id => value[id] === true);
+            }
+            settings.push({
+                namespace: entry.key.slice(0, dot), key: entry.key.slice(dot + 1),
+                scope: registry().get(entry.key)?.scope ?? null, value
+            });
+        }
+        if (!settings.length) throw new Error("invalidFile");
+        return {settings, modules, forien: true};
+    }
+    if (!isRecord(data)) throw new Error("invalidFile");
+    if (data.format === PROFILE_FORMAT) {
+        if (data.version !== 1) throw new Error("unsupportedVersion");
+        if (!Array.isArray(data.settings)) throw new Error("invalidFile");
+        return data;
+    }
+    if (Array.isArray(data.modules) && isRecord(data.settings)) {
+        // World Setting Sync stores one dictionary per namespace and only world settings.
+        return {modules: data.modules, settings: legacyEntries(data.settings, "world")};
+    }
+    throw new Error("invalidFile");
+}
+
+export function readProfile(text) {
+    let data;
+    try {
+        data = JSON.parse(text.replace(/^\uFEFF/, ""));
+    } catch {
+        throw new Error("invalidFile");
+    }
+    const profile = parseInput(data);
+    const identities = new Set();
+    for (const entry of profile.settings) {
+        if (!isRecord(entry) || !validID(entry.namespace) || typeof entry.key !== "string" || !entry.key
+            || entry.key.split(".").some(part => prohibited.has(part) || !part)
+            || (!supportedScope(entry.scope) && !(profile.forien === true && Array.isArray(data) && entry.scope === null))
+            || !Object.hasOwn(entry, "value")) throw new Error("invalidFile");
+        const id = `${entry.namespace}.${entry.key}`;
+        if (identities.has(id)) throw new Error("duplicateSettings");
+        identities.add(id);
+    }
+    return {
+        settings: profile.settings,
+        modules: Array.isArray(profile.modules) ? [...new Set(profile.modules.filter(validID))] : [],
+        source: isRecord(profile.source) ? profile.source : {}
+    };
+}
+
+function canonical(value) {
+    return JSON.stringify(value, (_, item) => isRecord(item)
+        ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
+}
+
+function validValue(config, value) {
+    const pending = [value];
+    while (pending.length) {
+        const item = pending.pop();
+        if (!item || typeof item !== "object") continue;
+        for (const [key, nested] of Object.entries(item)) {
+            if (prohibited.has(key)) return false;
+            pending.push(nested);
+        }
+    }
+
+    const type = config.type;
+    if (value === null) return config.default === null || ![Boolean, Number, String, Array].includes(type);
+    if (type === Boolean) return typeof value === "boolean";
+    if (type === Number) {
+        const {min = -Infinity, max = Infinity} = config.range ?? {};
+        return Number.isFinite(value) && value >= min && value <= max;
+    }
+    if (type === String) return typeof value === "string" && (!isRecord(config.choices) || Object.hasOwn(config.choices, value));
+    if (type === Array) return Array.isArray(value);
+    if (type === Object) return isRecord(value);
+    return true;
+}
+
+function destinationValue(entry, current) {
+    if (entry.namespace !== "core" || entry.key !== "compendiumConfiguration" || !isRecord(entry.value)) {
+        return entry.value;
+    }
+    const value = copy(entry.value);
+    for (const [pack, settings] of Object.entries(value)) {
+        if (!isRecord(settings) || !settings.folder || game.folders?.get(settings.folder)?.type === "Compendium") continue;
+        const existing = current?.[pack]?.folder;
+        settings.folder = game.folders?.get(existing)?.type === "Compendium" ? existing : null;
+    }
+    return value;
+}
+
+function inspectSetting(entry) {
+    const {namespace, key, scope, value} = entry;
+    const id = `${namespace}.${key}`;
+    const config = registry().get(id);
+    if (!isPortable(namespace, key)) return {id, reason: "excluded"};
+    if (!config) return {id, reason: "unregistered"};
+    if (config.scope !== scope) return {id, reason: "scopeChanged"};
+    if (!writable(scope)) return {id, reason: "noPermission"};
+    if (!validValue(config, value)) return {id, reason: "invalidValue"};
+    try {
+        const current = game.settings.get(namespace, key);
+        const incoming = destinationValue(entry, current);
+        return {id, current, incoming, same: canonical(current) === canonical(incoming)};
+    } catch {
+        return {id, reason: "readFailed"};
+    }
+}
+
+export function planImport(profile) {
+    const changes = [];
+    const skipped = [];
+    let unchanged = 0;
+    for (const entry of profile.settings) {
+        const {id, reason, same} = inspectSetting(entry);
+        if (reason) skipped.push({id, reason});
+        else if (same) unchanged++;
+        else changes.push({...entry, id});
+    }
+    const inactive = [];
+    const missing = [];
+    for (const id of profile.modules) {
+        if (id === PROFILE_FORMAT) continue;
+        const module = game.modules.get(id);
+        if (!module) missing.push(id);
+        else if (!module.active) inactive.push(module.title ?? id);
+    }
+    return {changes, skipped, unchanged, inactive, missing};
+}
+
+export async function applySettings(entries) {
+    const backup = {...profileHeader(), settings: []};
+    const failed = [];
+    let applied = 0;
+    for (const entry of entries) {
+        const {namespace, key, scope} = entry;
+        const {id, reason, current, incoming, same} = inspectSetting(entry);
+        if (reason) {
+            failed.push({id, reason});
+            continue;
+        }
+        if (same) continue;
+        try {
+            if (current !== undefined) backup.settings.push({namespace, key, scope, value: copy(current)});
+            await game.settings.set(namespace, key, copy(incoming));
+            applied++;
+        } catch (error) {
+            console.error(`${C.ID} | World Settings | ${id}`, error);
+            failed.push({id, reason: "writeFailed"});
+        }
+    }
+    return {backup, applied, failed};
+}
+
+export function downloadProfile(profile, kind = "settings") {
+    const world = String(game.world.id).replace(/[^a-z0-9_-]/gi, "-");
+    const date = new Date().toISOString().replace(/[:.]/g, "-");
+    foundry.utils.saveDataToFile(JSON.stringify(profile, null, 2), "application/json", `world-settings-${world}-${kind}-${date}.json`);
+}

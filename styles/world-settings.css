@@ -1,0 +1,59 @@
+.world-settings .window-content { overflow: auto; }
+
+.world-settings :is(.mw-content, .mw-review, .mw-summary) {
+  display: grid;
+  gap: 12px;
+}
+
+.world-settings :is(.mw-transfer, .mw-actions, .mw-file) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.world-settings .mw-transfer { justify-content: space-between; }
+.world-settings .mw-file input { max-width: 260px; }
+.world-settings .mw-actions { justify-content: flex-end; }
+
+.world-settings :is(h2, p) { margin: 0; }
+.world-settings h2 { overflow-wrap: anywhere; }
+
+.world-settings .mw-groups {
+  max-height: min(45vh, 380px);
+  overflow: auto;
+  border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.world-settings .mw-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 8px;
+  padding: 4px 0;
+  border-block-end: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.world-settings .mw-group:last-child { border-block-end: 0; }
+
+.world-settings :is(.mw-package, .mw-item) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+
+.world-settings .mw-item small { margin-inline-start: auto; }
+.world-settings summary { cursor: pointer; padding-block: 4px; }
+.world-settings .mw-issues { max-height: 20vh; overflow: auto; overflow-wrap: anywhere; }
+.world-settings .mw-issues span { color: var(--color-text-secondary, inherit); }
+
+.world-settings .mw-notice {
+  padding: 8px;
+  border-inline-start: 2px solid var(--color-warm-2, #a87d40);
+}
+
+.world-settings .mw-content {
+  max-height: 75vh;
+  overflow-y: auto;
+}

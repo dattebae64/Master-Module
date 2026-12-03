@@ -1,12 +1,35 @@
-# Master Module 1.2.0
+# Master Module
 
-Модуль для Foundry VTT 14, объединяющий Advanced Requests, Color Presets и World Settings.
+**Foundry VTT 14** · Версия **1.2.0** · Русский / English
 
-## Установка
+Три инструмента для ГМа в одном модуле: очередь заявок, палитры папок и перенос настроек между мирами.
 
-1. Распакуйте папку `master-module` в `Data/modules` пользовательских данных Foundry. Путь к манифесту должен получиться `Data/modules/master-module/module.json`.
-2. Перезапустите Foundry. В нужном мире отключите **Advanced Requests** и **D&D Folder Color Presets**, затем включите **Master Module**.
-3. Войдите в мир как ГМ. При первом запуске модуль переносит сохранённую очередь и настройки мира. Клиентские настройки переносятся на каждом устройстве из того браузера или приложения, где они были сохранены.
+## Ссылка на манифест
+
+Нажмите кнопку копирования в правом верхнем углу блока:
+
+```text
+https://raw.githubusercontent.com/dattebae64/Master-Module/refs/heads/main/module.json
+```
+
+[Открыть `module.json` на GitHub](module.json)
+
+> Репозиторий приватный. Ссылка ведёт на манифест ветки `main` и требует доступа к репозиторию. Это не ссылка для автоматической установки: в манифесте пока нет URL пакета `download`. Для установки используйте шаги ниже.
+
+## Что входит в модуль
+
+| Инструмент | Возможности |
+| --- | --- |
+| **Advanced Requests** | Очередь заявок игроков с тремя приоритетами и отдельным плавающим окном. |
+| **Color Presets** | Готовые палитры для папок и других поддерживаемых полей цвета. |
+| **World Settings** | Экспорт и выборочный импорт настроек мира с возможностью отката. |
+
+## Установка вручную
+
+1. Скачайте исходники через **Code → Download ZIP** и распакуйте архив.
+2. Переименуйте папку с `module.json` в `master-module` и поместите её в `Data/modules` пользовательских данных Foundry. Итоговый путь: `Data/modules/master-module/module.json`.
+3. Перезапустите Foundry. В нужном мире отключите **Advanced Requests** и **D&D Folder Color Presets**, затем включите **Master Module**.
+4. Войдите в мир как ГМ. При первом запуске модуль переносит сохранённую очередь и настройки мира. Клиентские настройки переносятся отдельно там, где они были сохранены.
 
 ## Настройки
 
@@ -39,3 +62,11 @@ Advanced Requests — Nazgob. Исходные пресеты цветов — D
 - World Settings открывает профили прежнего Master World и читает параметры из JSON экспорта Forien’s Copy Environment и файлов `agnostic.json` / `dnd5e.json` World Setting Sync. Пользовательские документы из этих форматов пропускаются. Для переноса настроек из нескольких файлов импортируйте их по очереди.
 
 См. [Forien’s Copy Environment](https://foundryvtt.com/packages/forien-copy-environment) и [World Setting Sync](https://foundryvtt.com/packages/world-setting-sync).
+
+## Разработка
+
+См. [инструкцию по разработке](DEVELOPMENT.md). Базовая проверка манифеста, импортов, локализаций и синтаксиса:
+
+```sh
+node tools/check.mjs
+```

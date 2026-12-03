@@ -6,6 +6,7 @@ const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const prefix = `${C.ID}.worldSettings`;
 const label = key => game.i18n.localize(`${prefix}.${key}`);
 const format = (key, vars) => game.i18n.format(`${prefix}.${key}`, vars);
+const displayValue = value => JSON.stringify(value, null, 2) ?? "—";
 const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
 
 export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -15,6 +16,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         position: {width: 720, height: "auto"},
         window: {title: `${prefix}.title`, resizable: true, contentClasses: ["standard-form"]},
         actions: {
+            reviewExport: WorldSettingsApp.reviewExport,
             exportSettings: WorldSettingsApp.exportSettings,
             applySettings: WorldSettingsApp.applySelected,
             downloadBackup: WorldSettingsApp.backup,
@@ -26,6 +28,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static PARTS = {body: {template: `${ROOT}/templates/world-settings.hbs`}};
 
     profile = null;
+    exportDraft = null;
     backup = null;
     result = null;
     busy = false;
@@ -36,16 +39,22 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         const context = {
             busy: this.busy, error: this.error, filename: this.filename, imported: Boolean(this.profile),
             result: this.result, hasBackup: Boolean(this.backup?.settings.length),
-            canManageModules: game.user.can("SETTINGS_MODIFY")
+            canManageModules: game.user.can("SETTINGS_MODIFY"),
+            exportItems: this.exportDraft?.profile.settings.map(({namespace, key, scope}) => ({
+                id: `${namespace}.${key}`, scope: label(`scope.${scope}`)
+            }))
         };
         if (!this.profile) return context;
 
         const plan = planImport(this.profile);
         const groups = new Map();
         for (const item of plan.changes) {
-            const {namespace, key, scope, id} = item;
+            const {namespace, key, scope, id, current, incoming} = item;
             const group = groups.get(namespace) ?? {id: namespace, items: []};
-            group.items.push({id, key, scope: label(`scope.${scope}`)});
+            group.items.push({
+                id, key, scope: label(`scope.${scope}`),
+                current: displayValue(current), incoming: displayValue(incoming)
+            });
             groups.set(namespace, group);
         }
         context.groups = [...groups.values()].sort((a, b) => a.id.localeCompare(b.id));
@@ -83,6 +92,8 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 toggle.checked = checked === items.length;
                 toggle.indeterminate = checked > 0 && checked < items.length;
             }
+            const download = part.querySelector('[data-action="exportSettings"]');
+            if (download) download.disabled = this.busy || !part.querySelector("[data-export-setting]:checked");
             const apply = part.querySelector('[data-action="applySettings"]');
             if (apply) apply.disabled = this.busy || !part.querySelector("[data-setting]:checked");
         });
@@ -105,10 +116,26 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         await this.render();
     }
 
-    static exportSettings() {
+    static async reviewExport() {
+        if (this.busy) return;
         try {
+            this.exportDraft = this.exportDraft ? null : collectProfile();
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+            ui.notifications.error(label("error.exportFailed"));
+        }
+        await this.render();
+    }
+
+    static exportSettings() {
+        if (this.busy || !this.exportDraft) return;
+        try {
+            const selected = new Set([...this.element.querySelectorAll("[data-export-setting]:checked")].map(input => input.value));
+            if (!selected.size) return;
             const {profile, unreadable} = collectProfile();
-            downloadProfile(profile);
+            const settings = profile.settings.filter(({namespace, key}) => selected.has(`${namespace}.${key}`));
+            if (settings.length) downloadProfile({...profile, settings});
+            else ui.notifications.warn(label("error.exportFailed"));
             if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
@@ -124,13 +151,9 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.busy = true;
         this.element.querySelector("[data-profile-file]").disabled = true;
         this.element.querySelector('[data-action="applySettings"]').disabled = true;
-        const previousBackup = this.backup;
+        this.error = "";
         try {
             const {backup, applied, failed} = await applySettings(changes);
-            if (previousBackup) {
-                const saved = new Set(previousBackup.settings.map(item => `${item.namespace}.${item.key}`));
-                backup.settings = previousBackup.settings.concat(backup.settings.filter(item => !saved.has(`${item.namespace}.${item.key}`)));
-            }
             this.backup = backup;
             this.result = {summary: format("applied", {applied, failed: failed.length}), failed: issues(failed)};
         } catch (error) {

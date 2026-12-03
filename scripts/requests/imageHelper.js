@@ -1,6 +1,6 @@
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT, localize, report} from "./constants.js";
-import {getRequestData, hasRequestImage} from "./queue.js";
+import {getRequestData, hasRequestImage, isAllowedRequestImage} from "./queue.js";
 import {registerDiceWindow, unregisterDiceWindow} from "./dice-so-nice.js";
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 
@@ -30,7 +30,7 @@ export class ImageHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         const isCustom = source === "custom";
         const choices = game.settings.settings.get(`${C.ID}.useForRequests`).choices;
         return {
-            imagePath: data.img, name: data.name,
+            imagePath: data.img, showImage: isAllowedRequestImage(data.img), name: data.name,
             useActor, hasActor, isCustom,
             options: Object.entries(choices).map(([key, name]) => ({key, name, selected: key === source})),
             missingImage: !exists,

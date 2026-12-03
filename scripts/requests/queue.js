@@ -33,9 +33,20 @@ export function getRequestData(level = 0, source = game.settings.get(C.ID, "useF
     return {id: game.user.id, level, img: img || "", name: name || ""};
 }
 
+export function isAllowedRequestImage(path) {
+    if (typeof path !== "string" || !path.trim()) return false;
+    try {
+        const url = new URL(path, document.baseURI);
+        return (url.protocol === "https:" || url.protocol === "http:")
+            && url.origin === document.location.origin && !url.username && !url.password;
+    } catch {
+        return false;
+    }
+}
+
 export async function hasRequestImage(data) {
     // Validate the selected file, not a made-up actor type's default artwork.
-    if (!data.img || data.img === "icons/svg/mystery-man.svg") return false;
+    if (!isAllowedRequestImage(data.img) || data.img === "icons/svg/mystery-man.svg") return false;
     try { return await foundry.utils.srcExists(data.img); }
     catch { return false; }
 }
@@ -75,7 +86,9 @@ export function processOperation(operation, requesterId = game.user.id) {
         if (!isAuthority()) return false;
         const queue = applyOperation(getQueue(), operation);
         if (!queue) return false;
-        if (operation.action === "add" && !game.settings.get(C.ID, levels[operation.data.level])) return false;
+        if (operation.action === "add" && (
+            !isAllowedRequestImage(operation.data.img) || !game.settings.get(C.ID, levels[operation.data.level])
+        )) return false;
         const activated = operation.action === "remove" && requester.isGM && operation.activate === true;
         const options = {
             changes: [operation.action === "add" ? "addRequest" : "deleteRequest"],
@@ -89,9 +102,14 @@ export function processOperation(operation, requesterId = game.user.id) {
             const content = document.createElement("p");
             content.textContent = game.i18n.localize(`${C.ID}.chatMessage.activateRequest1`)
                 + userName + game.i18n.localize(`${C.ID}.chatMessage.activateRequest2`);
-            await CONFIG.ChatMessage.documentClass.create({
-                speaker: {alias: game.user.name}, content: content.outerHTML
-            });
+            try {
+                await CONFIG.ChatMessage.documentClass.create({
+                    speaker: {alias: game.user.name}, content: content.outerHTML
+                });
+            } catch (error) {
+                report(error);
+                ui.notifications.warn(game.i18n.localize(`${C.ID}.errors.activationChatFailed`));
+            }
         }
         return true;
     });
@@ -99,6 +117,7 @@ export function processOperation(operation, requesterId = game.user.id) {
     return result;
 }
 
+/** For non-authority clients, true means Foundry accepted the submission flag. */
 export async function submitOperation(operation) {
     if (!game.users.activeGM) {
         ui.notifications.warn(game.i18n.localize(`${C.ID}.errors.noActiveGM`));
@@ -106,6 +125,7 @@ export async function submitOperation(operation) {
     }
     if (isAuthority()) return processOperation(operation);
     await game.user.setFlag(C.ID, operationFlag, {...operation, nonce: foundry.utils.randomID()});
+    ui.notifications.info(game.i18n.localize(`${C.ID}.requestsSubmitted`));
     return true;
 }
 

@@ -2,11 +2,11 @@
     <div class="ar-freeScreen-queue" style="width: {{_w}}"></div>
     <div class="ar-freeScreen-buttons"></div>
     <div class="ar-freeScreen-addButtons ar-controls">
-        <span class="ar-freeScreen-mover" title="{{localize "master-module.buttons.moveWindow"}}">
+        <button type="button" class="ar-icon-button ar-freeScreen-mover" data-queue-handle="move" aria-label="{{localize "master-module.buttons.moveWindow"}}" title="{{localize "master-module.buttons.moveWindow"}}">
             <i class="fa-solid fa-arrows-up-down-left-right" aria-hidden="true"></i>
-        </span>
+        </button>
     </div>
-    <span class="ar-resizable-handle" title="{{localize "master-module.buttons.resizeWindow"}}">
+    <button type="button" class="ar-icon-button ar-resizable-handle" data-queue-handle="resize" aria-label="{{localize "master-module.buttons.resizeWindow"}}" title="{{localize "master-module.buttons.resizeWindow"}}">
         <i class="fa-solid fa-grip-lines" aria-hidden="true"></i>
-    </span>
+    </button>
 </div>

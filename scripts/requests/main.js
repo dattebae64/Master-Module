@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, LEVELS, localize, report} from "./constants.js";
 import {ImageHelper} from "./imageHelper.js";
 import {registerDiceWindow, unregisterDiceWindow} from "./dice-so-nice.js";
-import {addRequest, deleteRequest, getQueue, isAuthority, playQueueSound} from "./queue.js";
+import {addRequest, deleteRequest, getQueue, isAllowedRequestImage, isAuthority, playQueueSound} from "./queue.js";
 import {migrateRequestSettings, registerRequestSettings} from "./settings.js";
 export {getRequestData, addRequest, deleteRequest} from "./queue.js";
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
@@ -36,6 +36,7 @@ function requestElement(item, mode) {
     const priority = localize(`buttons.${LEVELS[item.level]}RequestTooltip`);
     const label = `${item.name} · ${priority}`;
     element.title = label;
+    element.dataset.requestId = item.id;
     if (editable) {
         element.type = "button";
         element.setAttribute("aria-label", label);
@@ -51,7 +52,7 @@ function requestElement(item, mode) {
         });
     }
     const image = document.createElement("img");
-    image.src = item.img;
+    image.src = isAllowedRequestImage(item.img) ? item.img : "icons/svg/mystery-man.svg";
     image.alt = editable ? "" : label;
     const icon = document.createElement("img");
     icon.className = "ar-queue-warning";
@@ -109,11 +110,27 @@ Hooks.on("closeChatLog", app => {
     }
 });
 
+function focusedRequest(panel) {
+    const focused = panel?.ownerDocument.activeElement;
+    return focused && panel.contains(focused) ? focused.dataset.requestId : undefined;
+}
+
+function restoreRequestFocus(queue, id) {
+    if (id === undefined) return;
+    const doc = queue.ownerDocument;
+    if (doc.activeElement && doc.activeElement !== doc.body) return;
+    [...queue.querySelectorAll("button[data-request-id]")]
+        .find(button => button.dataset.requestId === id)?.focus({preventScroll: true});
+}
+
 function refreshChatPanel(panel) {
     panel.style.display = game.settings.get(C.ID, "requestsPosition") === "chat" ? "" : "none";
     const height = Math.max(48, Number(game.settings.get(C.ID, "chatQueueHeight")) || 60);
     panel.style.height = `${height}px`;
-    panel.querySelector(".ar-chat-queue").replaceChildren(...getQueue().map(item => requestElement(item, "chat")));
+    const queue = panel.querySelector(".ar-chat-queue");
+    const id = focusedRequest(queue);
+    queue.replaceChildren(...getQueue().map(item => requestElement(item, "chat")));
+    restoreRequestFocus(queue, id);
     requestButtons(panel.querySelector(".ar-chat-buttons"), "ar-chat-button");
 }
 
@@ -153,6 +170,10 @@ export class AdvancedRequestsApp extends HandlebarsApplicationMixin(ApplicationV
 
     static refresh() {
         if (!this.instance || this.instance._interaction) return;
+        this.instance._focusedRequest = focusedRequest(this.instance.element);
+        const element = this.instance.element;
+        const focused = element?.ownerDocument.activeElement;
+        this.instance._focusedHandle = focused && element.contains(focused) ? focused.dataset.queueHandle : undefined;
         return this.instance.render({force: true}).catch(report);
     }
     // Preserve the original module's public class helper for integrations.
@@ -189,7 +210,16 @@ export class AdvancedRequestsApp extends HandlebarsApplicationMixin(ApplicationV
         root.style.height = `${context._h}px`;
         registerDiceWindow(root, context._z);
         const panel = root.querySelector(".advanced-requests-freeScreen-body");
-        panel.querySelector(".ar-freeScreen-queue").replaceChildren(...getQueue().map(item => requestElement(item, "freeScreen")));
+        const queue = panel.querySelector(".ar-freeScreen-queue");
+        queue.replaceChildren(...getQueue().map(item => requestElement(item, "freeScreen")));
+        if (context.show) {
+            restoreRequestFocus(queue, this._focusedRequest);
+            if (this._focusedHandle && root.ownerDocument.activeElement === root.ownerDocument.body) {
+                [...root.querySelectorAll("[data-queue-handle]")]
+                    .find(handle => handle.dataset.queueHandle === this._focusedHandle)?.focus({preventScroll: true});
+            }
+        }
+        this._focusedRequest = this._focusedHandle = undefined;
         requestButtons(panel.querySelector(".ar-freeScreen-buttons"), "ar-freeScreen-button");
         panel.querySelector(".ar-freeScreen-addButtons").prepend(
             iconButton("ar-window-settings", "fa-solid fa-gear", localize("buttons.requestsMenuTooltip"), openImageHelper),
@@ -225,6 +255,45 @@ export class AdvancedRequestsApp extends HandlebarsApplicationMixin(ApplicationV
     }
 
     _bindDrag(root, panel, handle, resize) {
+        const save = () => {
+            const data = {...game.settings.get(C.ID, "freeScreenData")};
+            data._anchor = "left";
+            data._x = parseFloat(root.style.left);
+            data._y = parseFloat(root.style.top);
+            if (resize) {
+                if (!game.settings.get(C.ID, "widthDependOnQueue")) {
+                    data._w = parseFloat(panel.querySelector(".ar-freeScreen-queue").style.width);
+                }
+                data._h = parseFloat(root.style.height);
+            }
+            game.settings.set(C.ID, "freeScreenData", data).catch(error => {
+                report(error);
+                this.constructor.refresh();
+            });
+        };
+        handle.addEventListener("keydown", event => {
+            const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+            if (!Array.isArray(direction) || this._interaction) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const step = event.shiftKey ? 30 : 10;
+            const [dx, dy] = direction.map(axis => axis * step);
+            const view = root.ownerDocument.defaultView;
+            const bounds = root.getBoundingClientRect();
+            const queue = panel.querySelector(".ar-freeScreen-queue");
+            root.style.right = "auto";
+            root.style.left = `${(bounds.left + (resize ? 0 : dx)) / view.innerWidth * 100}%`;
+            if (resize) {
+                root.style.height = `${Math.max(55, bounds.height + dy)}px`;
+                if (!game.settings.get(C.ID, "widthDependOnQueue")) {
+                    queue.style.width = `${Math.max(55, queue.getBoundingClientRect().width + dx)}px`;
+                }
+            } else {
+                root.style.top = `${(bounds.top + dy) / view.innerHeight * 100}%`;
+            }
+            this._fitViewport();
+            save();
+        });
         handle.addEventListener("pointerdown", event => {
             if (event.button !== 0 || this._interaction) return;
             event.preventDefault();
@@ -265,18 +334,7 @@ export class AdvancedRequestsApp extends HandlebarsApplicationMixin(ApplicationV
                 if (e.type.startsWith("pointer") && e.pointerId !== event.pointerId) return;
                 controller.abort();
                 this._interaction = null;
-                const data = {...game.settings.get(C.ID, "freeScreenData")};
-                data._anchor = "left";
-                data._x = parseFloat(root.style.left);
-                data._y = parseFloat(root.style.top);
-                if (resize) {
-                    if (!game.settings.get(C.ID, "widthDependOnQueue")) data._w = parseFloat(queue.style.width);
-                    data._h = parseFloat(root.style.height);
-                }
-                game.settings.set(C.ID, "freeScreenData", data).catch(error => {
-                    report(error);
-                    this.constructor.refresh();
-                });
+                save();
             };
             panel.ownerDocument.addEventListener("pointermove", move, {signal});
             panel.ownerDocument.addEventListener("pointerup", stop, {signal});

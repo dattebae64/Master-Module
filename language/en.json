@@ -45,13 +45,14 @@
             "soundActivateVolume": "Sound volume when activating a request",
             "soundActivateVolumeHint": "Volume for this sound: 0% is silent, 100% is full volume. Foundry interface master volume also applies.",
             "visualNovelSync": "Synchronizing requests with Visual Novel Dialogues",
-            "visualNovelSyncHint": "If active, requests will be synchronized with requests of the \"Visual Novel Dialogues\" module"
+            "visualNovelSyncHint": "Receive request updates from Visual Novel Dialogues when the module is active."
         },
         "errors": {
             "noReqClickSound": "File not found at the specified path",
             "actorNotFound": "Actor not found - details in console",
             "noControlledTokens": "Select a token on the stage to create a request!",
-            "noActiveGM": "An active GM must be connected to update the request queue."
+            "noActiveGM": "An active GM must be connected to update the request queue.",
+            "activationChatFailed": "Request activated, but the chat message could not be posted."
         },
         "chatMessage": {
             "activateRequest1": "Player \"",
@@ -64,8 +65,8 @@
             "queueTransferTooltip": "Open queue in a separate window",
             "requestsMenuTooltip": "Open the requests settings menu",
             "backToChat": "Move queue to chat",
-            "moveWindow": "Move queue",
-            "resizeWindow": "Resize queue"
+            "moveWindow": "Move queue (arrow keys)",
+            "resizeWindow": "Resize queue (arrow keys)"
         },
         "imageHelper": {
             "useForRequests": "Use for requests:",
@@ -116,7 +117,8 @@
                 "noPermission": "Permission required",
                 "invalidValue": "Incompatible value",
                 "readFailed": "Could not read current value",
-                "writeFailed": "Foundry did not confirm the write"
+                "writeFailed": "Foundry did not confirm the write",
+                "sensitive": "May contain credentials"
             },
             "error": {
                 "invalidFile": "Choose a valid settings JSON from World Settings, Forien’s Copy Environment, or World Setting Sync.",
@@ -124,7 +126,11 @@
                 "duplicateSettings": "The profile contains repeated settings. Export a fresh profile.",
                 "exportFailed": "Could not download the settings profile.",
                 "applyFailed": "Could not finish importing settings."
-            }
+            },
+            "reviewExport": "Select settings to export",
+            "exportHelp": "Select the settings you want to share. Settings recognized as containing credentials are omitted.",
+            "currentValue": "Current",
+            "incomingValue": "After import"
         },
         "colorPresets": {
             "title": "Color Presets",
@@ -181,6 +187,7 @@
                 "carceri": "Carceri",
                 "outlands": "Outlands"
             }
-        }
+        },
+        "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result."
     }
 }

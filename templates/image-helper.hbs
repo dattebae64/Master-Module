@@ -16,7 +16,7 @@
         <span>{{actorLabel}}</span>
         <div class="ih-actor">
             {{#if hasActor}}
-                {{#if imagePath}}<img src="{{imagePath}}" alt="">{{/if}}
+                {{#if showImage}}<img src="{{imagePath}}" alt="">{{/if}}
                 <span>{{name}}</span>
             {{else}}
                 <span>{{localize "master-module.imageHelper.actorDropArea"}}</span>

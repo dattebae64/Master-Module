@@ -1,13 +1,24 @@
 <div class="mw-content">
     <div class="mw-transfer">
-        <button type="button" data-action="exportSettings" {{#if busy}}disabled{{/if}}>
-            <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.export"}}
+        <button type="button" data-action="reviewExport" {{#if busy}}disabled{{/if}}>
+            <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.reviewExport"}}
         </button>
         <label class="mw-file">
             <span>{{localize "master-module.worldSettings.load"}}</span>
             <input type="file" data-profile-file accept=".json,application/json" {{#if busy}}disabled{{/if}}>
         </label>
     </div>
+    {{#if exportItems}}
+        <section class="mw-review">
+            <p>{{localize "master-module.worldSettings.exportHelp"}}</p>
+            <div class="mw-groups">
+                {{#each exportItems}}
+                    <label class="mw-item"><input type="checkbox" data-export-setting value="{{id}}"> <code>{{id}}</code> <small>{{scope}}</small></label>
+                {{/each}}
+            </div>
+            <button type="button" data-action="exportSettings" disabled>{{localize "master-module.worldSettings.export"}}</button>
+        </section>
+    {{/if}}
     {{#if error}}<p class="mw-notice" role="alert">{{error}}</p>{{/if}}
     {{#if result}}
         <section class="mw-summary">
@@ -55,18 +66,22 @@
                 <div class="mw-groups">
                     {{#each groups}}
                         <div class="mw-group">
-                            <label class="mw-package"><input type="checkbox" data-group checked> {{id}}</label>
+                            <label class="mw-package"><input type="checkbox" data-group> {{id}}</label>
                             <details>
                                 <summary>{{localize "master-module.worldSettings.settings"}} ({{items.length}})</summary>
                                 {{#each items}}
-                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}" checked> <span>{{key}}</span> <small>{{scope}}</small></label>
+                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}"> <span>{{key}}</span> <small>{{scope}}</small></label>
+                                    <dl class="mw-values">
+                                        <dt>{{localize "master-module.worldSettings.currentValue"}}</dt><dd tabindex="0"><code>{{current}}</code></dd>
+                                        <dt>{{localize "master-module.worldSettings.incomingValue"}}</dt><dd tabindex="0"><code>{{incoming}}</code></dd>
+                                    </dl>
                                 {{/each}}
                             </details>
                         </div>
                     {{/each}}
                 </div>
                 <footer class="mw-actions">
-                    <button type="button" data-action="applySettings" {{#if busy}}disabled{{/if}}>
+                    <button type="button" data-action="applySettings" disabled>
                         <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.worldSettings.apply"}}
                     </button>
                 </footer>

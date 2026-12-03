@@ -58,13 +58,26 @@ const colorSelectors = "color-picker, input[type=color], input:not([type]), inpu
 const colorName = /(?:colou?r|tint|hex)$/i;
 const hexValue = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const mounted = new WeakMap();
+const mountedPalettes = new Set();
+
+function activePalettes() {
+    return Object.entries(PALETTES).filter(([key]) => game.settings.get(C.ID, paletteKeys[key]));
+}
+
+function refreshPalettes() {
+    const palettes = activePalettes();
+    for (const wrapper of mountedPalettes) {
+        if (wrapper.isConnected) wrapper.updatePalettes(palettes);
+        else mountedPalettes.delete(wrapper);
+    }
+}
 
 Hooks.once("init", () => {
     for (const key of colorMenuKeys) {
         game.settings.register(C.ID, key, {
             name: `${C.ID}.colorPresets.${key}`,
             hint: `${C.ID}.colorPresets.${key}Hint`,
-            scope: "world", config: false, type: Boolean, default: true
+            scope: "world", config: false, type: Boolean, default: true, onChange: refreshPalettes
         });
     }
 });
@@ -121,11 +134,16 @@ function applyColor(field, companion, hex) {
     }
 
     field.value = value;
-    const target = companion?.matches(":disabled, [disabled]") ? field : companion ?? field;
-    if (target !== field) target.value = hex;
+    const targets = [field];
+    if (companion && !companion.matches(":disabled, [disabled], [readonly]")) {
+        companion.value = hex;
+        targets.push(companion);
+    }
     const EventType = field.ownerDocument.defaultView.Event;
-    target.dispatchEvent(new EventType("input", {bubbles: true, composed: true}));
-    target.dispatchEvent(new EventType("change", {bubbles: true}));
+    for (const target of targets) {
+        target.dispatchEvent(new EventType("input", {bubbles: true, composed: true}));
+        target.dispatchEvent(new EventType("change", {bubbles: true}));
+    }
 }
 
 function createPalette(field, companion, palettes, fieldLabel = "") {
@@ -139,6 +157,18 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
     panel.className = "master-color-panel";
     panel.hidden = true;
     wrapper.append(toggle, panel);
+    wrapper.updatePalettes = next => {
+        palettes = next;
+        wrapper.hidden = !palettes.length;
+        panel.replaceChildren();
+        if (wrapper.hidden) {
+            panel.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+        } else if (!panel.hidden) {
+            buildPalette(panel, field, companion, palettes);
+        }
+    };
+    wrapper.updatePalettes(palettes);
 
     toggle.addEventListener("click", () => {
         panel.hidden = !panel.hidden;
@@ -197,8 +227,10 @@ function buildPalette(panel, field, companion, palettes) {
 
 function injectPresets(app, html) {
     const roots = html?.querySelectorAll ? [html] : Array.from(html ?? []);
-    const palettes = Object.entries(PALETTES).filter(([key]) => game.settings.get(C.ID, paletteKeys[key]));
-    if (!palettes.length) return;
+    const palettes = activePalettes();
+    for (const wrapper of mountedPalettes) {
+        if (!wrapper.isConnected) mountedPalettes.delete(wrapper);
+    }
     for (const root of roots) {
         if (!root?.querySelectorAll) continue;
         for (const [anchor, entries] of collectFields(root)) {
@@ -206,6 +238,7 @@ function injectPresets(app, html) {
             for (const {field, companion} of entries) {
                 const existing = mounted.get(field);
                 if (existing?.parentNode === anchor.parentNode) {
+                    mountedPalettes.add(existing);
                     insertionPoint = existing;
                     continue;
                 }
@@ -215,6 +248,7 @@ function injectPresets(app, html) {
                 insertionPoint.after(palette);
                 insertionPoint = palette;
                 mounted.set(field, palette);
+                mountedPalettes.add(palette);
             }
         }
     }

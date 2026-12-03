@@ -141,7 +141,7 @@
 .ar-freeScreen-mover { flex: 1; cursor: grab; }
 .ar-freeScreen-mover:active { cursor: grabbing; }
 
-.ar-resizable-handle {
+.advanced-requests-freeScreen-body .ar-icon-button.ar-resizable-handle {
   position: absolute;
   right: 0;
   bottom: 0;

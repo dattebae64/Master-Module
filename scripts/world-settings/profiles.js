@@ -15,6 +15,23 @@ const moduleID = /^[a-z0-9][a-z0-9_-]*$/i;
 const prohibited = new Set(["__proto__", "prototype", "constructor"]);
 const validID = id => typeof id === "string" && moduleID.test(id) && !prohibited.has(id);
 const copy = value => JSON.parse(JSON.stringify(value));
+const copyDefined = value => value === undefined ? undefined : copy(value);
+const sensitiveName = /password|passwd|passphrase|credential|secret|api[-_. ]?key|(?:access|refresh|auth|bearer)[-_. ]?token|private[-_. ]?key|(?:^|[_.-])token$/i;
+
+function isSensitive(key, value) {
+    if (sensitiveName.test(key)) return true;
+    const pending = [value];
+    while (pending.length) {
+        const item = pending.pop();
+        if (typeof item === "string" && /^(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+@|-----BEGIN .*PRIVATE KEY-----)/i.test(item)) return true;
+        if (!item || typeof item !== "object") continue;
+        for (const [nestedKey, nestedValue] of Object.entries(item)) {
+            if (sensitiveName.test(nestedKey)) return true;
+            pending.push(nestedValue);
+        }
+    }
+    return false;
+}
 
 function isPortable(namespace, key) {
     return namespace !== PROFILE_FORMAT && !excluded.has(`${namespace}.${key}`);
@@ -48,8 +65,11 @@ export function collectProfile() {
         if (!isPortable(namespace, key) || !supportedScope(scope) || !writable(scope)) continue;
         try {
             const value = game.settings.get(namespace, key);
-            if (value !== undefined) settings.push({namespace, key, scope, value: copy(value)});
-            else unreadable.push(`${namespace}.${key}`);
+            if (value === undefined) unreadable.push(`${namespace}.${key}`);
+            else {
+                const serialized = copy(value);
+                if (!isSensitive(key, serialized)) settings.push({namespace, key, scope, value: serialized});
+            }
         } catch {
             unreadable.push(`${namespace}.${key}`);
         }
@@ -147,8 +167,11 @@ function validValue(config, value) {
     if (value === null) return config.default === null || ![Boolean, Number, String, Array].includes(type);
     if (type === Boolean) return typeof value === "boolean";
     if (type === Number) {
-        const {min = -Infinity, max = Infinity} = config.range ?? {};
-        return Number.isFinite(value) && value >= min && value <= max;
+        const {min = -Infinity, max = Infinity, step} = config.range ?? {};
+        if (!Number.isFinite(value) || value < min || value > max) return false;
+        if (!Number.isFinite(step) || step <= 0) return true;
+        const steps = (value - (Number.isFinite(min) ? min : 0)) / step;
+        return Math.abs(steps - Math.round(steps)) <= 1e-8;
     }
     if (type === String) return typeof value === "string" && (!isRecord(config.choices) || Object.hasOwn(config.choices, value));
     if (type === Array) return Array.isArray(value);
@@ -180,6 +203,7 @@ function inspectSetting(entry) {
     if (!validValue(config, value)) return {id, reason: "invalidValue"};
     try {
         const current = game.settings.get(namespace, key);
+        if (isSensitive(key, value) || isSensitive(key, copyDefined(current))) return {id, reason: "sensitive"};
         const incoming = destinationValue(entry, current);
         return {id, current, incoming, same: canonical(current) === canonical(incoming)};
     } catch {
@@ -192,10 +216,10 @@ export function planImport(profile) {
     const skipped = [];
     let unchanged = 0;
     for (const entry of profile.settings) {
-        const {id, reason, same} = inspectSetting(entry);
+        const {id, reason, same, current, incoming} = inspectSetting(entry);
         if (reason) skipped.push({id, reason});
         else if (same) unchanged++;
-        else changes.push({...entry, id});
+        else changes.push({...entry, id, current, incoming});
     }
     const inactive = [];
     const missing = [];

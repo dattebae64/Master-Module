@@ -21,6 +21,7 @@
   border-radius: 4px;
 }
 
+.master-color-presets[hidden],
 .master-color-panel[hidden] { display: none; }
 
 .master-color-tabs {

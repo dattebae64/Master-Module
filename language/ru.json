@@ -45,13 +45,14 @@
             "soundActivateVolume": "Громкость звука при активации заявки",
             "soundActivateVolumeHint": "Громкость этого звука: 0% — без звука, 100% — полная громкость. Дополнительно учитывается общая громкость интерфейса Foundry.",
             "visualNovelSync": "Синхронизация заявок с Visual Novel Dialogues",
-            "visualNovelSyncHint": "Если активно, заявки будут синхронизированы с заявками модуля \"Visual Novel Dialogues\""
+            "visualNovelSyncHint": "Принимать обновления заявок от активного модуля Visual Novel Dialogues."
         },
         "errors": {
             "noReqClickSound": "Файл по указанному пути не найден",
             "actorNotFound": "Актёр не найден - подробности в консоли",
             "noControlledTokens": "Выберите токен на сцене для создания заявки!",
-            "noActiveGM": "Для изменения очереди нужен подключённый ГМ."
+            "noActiveGM": "Для изменения очереди нужен подключённый ГМ.",
+            "activationChatFailed": "Заявка активирована, но сообщение в чат отправить не удалось."
         },
         "chatMessage": {
             "activateRequest1": "Игрок \"",
@@ -64,8 +65,8 @@
             "queueTransferTooltip": "Открыть очередь отдельным окном",
             "requestsMenuTooltip": "Открыть меню настройки заявок",
             "backToChat": "Перенести очередь в чат",
-            "moveWindow": "Переместить очередь",
-            "resizeWindow": "Изменить размер очереди"
+            "moveWindow": "Переместить очередь (клавиши со стрелками)",
+            "resizeWindow": "Изменить размер очереди (клавиши со стрелками)"
         },
         "imageHelper": {
             "useForRequests": "Использовать для заявок:",
@@ -116,7 +117,8 @@
                 "noPermission": "Нужны права доступа",
                 "invalidValue": "Несовместимое значение",
                 "readFailed": "Не удалось прочитать текущее значение",
-                "writeFailed": "Foundry не подтвердила запись"
+                "writeFailed": "Foundry не подтвердила запись",
+                "sensitive": "Может содержать учётные данные"
             },
             "error": {
                 "invalidFile": "Выберите корректный JSON настроек World Settings, Forien’s Copy Environment или World Setting Sync.",
@@ -124,7 +126,11 @@
                 "duplicateSettings": "В файле есть повторяющиеся настройки. Сделайте новый экспорт.",
                 "exportFailed": "Не удалось скачать профиль настроек.",
                 "applyFailed": "Не удалось завершить импорт."
-            }
+            },
+            "reviewExport": "Выбрать настройки для экспорта",
+            "exportHelp": "Выберите параметры, которыми хотите поделиться. Настройки с распознанными учётными данными исключены.",
+            "currentValue": "Сейчас",
+            "incomingValue": "После импорта"
         },
         "colorPresets": {
             "title": "Color Presets",
@@ -181,6 +187,7 @@
                 "carceri": "Карцери",
                 "outlands": "Внешние земли"
             }
-        }
+        },
+        "requestsSubmitted": "Операция отправлена активному ГМу. Проверьте результат в очереди."
     }
 }

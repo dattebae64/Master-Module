@@ -12,12 +12,12 @@
             <input type="text" name="sceneName" value="{{sceneName}}" {{#if busy}}disabled{{/if}}>
         </label>
         <dl class="mm-preview">
-            <dt>{{localize "master-module.masterMacros.sceneImport.background"}}</dt>
+            <dt>1 · {{localize "master-module.masterMacros.sceneImport.background"}}</dt>
             <dd>{{background.name}}</dd>
             {{#if tiles.length}}
                 <dt>{{localize "master-module.masterMacros.sceneImport.tiles"}} ({{tiles.length}})</dt>
                 <dd>
-                    <ol class="mm-image-list">
+                    <ol class="mm-image-list" start="2">
                         {{#each tiles}}<li>{{name}}</li>{{/each}}
                     </ol>
                 </dd>

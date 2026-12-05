@@ -1,5 +1,6 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
+import {STAGE_TILES_FLAG} from "./scene-stages.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const prefix = `${C.ID}.masterMacros.sceneImport`;
@@ -43,15 +44,20 @@ async function createSceneFromImages(name, images) {
     const Scene = CONFIG.Scene.documentClass;
     const [background, ...overlays] = images;
     const levelId = foundry.utils.randomID();
+    const stageIds = overlays.map(() => foundry.utils.randomID());
+    const {width, height} = background;
     const data = {
-        name, width: background.width, height: background.height, padding: 0,
+        name, width, height, padding: overlays.length ? 0.1 : 0,
         initialLevel: levelId,
-        levels: [{_id: levelId, name: label("baseLevel"), background: {src: background.src}}]
+        levels: [{
+            _id: levelId, name: label("baseLevel"), background: {src: background.src},
+            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds}}
+        }]
     };
     // Foundry computes the playable area's origin from the canvas and grid dimensions.
     const {sceneX, sceneY} = new Scene(structuredClone(data)).getDimensions();
-    const tiles = overlays.map(({name, src, width, height}, index) => ({
-        name, texture: {src}, width, height,
+    const tiles = overlays.map(({name, src}, index) => ({
+        _id: stageIds[index], name, texture: {src, fit: "fill"}, width, height,
         x: Math.round(sceneX), y: Math.round(sceneY), levels: [levelId],
         sort: (index + 1) * CONST.SORT_INTEGER_DENSITY, hidden: true
     }));
@@ -194,7 +200,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         ui.notifications.info(format("created", {count}));
         if (this.rendered) await this.close().catch(reportError);
         try {
-            await scene.view({activeLayer: "tiles"});
+            await scene.view({activeLayer: "tokens"});
         } catch (error) {
             reportError(error);
             ui.notifications.warn(label("viewFailed"));

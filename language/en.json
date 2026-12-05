@@ -210,8 +210,8 @@
             "unavailable": "This macro is no longer available.",
             "runFailed": "Could not launch the macro. Details are in the console.",
             "sceneImport": {
-                "title": "Scene from a folder",
-                "description": "Use the first image as the background and place the rest as hidden tiles.",
+                "title": "Staged Scene from Folder",
+                "description": "Create a scene with full-map stages you can switch at the map edge.",
                 "chooseFolder": "Choose image folder",
                 "sceneName": "Scene name",
                 "background": "Background",
@@ -225,7 +225,10 @@
                 "createFailed": "Could not create the scene. Details are in the console.",
                 "created": "Scene created. Hidden tiles added: {count}.",
                 "viewFailed": "The scene was created. Open it from the Scenes directory.",
-                "baseLevel": "Ground level"
+                "baseLevel": "Ground level",
+                "stageButtons": "Map stages",
+                "stageButton": "Stage {number} · {name}",
+                "switchFailed": "Could not switch the map stage."
             }
         },
         "dungeonMule": {

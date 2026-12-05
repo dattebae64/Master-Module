@@ -1,0 +1,74 @@
+.dungeon-mule .dm-content,
+.dungeon-mule .dm-source,
+.dungeon-mule .dm-recipient label,
+.dungeon-mule .dm-request,
+.dungeon-mule .dm-wallet label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dungeon-mule .dm-content {
+  gap: 12px;
+  max-height: 72vh;
+  padding: 2px 4px 2px 2px;
+  overflow: auto;
+}
+
+.dungeon-mule .dm-content p { margin: 0; }
+.dungeon-mule .dm-recipient {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.dungeon-mule .dm-recipient label { flex: 1 1 180px; }
+.dungeon-mule .dm-drop,
+.dungeon-mule .dm-request {
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.dungeon-mule .dm-drop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-style: dashed;
+  min-height: 54px;
+}
+
+.dungeon-mule .dm-request { gap: 8px; }
+.dungeon-mule .dm-items,
+.dungeon-mule .dm-coins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dungeon-mule .dm-items li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.dungeon-mule .dm-items li > span:first-child { flex: 1; overflow-wrap: anywhere; }
+.dungeon-mule .dm-items small,
+.dungeon-mule .dm-wallet small { color: var(--color-text-secondary, inherit); }
+.dungeon-mule .dm-items button { flex: 0 0 30px; padding: 0; }
+
+.dungeon-mule .dm-wallet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dungeon-mule .dm-coins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

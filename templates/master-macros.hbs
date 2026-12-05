@@ -1,0 +1,67 @@
+<section>
+    <section class="tab {{tabs.laziriti.cssClass}}" data-group="macros" data-tab="laziriti">
+        <div class="mm-launcher">
+            {{#if packId}}
+                <div class="mm-filters">
+                    <label>
+                        <span>{{localize "master-module.masterMacros.pack"}}</span>
+                        <select name="pack">
+                            {{#each packs}}
+                                <option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}}</option>
+                            {{/each}}
+                        </select>
+                    </label>
+                    {{#if macros.length}}
+                        <label>
+                            <span>{{localize "master-module.masterMacros.search"}}</span>
+                            <input type="search" name="query" value="{{query}}" autocomplete="off">
+                        </label>
+                    {{/if}}
+                </div>
+            {{/if}}
+            {{#if status}}<p role="status">{{status}}</p>{{/if}}
+            {{#if showReleases}}
+                <a href="https://github.com/Laziriti/worldbuilding-macroses/releases" target="_blank" rel="noopener noreferrer">
+                    {{localize "master-module.masterMacros.releases"}}
+                </a>
+            {{/if}}
+            {{#if macros.length}}
+                <ul class="mm-list">
+                    {{#each macros}}
+                        <li data-macro-search="{{search}}">
+                            <button type="button" data-action="runMacro" data-pack-id="{{../packId}}" data-macro-id="{{id}}">
+                                {{#if img}}<img src="{{img}}" alt="" loading="lazy">{{/if}}
+                                <span class="mm-macro-text">
+                                    {{name}}
+                                    {{#if path}}<small>{{path}}</small>{{/if}}
+                                </span>
+                                <i class="fa-solid fa-play" aria-hidden="true"></i>
+                            </button>
+                        </li>
+                    {{/each}}
+                </ul>
+                <p class="mm-no-matches" role="status" hidden>{{localize "master-module.masterMacros.noMatches"}}</p>
+            {{/if}}
+        </div>
+    </section>
+    <section class="tab {{tabs.own.cssClass}}" data-group="macros" data-tab="own">
+        <div class="mm-launcher">
+            {{#if ownAvailable}}
+                <ul class="mm-list">
+                    <li>
+                        <button type="button" data-action="importScene">
+                            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
+                            <span class="mm-macro-text">
+                                {{localize "master-module.masterMacros.sceneImport.title"}}
+                                <small>{{localize "master-module.masterMacros.sceneImport.description"}}</small>
+                            </span>
+                            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                        </button>
+                    </li>
+                </ul>
+            {{else}}
+                <p role="status">{{localize "master-module.masterMacros.noScenePermission"}}</p>
+            {{/if}}
+        </div>
+    </section>
+</section>

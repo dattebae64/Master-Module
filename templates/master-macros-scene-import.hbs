@@ -1,0 +1,33 @@
+<section class="mm-launcher">
+    <div class="mm-source">
+        <button type="button" data-action="chooseFolder" {{#if busy}}disabled{{/if}}>
+            <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+            {{localize "master-module.masterMacros.sceneImport.chooseFolder"}}
+        </button>
+        {{#if folder}}<code>{{folder}}</code>{{/if}}
+    </div>
+    {{#if background}}
+        <label class="mm-scene-name">
+            <span>{{localize "master-module.masterMacros.sceneImport.sceneName"}}</span>
+            <input type="text" name="sceneName" value="{{sceneName}}" {{#if busy}}disabled{{/if}}>
+        </label>
+        <dl class="mm-preview">
+            <dt>{{localize "master-module.masterMacros.sceneImport.background"}}</dt>
+            <dd>{{background.name}}</dd>
+            {{#if tiles.length}}
+                <dt>{{localize "master-module.masterMacros.sceneImport.tiles"}} ({{tiles.length}})</dt>
+                <dd>
+                    <ol class="mm-image-list">
+                        {{#each tiles}}<li>{{name}}</li>{{/each}}
+                    </ol>
+                </dd>
+            {{/if}}
+        </dl>
+        <footer class="form-footer">
+            <button type="button" data-action="createScene" {{#unless canSubmit}}disabled{{/unless}}>
+                {{localize "master-module.masterMacros.sceneImport.create"}}
+            </button>
+        </footer>
+    {{/if}}
+    {{#if status}}<p role="status">{{status}}</p>{{/if}}
+</section>

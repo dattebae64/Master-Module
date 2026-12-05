@@ -1,0 +1,276 @@
+import {Constants as C, ROOT} from "../requests/constants.js";
+import {placeSettingsWindow} from "../window-position.js";
+import {
+    available, canReceiveLoot, coinFields, coinName, format, label, MuleError, ownsInventory, report,
+    resolveActor, resolveWorldDocument, selectInventoryItems
+} from "./inventory.js";
+import {decideRequest, outcome, pendingRequest, submitRequest, withdrawRequest} from "./requests.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
+const title = `${C.ID}.dungeonMule.title`;
+const icon = "fa-solid fa-boxes-stacked";
+
+function controlledTokens() {
+    return globalThis.canvas?.tokens?.controlled ?? [];
+}
+
+function rows(source, items) {
+    return items.map(({id, quantity, container}) => ({
+        id, quantity, name: source?.items.get(id)?.name ?? label("missingItem"),
+        container: container && source?.items.get(container)?.name
+    })).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
+}
+
+function describeRequest(user, request) {
+    const source = resolveActor(request.source);
+    return {
+        userId: user.id, userName: user.name, requestId: request.id, source: source?.name ?? label("missingSource"),
+        items: rows(source, request.items),
+        coins: request.coins.map(({key, amount}) => ({name: coinName(key), amount}))
+    };
+}
+
+function actorOptions(actors, selected) {
+    return [...new Map(actors.map(actor => [actor.uuid, actor])).values()]
+        .sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang))
+        .map(actor => ({uuid: actor.uuid, name: actor.name, selected: actor.uuid === selected}));
+}
+
+class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
+    static #openApp;
+
+    static DEFAULT_OPTIONS = {
+        id: "master-module-dungeon-mule",
+        classes: ["dungeon-mule"],
+        position: {width: 580, height: "auto"},
+        window: {title, icon, resizable: true},
+        actions: {
+            removeItem: DungeonMuleApp.removeItem,
+            allCoins: DungeonMuleApp.allCoins,
+            submit: DungeonMuleApp.submit,
+            withdraw: DungeonMuleApp.withdraw,
+            selectToken: DungeonMuleApp.selectToken,
+            approve: DungeonMuleApp.approve,
+            reject: DungeonMuleApp.reject
+        }
+    };
+
+    static PARTS = {
+        body: {template: `${ROOT}/templates/dungeon-mule.hbs`, scrollable: [".dm-content"]}
+    };
+
+    sourceUuid = "";
+    destinationUuid = null;
+    itemIds = new Set();
+    coinAmounts = new Map();
+    busy = false;
+
+    async render(...args) {
+        const open = DungeonMuleApp.#openApp ??= this;
+        if (open === this) return super.render(...args);
+        await open.render(...args);
+        open.bringToFront();
+        return open;
+    }
+
+    static refresh() {
+        const open = this.#openApp;
+        if (open?.rendered && !open.busy) open.render().catch(report);
+    }
+
+    _onClose(options) {
+        if (DungeonMuleApp.#openApp === this) DungeonMuleApp.#openApp = undefined;
+        super._onClose(options);
+    }
+
+    get draftCoins() {
+        return [...this.coinAmounts].filter(([, amount]) => amount !== 0).map(([key, amount]) => ({key, amount}));
+    }
+
+    get hasDraft() { return this.itemIds.size > 0 || this.draftCoins.length > 0; }
+
+    async _prepareContext() {
+        if (!available()) return {unavailable: true};
+        const context = {gm: game.user.isGM, busy: this.busy};
+        return Object.assign(context, context.gm ? this.reviewContext() : this.playerContext());
+    }
+
+    playerContext() {
+        const pending = pendingRequest(game.user);
+        if (pending) return {pending: describeRequest(game.user, pending)};
+
+        const last = outcome(game.user);
+        const result = last?.result === "approved" ? format("approvedTo", {target: last.destination})
+            : last?.result === "rejected" ? label("rejected") : "";
+        let source = resolveActor(this.sourceUuid);
+        if (!this.sourceUuid && ownsInventory(game.user.character, game.user)) {
+            source = game.user.character;
+            this.sourceUuid = source.uuid;
+        }
+        const actors = [...game.actors.values(), ...controlledTokens().map(token => token.actor), source]
+            .filter(actor => ownsInventory(actor, game.user));
+        if (!ownsInventory(source, game.user)) source = null;
+        const items = [...this.itemIds].map(id => ({id, quantity: source?.items.get(id)?.system.quantity ?? 0}));
+        return {
+            result, sources: actorOptions(actors, this.sourceUuid),
+            items: rows(source, items), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
+            canSubmit: !this.busy && Boolean(source) && this.hasDraft,
+            coins: coinFields(source).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
+        };
+    }
+
+    reviewContext() {
+        const actors = [...game.actors.values()].filter(actor => actor.canUserModify(game.user, "update"));
+        const groups = actors.filter(actor => actor.type === "group");
+        this.destinationUuid ??= game.actors.party?.uuid ?? (groups.length === 1 ? groups[0].uuid : "");
+        const recipient = resolveActor(this.destinationUuid);
+        const other = actors.filter(actor => actor.type !== "group");
+        if (recipient?.isToken) other.push(recipient);
+        const canDecide = game.user.isActiveGM && !this.busy;
+        return {
+            activeGM: game.user.isActiveGM,
+            canDecide,
+            groups: actorOptions(groups, this.destinationUuid),
+            actors: actorOptions(other, this.destinationUuid),
+            requests: [...game.users.values()].flatMap(user => {
+                const request = pendingRequest(user);
+                return request ? [{
+                    ...describeRequest(user, request),
+                    canApprove: canDecide && canReceiveLoot(resolveActor(request.source), recipient)
+                }] : [];
+            })
+        };
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        placeSettingsWindow(this);
+        const root = this.element;
+        root.querySelector('[name="source"]')?.addEventListener("change", event => {
+            this.sourceUuid = event.target.value;
+            this.itemIds.clear();
+            this.coinAmounts.clear();
+            this.render().catch(report);
+        });
+        root.querySelector('[name="destination"]')?.addEventListener("change", event => {
+            this.destinationUuid = event.target.value;
+            this.render().catch(report);
+        });
+        for (const input of root.querySelectorAll("[data-coin]")) {
+            input.addEventListener("input", () => {
+                this.coinAmounts.set(input.dataset.coin, input.valueAsNumber || 0);
+                root.querySelector('[data-action="submit"]').disabled = this.busy || !this.hasDraft;
+                root.querySelector('[name="source"]').disabled = this.busy || this.hasDraft;
+            });
+        }
+        const drop = root.querySelector(".dm-drop");
+        drop?.addEventListener("dragover", event => {
+            if (this.busy) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+        });
+        drop?.addEventListener("drop", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!this.busy) this.addDroppedItem(event).catch(report);
+        });
+    }
+
+    async addDroppedItem(event) {
+        const data = foundry.applications.ux.TextEditor.getDragEventData(event);
+        const item = data?.type === "Item" ? resolveWorldDocument(data.uuid) : null;
+        const actor = item?.documentName === "Item" && item.parent?.documentName === "Actor" ? item.parent : null;
+        if (!actor || !ownsInventory(actor, game.user)) throw new MuleError("noSourcePermission");
+        if (this.hasDraft && this.sourceUuid !== actor.uuid) throw new MuleError("oneSource");
+        const selected = new Set([...this.itemIds, item.id]);
+        selectInventoryItems(actor, selected, game.user);
+        this.sourceUuid = actor.uuid;
+        this.itemIds = selected;
+        await this.render();
+    }
+
+    async perform(task) {
+        if (this.busy) return;
+        this.busy = true;
+        try {
+            await this.render();
+            await task();
+        } catch (error) {
+            report(error);
+        } finally {
+            this.busy = false;
+            if (this.rendered) this.render().catch(report);
+        }
+    }
+
+    static removeItem(_event, target) {
+        if (this.busy) return;
+        this.itemIds.delete(target.dataset.itemId);
+        return this.render();
+    }
+
+    static allCoins() {
+        if (this.busy) return;
+        this.coinAmounts = new Map(coinFields(resolveActor(this.sourceUuid)).map(coin => [coin.key, coin.amount]));
+        return this.render();
+    }
+
+    static submit() {
+        const invalid = [...this.element.querySelectorAll("[data-coin]")].find(input => !input.validity.valid);
+        if (invalid) {
+            invalid.reportValidity();
+            return;
+        }
+        return this.perform(async () => {
+            await submitRequest(resolveActor(this.sourceUuid), this.itemIds, this.draftCoins);
+            this.itemIds.clear();
+            this.coinAmounts.clear();
+        });
+    }
+
+    static withdraw(_event, target) {
+        return this.perform(() => withdrawRequest(target.dataset.requestId));
+    }
+
+    static selectToken() {
+        if (this.busy) return;
+        const tokens = controlledTokens();
+        if (tokens.length !== 1 || !tokens[0].actor?.canUserModify(game.user, "update")) {
+            ui.notifications.warn(label("selectExactlyOne"));
+            return;
+        }
+        this.destinationUuid = tokens[0].actor.uuid;
+        return this.render();
+    }
+
+    static approve(_event, target) {
+        return this.perform(async () => {
+            await decideRequest(target.dataset.userId, target.dataset.requestId, {destinationUuid: this.destinationUuid});
+            ui.notifications.info(label("transferred"));
+        });
+    }
+
+    static reject(_event, target) {
+        return this.perform(() => decideRequest(target.dataset.userId, target.dataset.requestId, {reject: true}));
+    }
+}
+
+Hooks.once("init", () => {
+    game.settings.registerMenu(C.ID, "dungeonMule", {
+        name: title, label: `${C.ID}.dungeonMule.open`, hint: `${C.ID}.dungeonMule.hint`,
+        icon, type: DungeonMuleApp, restricted: false
+    });
+});
+
+Hooks.on("getSceneControlButtons", controls => {
+    if (!available()) return;
+    for (const control of Object.values(controls)) {
+        if (!control.tools) continue;
+        control.tools["dungeon-mule"] = {
+            name: "dungeon-mule", title, icon, order: 101, button: true,
+            onChange: () => new DungeonMuleApp().render({force: true}).catch(report)
+        };
+    }
+});
+
+Hooks.on("updateUser", () => DungeonMuleApp.refresh());

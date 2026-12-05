@@ -1,0 +1,109 @@
+name: Publish Foundry release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (for example v1.4.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foundry-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'dattebae64/Master-Module' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag and package
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+          git checkout --detach "$commit"
+          node tools/check.mjs
+          node <<'JS'
+          const p = require("./module.json");
+          const {TAG, GITHUB_REPOSITORY, GITHUB_SERVER_URL} = process.env;
+          const base = GITHUB_SERVER_URL + "/" + GITHUB_REPOSITORY + "/releases";
+          if (p.id !== "master-module" || "v" + p.version !== TAG ||
+              p.manifest !== base + "/latest/download/module.json" ||
+              p.download !== base + "/download/" + TAG + "/master-module.zip")
+            throw Error("The Foundry manifest does not match the release tag or URLs");
+          JS
+          out="$RUNNER_TEMP/foundry"
+          mkdir -p "$out"
+          cp module.json "$out/module.json"
+          git archive --format=zip --prefix=master-module/ "$commit" \
+            module.json assets language scripts styles templates > "$out/master-module.zip"
+          unzip -tq "$out/master-module.zip"
+          unzip -p "$out/master-module.zip" master-module/module.json | cmp "$out/module.json"
+
+      - name: Upload to draft and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/foundry"
+          repo="$GITHUB_REPOSITORY"
+          release=$(gh api --paginate --slurp "repos/$repo/releases?per_page=100" \
+            | jq -c '[.[][] | select(.tag_name == env.TAG)] | first // empty')
+          if [[ -n "$release" && "$(jq -r '.draft' <<<"$release")" == false ]]; then
+            echo "Release $TAG is already public; no changes made."
+            exit 0
+          fi
+          latest=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+          if [[ "$latest" != "$TAG" && "$(printf '%s\n' "$latest" "$TAG" | sort -V | tail -1)" != "$TAG" ]]; then
+            echo "::error::Refusing to replace Latest $latest with older tag $TAG"
+            exit 1
+          fi
+          if [[ -z "$release" ]]; then
+            gh release create "$TAG" --repo "$repo" --verify-tag --draft \
+              --title "Master Module ${TAG#v}" --generate-notes
+          fi
+          mkdir -p "$out/previous"
+          for file in module.json master-module.zip; do
+            if [[ -n "$release" ]] && jq -e --arg file "$file" '.assets | any(.name == $file)' <<<"$release" >/dev/null; then
+              gh release download "$TAG" --repo "$repo" --pattern "$file" --dir "$out/previous"
+              cmp "$out/$file" "$out/previous/$file"
+            else
+              gh release upload "$TAG" "$out/$file" --repo "$repo"
+            fi
+          done
+          gh release view "$TAG" --repo "$repo" --json assets \
+            --jq '[.assets[].name] | sort | join(",")' | grep -Fx 'master-module.zip,module.json'
+          gh release edit "$TAG" --repo "$repo" --draft=false --prerelease=false --latest
+
+      - name: Verify public Foundry downloads
+        shell: bash
+        run: |
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          out="$RUNNER_TEMP/foundry"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 30 \
+            "$base/download/$TAG/module.json" -o "$out/public-module.json"
+          cmp "$out/module.json" "$out/public-module.json"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 30 \
+            "$base/download/$TAG/master-module.zip" -o "$out/public-module.zip"
+          cmp "$out/master-module.zip" "$out/public-module.zip"
+          curl -fsSL --retry 4 --retry-all-errors --max-time 30 \
+            "$base/latest/download/module.json" -o "$out/latest-module.json"
+          cmp "$out/module.json" "$out/latest-module.json"

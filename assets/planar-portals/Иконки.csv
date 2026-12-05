@@ -1,0 +1,41 @@
+﻿ID;План;Файл в комплекте;Исходный архив;Исходное имя;Ширина;Высота;Прозрачность;SHA-256
+material;Материальный план;assets/planar-portals/icons/material.png;planar-compass-symbols.zip;MaterialPlane.png;180;180;да;87fa7a7f48891aae840a93cd281507e94c43c12003ef5bc2bc0752564c930343
+feywild;Страна Фей;assets/planar-portals/icons/feywild.png;planar-compass-symbols.zip;Feywild.png;180;180;да;7464ae4eefe774da250935c14d56a3b6ff335177a9a7c6fc5bf458ef2bdf356f
+shadowfell;Царство Теней;assets/planar-portals/icons/shadowfell.png;planar-compass-symbols.zip;Shadowfell.png;180;180;да;a829c759de776f1be6bff27db638399ab8be1b058d7d544dfd3154aa01f086f6
+astral;Астральный план;assets/planar-portals/icons/astral.png;planar-compass-symbols.zip;AstralPlane.png;180;180;да;956ebd6ce4b9436c5b2d5241a0ba07ebaaa75eba4a5f7aa4609908d79fb5eac2
+ethereal;Эфирный план;assets/planar-portals/icons/ethereal.png;planar-compass-symbols.zip;EtherealPlane.png;180;180;да;e18632dd1b42dddedf2c80955b196e37d52c85218b78c5691cb20b6b0f417f91
+air;План Воздуха;assets/planar-portals/icons/air.png;planar-compass-symbols.zip;Air.png;180;180;да;47d6a7f2d8108f6b7b459d0452a4a3a30b3a7a174111ecacea7ff694ad5958a3
+earth;План Земли;assets/planar-portals/icons/earth.png;planar-compass-symbols.zip;Earth.png;180;180;да;f5fd1859c7a764f0f984887708ed73fd48216fbd17a11a1780ee35c448062c30
+fire;План Огня;assets/planar-portals/icons/fire.png;planar-compass-symbols.zip;Fire.png;180;180;да;1004a087473c59a2ed4fde3d3db8c02d671ac62554494b367fcbbfcb278ac8f4
+water;План Воды;assets/planar-portals/icons/water.png;planar-compass-symbols.zip;Water.png;180;180;да;d3a7aa9452905b5dc9643b3a8510ef5eee776fd53af27a77e8c423c5945e9c63
+ash-smoke;План Пепла / Дыма;assets/planar-portals/icons/ash-smoke.png;planar-compass-symbols.zip;Smoke.png;180;180;да;c73e90d0b969258e1605f99dbe626eb0757666f20782404fc92d503282a73d3e
+ice;План Льда;assets/planar-portals/icons/ice.png;planar-compass-symbols.zip;Ice.png;180;180;да;f428357c75e32588242b2668c65d528ad5304b80a130080e21d5255a2baeedcf
+magma;План Магмы;assets/planar-portals/icons/magma.png;planar-compass-symbols.zip;Magma.png;180;180;да;ee12a0240f5b7af0d6f520a2cb625f4b0e09fd54b2f238984c17c272d920b5ef
+ooze;План Слизи;assets/planar-portals/icons/ooze.png;planar-compass-symbols.zip;Ooze.png;180;180;да;68b35e2cb778145be3094cdee64877b343582a36c9b61d7ef8be47216896089a
+positive;Позитивный план;assets/planar-portals/icons/positive.png;planar-compass-symbols.zip;PositiveEnergy.png;180;180;да;d5924eba2011008df8766d65514d4c5a6b4ce933cb1b4e43060939596a0a1b22
+negative;Негативный план;assets/planar-portals/icons/negative.png;planar-compass-symbols.zip;NegativeEnergy.png;180;180;да;adc867efec8d8e5a595bc2f6efa9be803baac8691ecf21b3d1ecbb2554ead228
+lightning;Квазиплан Молнии;assets/planar-portals/icons/lightning.png;planar-compass-symbols.zip;Lightning.png;180;180;да;d686de4ce7a81a18b0a4a5001921f50b38903ce134a7151147410318e1aa671b
+radiance;Квазиплан Сияния;assets/planar-portals/icons/radiance.png;planar-compass-symbols.zip;Radiance.png;180;180;да;c2d8d441473ae9962ebf12f696b16756d46c65b72863e491521e5145da9dc526
+minerals;Квазиплан Минералов;assets/planar-portals/icons/minerals.png;planar-compass-symbols.zip;Mineral.png;180;180;да;48643c1b00b0df506d8ce20811b31eb9dd340a322caa35e01596ae00d4aaacfd
+steam;Квазиплан Пара;assets/planar-portals/icons/steam.png;planar-compass-symbols.zip;Steam.png;180;180;да;1703c59dbfc28bb557163b40c066a16e2cb62471fe845d9cbcb78515d3ba7c01
+dust;Квазиплан Пыли;assets/planar-portals/icons/dust.png;planar-compass-symbols.zip;Dust.png;180;180;да;f90748f9506dac1ef99dd940eb9ff55eabc7bcfd36590bdbefcaf3bd2af5371d
+vacuum;Квазиплан Вакуума;assets/planar-portals/icons/vacuum.png;planar-compass-symbols.zip;Vacuum.png;180;180;да;299d9e9523ed69fd5d042d1d254cd330e7d6edd47a1c45c4ae5ccd0b08867715
+quasi-ash;Квазиплан Пепла;assets/planar-portals/icons/quasi-ash.png;planar-compass-symbols.zip;Ash.png;180;180;да;85645d3051442107345815cca9826a5313b61d93767da2d88f73a718105fdf5f
+salt;Квазиплан Соли;assets/planar-portals/icons/salt.png;planar-compass-symbols.zip;Salt.png;180;180;да;7e417bf740ba686ac9fb035339c5f87cc640269b4cb8eaf5cb022240f5c97fde
+mount-celestia;Гора Целестия;assets/planar-portals/icons/mount-celestia.png;plane_symbols(1).zip;MountCelestia.png;180;180;да;32a4d1d956e133b842cccf80f128f76bba5596a7719a26d00a542e9caebd74e6
+bytopia;Битопия;assets/planar-portals/icons/bytopia.png;plane_symbols(1).zip;Bytopia.png;180;180;да;42893b7c993b2cc60ccefd73756de78af4d2ef2e9bdc89715c7d79ac8785651b
+elysium;Элизиум;assets/planar-portals/icons/elysium.png;plane_symbols(1).zip;Elysium.png;180;180;да;fce45ee8cabbdb304912348818d13bebb97d53366d238c7a23190bb16e26fd1d
+beastlands;Звериные Земли;assets/planar-portals/icons/beastlands.png;plane_symbols(1).zip;Beastlands.png;180;180;да;17a40aa84ce30fbf253999aee3bd5d4054171f5a209c6266e9bb5d131517597b
+arborea;Арборея;assets/planar-portals/icons/arborea.png;plane_symbols(1).zip;Arborea.png;180;180;да;cd54c0f2f29c508e147dabfa284cde5098a803d48b9e57a3c6bee97fa94d885f
+ysgard;Исгард;assets/planar-portals/icons/ysgard.png;plane_symbols(1).zip;Ysgard.png;180;180;да;617b2d4c404d9d3720f5a17fdeeff54989b11a2e9d844e89a186a76d9cc2cf17
+limbo;Лимбо;assets/planar-portals/icons/limbo.png;plane_symbols(1).zip;Limbo.png;180;180;да;d8f5e88849d95288ebe9718f51c6b8219de7838704b97648cec3e11ab8425dc4
+pandemonium;Пандемониум;assets/planar-portals/icons/pandemonium.png;plane_symbols(1).zip;PandemoniumLogo.png;180;180;да;89cfc551de01c8fefd81dacd19de23d8d131645d23d8f547810151768631b9d7
+abyss;Бездна;assets/planar-portals/icons/abyss.png;plane_symbols(1).zip;Abyss.png;180;180;да;a09e556db96b35eae7a2c1647fbdd4191b00acca9d931ff78f7bab0425b9493e
+carceri;Карцери;assets/planar-portals/icons/carceri.png;plane_symbols(1).zip;Carceri.png;180;180;да;60c5a8b76212caf246c06196679edf389945d6af927db2e64233916e86dea04c
+hades;Гадес;assets/planar-portals/icons/hades.png;plane_symbols(1).zip;Hades.png;180;180;да;1099caee626e5246a1ea07d2c85b325d21861f7240301f8e9b5edb262b1003d2
+gehenna;Геена;assets/planar-portals/icons/gehenna.png;plane_symbols(1).zip;Gehenna.png;180;180;да;bc0828490349676668c7a30b2243b692803150b6c26e1e103ddf2a06ae13499e
+nine-hells;Баатор;assets/planar-portals/icons/nine-hells.png;plane_symbols(1).zip;NineHells.png;180;180;да;55b7e042ecce3b569753e58deb06f56f04f3d33efd17dbaee31dd11bfa7471e4
+acheron;Ахерон;assets/planar-portals/icons/acheron.png;plane_symbols(1).zip;Acheron.png;180;180;да;7f5780f863f06c103b95cbc5dee21e18a4d112d177577136fac6d8f75cbc82f1
+mechanus;Механус;assets/planar-portals/icons/mechanus.png;plane_symbols(1).zip;Mechanus.png;180;180;да;d6afca297f9790418f233603f268a1f332d98d5810a93990b2289076ce00c3cd
+arcadia;Аркадия;assets/planar-portals/icons/arcadia.png;plane_symbols(1).zip;Arcadia.png;180;180;да;aa366a57e5c1f16f5a38c1bb987b780c1aa3a73753cb7290d58e7047cf736713
+outlands;Внешние Земли;assets/planar-portals/icons/outlands.png;plane_symbols(1).zip;Outlands.png;300;300;да;1df81bf6f9abeb6c96799d5ae159bd195c3f3aad0a9131d80a247a97c6ad0dac

@@ -1,0 +1,69 @@
+.planar-portals .pp-content,
+.planar-portals .pp-content label:not(.pp-legacy) {
+  display: grid;
+  gap: 6px;
+}
+
+.planar-portals .pp-content { gap: 10px; }
+.planar-portals [hidden] { display: none; }
+.planar-portals .pp-content p { margin: 0; }
+.planar-portals .pp-status:empty { display: none; }
+
+.planar-portals .pp-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.planar-portals output { font-variant-numeric: tabular-nums; }
+.planar-portals summary { cursor: pointer; }
+.planar-portals .pp-groups { max-height: 55vh; overflow: auto; padding: 2px 6px 2px 2px; }
+.planar-portals .pp-group { padding: 6px 0; }
+.planar-portals .pp-group > summary { font-weight: 600; }
+.planar-portals .pp-plane { padding: 6px 0; }
+.planar-portals .pp-play {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  height: auto;
+  text-align: start;
+}
+.planar-portals .pp-name { font-weight: 600; overflow-wrap: anywhere; }
+.planar-portals .pp-icon {
+  display: grid;
+  place-items: center;
+  object-fit: contain;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: #e4e6eb;
+  color: #242831;
+}
+.planar-portals .pp-playing { outline: 2px solid #bc904d; outline-offset: -2px; }
+.planar-portals .pp-playing .pp-indicator::before { content: "\f028"; }
+.planar-portals .pp-play[aria-disabled="true"] { cursor: wait; }
+.planar-portals .pp-colors {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  margin: 5px 0 0;
+  gap: 6px 10px;
+}
+.planar-portals .pp-colors li { display: flex; align-items: center; gap: 5px; }
+.planar-portals .pp-colors span {
+  width: 12px;
+  height: 12px;
+  background: var(--pp-swatch);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+.planar-portals .pp-details { margin-top: 5px; }
+.planar-portals dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 5px 0; }
+.planar-portals dd { margin: 0; }

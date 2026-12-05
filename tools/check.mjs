@@ -29,3 +29,25 @@ for (const rel of scripts) {
   for (const match of code.matchAll(imports)) resolve(path.dirname(full), match[1]);
 }
 console.log(`${manifest.id} ${manifest.version}: ${scripts.length} JS files, ${manifest.languages.length} language files and manifest references OK`);
+
+const {planes} = json('assets/planar-portals/planes.json');
+if (planes.length !== 40 || planes.filter(plane => plane.hiddenByDefault).length !== 8) fail('Unexpected planar catalogue sizes');
+const planeIds = new Set();
+const sounds = new Set();
+for (const {id, sound, icon, durationSeconds, group, hiddenByDefault} of planes) {
+  if (!/^[a-z0-9-]+$/.test(id) || planeIds.has(id)) fail('Invalid or duplicate plane id: ' + id);
+  planeIds.add(id);
+  if (!new RegExp(`^assets/planar-portals/${id}--[a-z0-9]+\\.ogg$`).test(sound) || sounds.has(sound)) {
+    fail('Invalid or duplicate planar sound: ' + sound);
+  }
+  sounds.add(sound);
+  if (fs.readFileSync(resolve(root, sound)).toString('ascii', 0, 4) !== 'OggS') fail('Invalid OGG: ' + sound);
+  if (icon !== `assets/planar-portals/icons/${id}.png`) fail('Invalid planar icon path: ' + icon);
+  if (fs.readFileSync(resolve(root, icon)).subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+    fail('Invalid PNG: ' + icon);
+  }
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || hiddenByDefault !== (group === 'legacy')) {
+    fail('Invalid planar metadata: ' + id);
+  }
+}
+console.log('Planar Portals: 40 unique planes and local OGG/PNG assets OK');

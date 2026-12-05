@@ -34,14 +34,16 @@
 .dungeon-mule .dm-drop {
   display: flex;
   align-items: center;
-  gap: 8px;
-  border-style: dashed;
-  min-height: 54px;
+  justify-content: center;
+  gap: 14px;
+  min-height: 108px;
+  padding: 14px;
+  border: 2px dashed #ba8f56;
+  background: color-mix(in srgb, #ba8f56 15%, transparent);
 }
 
 .dungeon-mule .dm-request { gap: 8px; }
-.dungeon-mule .dm-items,
-.dungeon-mule .dm-coins {
+.dungeon-mule .dm-items {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -67,8 +69,9 @@
   margin-bottom: 8px;
 }
 
-.dungeon-mule .dm-coins {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.dungeon-mule .dm-drop > i { font-size: 1.65rem; }
+.dungeon-mule .dm-drop strong { display: block; font-size: 1.05rem; }
+.dungeon-mule .dm-drop.dm-drop-active {
+  border-style: solid;
+  background: color-mix(in srgb, #ba8f56 33%, transparent);
 }

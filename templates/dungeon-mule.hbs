@@ -1,20 +1,39 @@
 <section class="dm-content" {{#if busy}}aria-busy="true"{{/if}}>
+    {{#*inline "dm-line-actions"}}
+        {{#if position}}
+            {{#if review}}
+                <button type="button" class="icon" data-action="reject" data-position="{{position}}" data-user-id="{{userId}}" data-request-id="{{requestId}}" {{#unless canDecide}}disabled{{/unless}}
+                        aria-label="{{localize "master-module.dungeonMule.reject"}}: {{name}}" title="{{localize "master-module.dungeonMule.reject"}}">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="icon" data-action="approve" data-position="{{position}}" data-user-id="{{userId}}" data-request-id="{{requestId}}" {{#unless canApprove}}disabled{{/unless}}
+                        aria-label="{{localize "master-module.dungeonMule.approve"}}: {{name}}" title="{{localize "master-module.dungeonMule.approve"}}">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>
+                </button>
+            {{else}}
+                <button type="button" class="icon" data-action="withdraw" data-position="{{position}}" data-request-id="{{requestId}}" {{#unless canWithdraw}}disabled{{/unless}}
+                        aria-label="{{localize "master-module.dungeonMule.withdrawPosition"}}: {{name}}" title="{{localize "master-module.dungeonMule.withdrawPosition"}}">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            {{/if}}
+        {{/if}}
+    {{/inline}}
     {{#*inline "dm-contents"}}
-        {{#if items.length}}
-            <ul class="dm-items">
-                {{#each items}}
-                    <li>
-                        <span>{{name}}{{#if container}} <small>· {{container}}</small>{{/if}}</span>
-                        <span>×{{quantity}}</span>
-                    </li>
-                {{/each}}
-            </ul>
-        {{/if}}
-        {{#if coins.length}}
-            <ul class="dm-coins">
-                {{#each coins}}<li>{{amount}} {{name}}</li>{{/each}}
-            </ul>
-        {{/if}}
+        <ul class="dm-items">
+            {{#each items}}
+                <li>
+                    <span>{{name}}{{#if container}} <small>· {{container}}</small>{{/if}}</span>
+                    <span>×{{quantity}}</span>
+                    {{> dm-line-actions review=../review userId=../userId requestId=../requestId canDecide=../canDecide canApprove=../canApprove canWithdraw=../canWithdraw}}
+                </li>
+            {{/each}}
+            {{#each coins}}
+                <li>
+                    <span>{{name}}</span><span>{{amount}}</span>
+                    {{> dm-line-actions review=../review userId=../userId requestId=../requestId canDecide=../canDecide canApprove=../canApprove canWithdraw=../canWithdraw}}
+                </li>
+            {{/each}}
+        </ul>
     {{/inline}}
 
     {{#if unavailable}}
@@ -46,7 +65,7 @@
         {{#each requests}}
             <article class="dm-request">
                 <header><strong>{{userName}}</strong> · {{source}}</header>
-                {{> dm-contents}}
+                {{> dm-contents review=true}}
                 <footer class="form-footer">
                     <button type="button" data-action="reject" data-user-id="{{userId}}" data-request-id="{{requestId}}" {{#unless ../canDecide}}disabled{{/unless}}>
                         {{localize "master-module.dungeonMule.reject"}}
@@ -60,14 +79,6 @@
         {{else}}
             <p role="status">{{localize "master-module.dungeonMule.noRequests"}}</p>
         {{/each}}
-    {{else if pending}}
-        <article class="dm-request">
-            <header><strong>{{pending.source}}</strong> · {{localize "master-module.dungeonMule.awaiting"}}</header>
-            {{> dm-contents pending}}
-            <button type="button" data-action="withdraw" data-request-id="{{pending.requestId}}" {{#if busy}}disabled{{/if}}>
-                {{localize "master-module.dungeonMule.withdraw"}}
-            </button>
-        </article>
     {{else}}
         {{#if result}}<p role="status">{{result}}</p>{{/if}}
         <label class="dm-source">
@@ -79,7 +90,7 @@
         </label>
         <div class="dm-drop">
             <i class="fa-solid fa-box-open" aria-hidden="true"></i>
-            <p>{{localize "master-module.dungeonMule.dropHint"}}</p>
+            <div><strong>{{localize "master-module.dungeonMule.dropTitle"}}</strong><p>{{localize "master-module.dungeonMule.dropHint"}}</p></div>
         </div>
         {{#if items.length}}
             <ul class="dm-items">
@@ -115,5 +126,14 @@
             <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
             {{localize "master-module.dungeonMule.submit"}}
         </button>
+        {{#each pending}}
+            <article class="dm-request">
+                <header><strong>{{source}}</strong> · {{localize "master-module.dungeonMule.awaiting"}}</header>
+                {{> dm-contents}}
+                <button type="button" data-action="withdraw" data-request-id="{{requestId}}" {{#unless canWithdraw}}disabled{{/unless}}>
+                    {{localize "master-module.dungeonMule.withdraw"}}
+                </button>
+            </article>
+        {{/each}}
     {{/if}}
 </section>

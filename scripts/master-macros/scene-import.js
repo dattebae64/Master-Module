@@ -1,6 +1,6 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {stageTileBounds, STAGE_BACKGROUND_FLAG, STAGE_TILES_FLAG} from "./scene-stages.js";
+import {stageTileBounds, STAGE_TILES_FLAG} from "./scene-stages.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const prefix = `${C.ID}.masterMacros.sceneImport`;
@@ -51,7 +51,7 @@ async function createSceneFromImages(name, images) {
         initialLevel: levelId,
         levels: [{
             _id: levelId, name: label("baseLevel"), background: {src: background.src},
-            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds, [STAGE_BACKGROUND_FLAG]: background.src}}
+            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds}}
         }]
     };
     // Foundry computes the playable area's origin from the canvas and grid dimensions.

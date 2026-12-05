@@ -1,10 +1,10 @@
 {
   "id": "master-module",
   "title": "⭐ Master Module",
-  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, and Dungeon Mule for D&D 5e. Optional integrations with Dice So Nice and worldbuilding-macroses.",
-  "version": "1.4.2",
+  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, Dungeon Mule for D&D 5e, and Planar Portals. Optional integrations with Dice So Nice and worldbuilding-macroses.",
+  "version": "1.5.0",
   "manifest": "https://github.com/dattebae64/Master-Module/releases/latest/download/module.json",
-  "download": "https://github.com/dattebae64/Master-Module/releases/download/v1.4.2/master-module.zip",
+  "download": "https://github.com/dattebae64/Master-Module/releases/download/v1.5.0/master-module.zip",
   "compatibility": {
     "minimum": "14",
     "maximum": "14"
@@ -30,7 +30,8 @@
     "styles/color-presets.css",
     "styles/world-settings.css",
     "styles/master-macros.css",
-    "styles/dungeon-mule.css"
+    "styles/dungeon-mule.css",
+    "styles/planar-portals.css"
   ],
   "languages": [
     {

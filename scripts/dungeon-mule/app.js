@@ -4,7 +4,7 @@ import {
     available, canReceiveLoot, coinFields, coinName, format, label, MuleError, ownsInventory, report,
     resolveActor, resolveWorldDocument, selectInventoryItems
 } from "./inventory.js";
-import {decideRequest, outcome, pendingRequest, submitRequest, withdrawRequest} from "./requests.js";
+import {decideRequest, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const title = `${C.ID}.dungeonMule.title`;
@@ -17,7 +17,8 @@ function controlledTokens() {
 function rows(source, items) {
     return items.map(({id, quantity, container}) => ({
         id, quantity, name: source?.items.get(id)?.name ?? label("missingItem"),
-        container: container && source?.items.get(container)?.name
+        container: container && (source?.items.get(container)?.name ?? label("missingItem")),
+        position: container === null ? `item:${id}` : null
     })).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
 }
 
@@ -26,7 +27,7 @@ function describeRequest(user, request) {
     return {
         userId: user.id, userName: user.name, requestId: request.id, source: source?.name ?? label("missingSource"),
         items: rows(source, request.items),
-        coins: request.coins.map(({key, amount}) => ({name: coinName(key), amount}))
+        coins: request.coins.map(({key, amount}) => ({name: coinName(key), amount, position: `coin:${key}`}))
     };
 }
 
@@ -96,12 +97,11 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     playerContext() {
-        const pending = pendingRequest(game.user);
-        if (pending) return {pending: describeRequest(game.user, pending)};
-
+        const pending = pendingRequests(game.user);
         const last = outcome(game.user);
-        const result = last?.result === "approved" ? format("approvedTo", {target: last.destination})
-            : last?.result === "rejected" ? label("rejected") : "";
+        const result = last?.result === "approved"
+            ? format(last.partial ? "approvedPositionTo" : "approvedTo", {target: last.destination})
+            : last?.result === "rejected" ? label(last.partial ? "rejectedPosition" : "rejected") : "";
         let source = resolveActor(this.sourceUuid);
         if (!this.sourceUuid && ownsInventory(game.user.character, game.user)) {
             source = game.user.character;
@@ -113,6 +113,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const items = [...this.itemIds].map(id => ({id, quantity: source?.items.get(id)?.system.quantity ?? 0}));
         return {
             result, sources: actorOptions(actors, this.sourceUuid),
+            pending: pending.map(request => ({...describeRequest(game.user, request), canWithdraw: !this.busy})),
             items: rows(source, items), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
             canSubmit: !this.busy && Boolean(source) && this.hasDraft,
             coins: coinFields(source).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
@@ -132,13 +133,13 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
             canDecide,
             groups: actorOptions(groups, this.destinationUuid),
             actors: actorOptions(other, this.destinationUuid),
-            requests: [...game.users.values()].flatMap(user => {
-                const request = pendingRequest(user);
-                return request ? [{
+            requests: [...game.users.values()].flatMap(user =>
+                pendingRequests(user).map(request => ({
                     ...describeRequest(user, request),
+                    canDecide,
                     canApprove: canDecide && canReceiveLoot(resolveActor(request.source), recipient)
-                }] : [];
-            })
+                }))
+            )
         };
     }
 
@@ -168,10 +169,15 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
             if (this.busy) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = "copy";
+            drop.classList.add("dm-drop-active");
+        });
+        drop?.addEventListener("dragleave", event => {
+            if (!drop.contains(event.relatedTarget)) drop.classList.remove("dm-drop-active");
         });
         drop?.addEventListener("drop", event => {
             event.preventDefault();
             event.stopPropagation();
+            drop.classList.remove("dm-drop-active");
             if (!this.busy) this.addDroppedItem(event).catch(report);
         });
     }
@@ -229,7 +235,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static withdraw(_event, target) {
-        return this.perform(() => withdrawRequest(target.dataset.requestId));
+        return this.perform(() => withdrawRequest(target.dataset.requestId, target.dataset.position));
     }
 
     static selectToken() {
@@ -245,13 +251,17 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static approve(_event, target) {
         return this.perform(async () => {
-            await decideRequest(target.dataset.userId, target.dataset.requestId, {destinationUuid: this.destinationUuid});
+            await decideRequest(target.dataset.userId, target.dataset.requestId, {
+                destinationUuid: this.destinationUuid, key: target.dataset.position
+            });
             ui.notifications.info(label("transferred"));
         });
     }
 
     static reject(_event, target) {
-        return this.perform(() => decideRequest(target.dataset.userId, target.dataset.requestId, {reject: true}));
+        return this.perform(() => decideRequest(target.dataset.userId, target.dataset.requestId, {
+            reject: true, key: target.dataset.position
+        }));
     }
 }
 

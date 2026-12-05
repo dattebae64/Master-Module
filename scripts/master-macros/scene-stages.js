@@ -1,7 +1,7 @@
 import {Constants as C, localize} from "../requests/constants.js";
 
 export const STAGE_TILES_FLAG = "sceneStageTiles";
-export const STAGE_BACKGROUND_FLAG = "sceneStageBackground";
+const LEGACY_BACKGROUND_FLAG = "sceneStageBackground";
 
 const label = key => localize(`masterMacros.sceneImport.${key}`);
 const gap = 8;
@@ -29,28 +29,41 @@ export function stageTileBounds({x, y, width, height}) {
 
 async function prepareStages(board, stages) {
     const {scene, level} = board;
+    const original = level.getFlag(C.ID, LEGACY_BACKGROUND_FLAG);
+    const backgroundChanged = original !== undefined && level.background.src !== original;
+    const selected = backgroundChanged
+        ? stages.find(({tile}) => tile.texture.src === level.background.src)
+        : stages.findLast(({tile}) => !tile.hidden);
     const bounds = stageTileBounds(board.dimensions.sceneRect);
     const updates = stages.flatMap(({tile}) => {
-        const changes = {...bounds, hidden: true, alpha: 0};
+        const changes = {...bounds, ...stageVisibility(tile === selected?.tile)};
         return Object.keys(changes).some(key => tile[key] !== changes[key]) ? [{_id: tile.id, ...changes}] : [];
     });
+    await updateTiles(scene, updates);
 
-    if (level.getFlag(C.ID, STAGE_BACKGROUND_FLAG) === undefined) {
-        const original = level.background.src;
-        const visible = stages.filter(({tile}) => !tile.hidden);
-        const selected = visible.length === 1 ? visible[0].tile.texture.src ?? original : original;
-        // Save the original and the selected image before hiding the old overlays.
-        await level.update({[`flags.${C.ID}.${STAGE_BACKGROUND_FLAG}`]: original, "background.src": selected});
-        if (level.getFlag(C.ID, STAGE_BACKGROUND_FLAG) === undefined) {
-            throw new Error("Foundry did not save the original stage background");
+    if (original !== undefined) {
+        // Only v1.4.2 changed the background. Restore it once after the tiles are ready.
+        const changes = {[`flags.${C.ID}.-=${LEGACY_BACKGROUND_FLAG}`]: null};
+        if (backgroundChanged) changes["background.src"] = original;
+        await level.update(changes);
+        if (level.getFlag(C.ID, LEGACY_BACKGROUND_FLAG) !== undefined || level.background.src !== original) {
+            throw new Error("Foundry did not restore the original stage background");
         }
     }
+}
 
-    if (updates.length) {
-        await scene.updateEmbeddedDocuments("Tile", updates);
-        if (updates.some(({_id}) => !scene.tiles.get(_id)?.hidden || scene.tiles.get(_id)?.alpha !== 0)) {
-            throw new Error("Foundry did not hide the stage tiles");
-        }
+function stageVisibility(active) {
+    return {hidden: !active, alpha: active ? 1 : 0};
+}
+
+async function updateTiles(scene, updates) {
+    if (!updates.length) return;
+    await scene.updateEmbeddedDocuments("Tile", updates, {diff: false});
+    if (updates.some(({_id, ...changes}) => {
+        const tile = scene.tiles.get(_id);
+        return Object.keys(changes).some(key => tile?.[key] !== changes[key]);
+    })) {
+        throw new Error("Foundry did not apply the stage tile updates");
     }
 }
 
@@ -114,25 +127,29 @@ async function updateStages(number) {
     const stages = getStages(board);
     if (!stages.length) return;
     const {scene, level} = board;
-    const stage = stages.find(entry => entry.number === number);
-    if (number !== undefined && number !== 1 && !stage) return;
-    if (switching.has(scene)) return;
+    if (number !== undefined && number !== 1 && !stages.some(stage => stage.number === number)) return;
+    if (switching.has(level)) return;
 
-    switching.add(scene);
+    switching.add(level);
     panel?.setAttribute("aria-busy", "true");
     try {
-        await prepareStages(board, stages);
-        if (number === undefined || board.scene !== scene || board.level !== level) return;
-        const src = stage ? stage.tile.texture.src : level.getFlag(C.ID, STAGE_BACKGROUND_FLAG);
-        if (src !== undefined && src !== level.background.src) {
-            await level.update({"background.src": src});
-            if (level.background.src !== src) throw new Error("Foundry did not apply the requested background");
+        if (number === undefined) {
+            await prepareStages(board, stages);
+            return;
         }
+        if (level.getFlag(C.ID, LEGACY_BACKGROUND_FLAG) !== undefined) {
+            throw new Error("Open the scene again to finish restoring the original stage background");
+        }
+
+        const updates = stages.map(({tile, number: stage}) => ({_id: tile.id, ...stageVisibility(number === stage)}));
+        if (stages.every(({tile}, index) => tile.hidden === updates[index].hidden && tile.alpha === updates[index].alpha)) return;
+        // Write the complete set of stage visibilities so concurrent clicks cannot leave two visible.
+        await updateTiles(scene, updates);
     } catch (error) {
         console.error(`${C.ID} | Master Macros | Scene Stages`, error);
         ui.notifications.warn(label("switchFailed"));
     } finally {
-        switching.delete(scene);
+        switching.delete(level);
         if (board.scene === scene && board.ready) refreshPanel(board);
     }
 }
@@ -171,14 +188,12 @@ function refreshPanel(board = globalThis.canvas) {
             return button;
         }));
     }
-    const original = board.level.getFlag(C.ID, STAGE_BACKGROUND_FLAG);
-    const background = board.level.background.src;
-    const selected = original === background ? 1
-        : stages.find(({tile}) => tile.texture.src === background)?.number;
+    const visible = stages.filter(({tile}) => !tile.hidden);
+    const selected = visible.length > 1 ? null : visible[0]?.number ?? 1;
     for (const button of panel.children) {
         button.setAttribute("aria-pressed", String(Number(button.dataset.stage) === selected));
     }
-    panel.setAttribute("aria-busy", String(switching.has(board.scene)));
+    panel.setAttribute("aria-busy", String(switching.has(board.level)));
     schedulePosition(board);
 }
 

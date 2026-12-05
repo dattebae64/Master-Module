@@ -5,6 +5,7 @@ import {
 
 const requestFlag = "dungeonMuleRequest";
 const outcomeFlag = "dungeonMuleOutcome";
+const progressFlag = "dungeonMuleDecisions";
 const validId = id => typeof id === "string" && /^[a-z0-9]{16}$/i.test(id);
 let decisions = Promise.resolve();
 
@@ -12,9 +13,8 @@ export function outcome(user) {
     return user.getFlag(C.ID, outcomeFlag);
 }
 
-export function pendingRequest(user) {
-    const request = user.getFlag(C.ID, requestFlag)?.[0];
-    if (!validId(request?.id) || outcome(user)?.id === request.id || typeof request.source !== "string"
+function parseRequest(request) {
+    if (!validId(request?.id) || typeof request.source !== "string"
         || !Array.isArray(request.items) || !Array.isArray(request.coins)
         || (!request.items.length && !request.coins.length)) return null;
     // User flags are editable by the submitting player. Accept only identifiers and quantities.
@@ -38,51 +38,109 @@ export function pendingRequest(user) {
     return {id, source, items, coins};
 }
 
+function progressFor(user, id) {
+    return user.getFlag(C.ID, progressFlag)?.[id];
+}
+
+function positions(request, keys) {
+    const parents = new Map(request.items.map(row => [row.id, row.container]));
+    const matches = row => {
+        let id = row.id;
+        const seen = new Set();
+        while (parents.get(id) && !seen.has(id)) {
+            seen.add(id);
+            id = parents.get(id);
+        }
+        return keys.has(`item:${id}`);
+    };
+    const selected = {...request, items: request.items.filter(matches),
+        coins: request.coins.filter(row => keys.has(`coin:${row.key}`))};
+    const remaining = {...request, items: request.items.filter(row => !matches(row)),
+        coins: request.coins.filter(row => !keys.has(`coin:${row.key}`))};
+    return {selected, remaining};
+}
+
+function isNonempty(request) { return request.items.length > 0 || request.coins.length > 0; }
+
+export function pendingRequests(user) {
+    const requests = user.getFlag(C.ID, requestFlag);
+    if (!Array.isArray(requests)) return [];
+    return requests.flatMap(raw => {
+        const request = parseRequest(raw);
+        if (!request) return [];
+        const progress = progressFor(user, request.id);
+        if (!progress && outcome(user)?.id === request.id) return [];
+        const keys = new Set(Array.isArray(progress?.keys) ? progress.keys : []);
+        const {remaining} = positions(request, keys);
+        return isNonempty(remaining) ? [remaining] : [];
+    });
+}
+
 export async function submitRequest(source, roots, coins) {
     if (!available()) throw new MuleError("unavailable");
-    if (pendingRequest(game.user)) throw new MuleError("pendingExists");
     const items = selectInventoryItems(source, roots, game.user);
     checkCoins(source, coins);
     if (!items.length && !coins.length) return;
+    const pending = pendingRequests(game.user);
+    if (pending.some(request => request.source === source.uuid)) throw new MuleError("pendingExists");
     const request = {id: foundry.utils.randomID(), source: source.uuid, items, coins};
-    await game.user.setFlag(C.ID, requestFlag, [request]);
+    await game.user.setFlag(C.ID, requestFlag, [...pending, request]);
 }
 
-export async function withdrawRequest(id) {
-    if (pendingRequest(game.user)?.id === id) await game.user.setFlag(C.ID, requestFlag, []);
+export async function withdrawRequest(id, key) {
+    const requests = pendingRequests(game.user);
+    const request = requests.find(entry => entry.id === id);
+    if (!request) throw new MuleError("requestUnavailable");
+    const remaining = key ? positions(request, new Set([key])).remaining : null;
+    await game.user.setFlag(C.ID, requestFlag, requests.flatMap(entry => entry !== request ? [entry]
+        : remaining && isNonempty(remaining) ? [remaining] : []));
 }
 
-function resolutionOperations(user, id, result, destination) {
+function resolutionOperations(user, id, result, destination, progress, partial) {
     const content = document.createElement("p");
-    content.textContent = destination ? format("approvedTo", {target: destination.name}) : label("rejected");
-    // The request ID is also the message ID. A second approval cannot create a second receipt.
+    content.textContent = destination ? format(partial ? "approvedPositionTo" : "approvedTo", {target: destination.name})
+        : label(partial ? "rejectedPosition" : "rejected");
+    // Competing decisions for the same revision cannot create the same receipt twice.
+    const receiptId = progress.revision === 1 ? id : id.slice(0, 10) + progress.revision.toString(36).padStart(6, "0");
     return [
         {
             action: "create", documentName: "ChatMessage", keepId: true,
             data: [{
-                _id: id, speaker: {alias: label("title")}, content: content.outerHTML, whisper: [user.id]
+                _id: receiptId, speaker: {alias: label("title")}, content: content.outerHTML, whisper: [user.id]
             }]
         },
         {
             action: "update", documentName: "User",
-            updates: [{_id: user.id, [`flags.${C.ID}.${outcomeFlag}`]: {
-                id, result, destination: destination?.name ?? ""
-            }}]
+            updates: [{
+                _id: user.id,
+                [`flags.${C.ID}.${outcomeFlag}`]: {id, result, partial, destination: destination?.name ?? ""},
+                [`flags.${C.ID}.${progressFlag}.${id}`]: progress
+            }]
         }
     ];
 }
 
-export function decideRequest(userId, id, {destinationUuid, reject = false}) {
+export function decideRequest(userId, id, {destinationUuid, reject = false, key}) {
     const decision = decisions.then(async () => {
         if (!available() || !game.user.isActiveGM) throw new MuleError("activeGMOnly");
         const requester = game.users.get(userId);
-        const request = requester && pendingRequest(requester);
-        if (!request || request.id !== id) throw new MuleError("requestUnavailable");
+        const request = requester && pendingRequests(requester).find(entry => entry.id === id);
+        if (!request) throw new MuleError("requestUnavailable");
+        const keys = new Set(key ? [key] : [
+            ...request.items.filter(row => row.container === null).map(row => `item:${row.id}`),
+            ...request.coins.map(row => `coin:${row.key}`)
+        ]);
+        const {selected} = positions(request, keys);
+        if (!isNonempty(selected)) throw new MuleError("requestUnavailable");
+        const previous = progressFor(requester, id);
+        const revision = Number.isSafeInteger(previous?.revision) && previous.revision > 0 ? previous.revision : 0;
+        const priorKeys = Array.isArray(previous?.keys) ? previous.keys : [];
+        const progress = {revision: revision + 1, keys: [...priorKeys, ...keys]};
 
         const destination = reject ? null : resolveActor(destinationUuid);
-        const operations = reject ? [] : inventoryOperations(resolveActor(request.source), destination, request, requester);
+        const operations = reject ? [] : inventoryOperations(resolveActor(request.source), destination, selected, requester);
         const result = reject ? "rejected" : "approved";
-        operations.unshift(...resolutionOperations(requester, id, result, destination));
+        operations.unshift(...resolutionOperations(requester, id, result, destination, progress, Boolean(key)));
         // Foundry v14 commits the receipt, inventory and currency changes together.
         const applied = await foundry.documents.modifyBatch(operations);
         if (applied?.length !== operations.length || applied.some((documents, index) => {

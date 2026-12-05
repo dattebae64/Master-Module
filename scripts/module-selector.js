@@ -1,0 +1,76 @@
+import {Constants as C, ROOT, localize} from "./requests/constants.js";
+import {placeSettingsWindow} from "./window-position.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
+const setting = "components";
+const title = `${C.ID}.moduleSelector.title`;
+const icon = "fa-solid fa-sliders";
+const components = {
+    requests: "menus.requests",
+    colors: "menus.colors",
+    worldSettings: "worldSettings.title",
+    masterMacros: "masterMacros.title",
+    dungeonMule: "dungeonMule.title",
+    planarPortals: "planarPortals.title",
+    tokenFlip: "tokenFlip.title"
+};
+
+function preferences() {
+    return game.settings.get(C.ID, setting) ?? {};
+}
+
+export function onComponentSetup(component, initialize) {
+    // Foundry has loaded the world's saved settings by the setup hook.
+    Hooks.once("setup", () => {
+        if (preferences()[component] !== false) initialize();
+    });
+}
+
+class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+        id: "master-module-selector",
+        tag: "form",
+        classes: ["master-settings-menu"],
+        position: {width: 450, height: "auto"},
+        window: {title, icon},
+        form: {handler: ModuleSelector.save, closeOnSubmit: true}
+    };
+
+    static PARTS = {body: {template: `${ROOT}/templates/module-selector.hbs`}};
+
+    async _prepareContext() {
+        const saved = preferences();
+        return {components: Object.entries(components).map(([key, name]) => ({
+            key, label: localize(name), enabled: saved[key] !== false
+        }))};
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        placeSettingsWindow(this);
+    }
+
+    static async save(_event, form) {
+        if (!game.user.can("SETTINGS_MODIFY")) return;
+        const saved = preferences();
+        const next = {...saved};
+        for (const key of Object.keys(components)) {
+            const {checked, defaultChecked} = form.elements.namedItem(key);
+            if (checked === defaultChecked || checked === (saved[key] !== false)) continue;
+            if (checked) delete next[key];
+            else next[key] = false;
+        }
+        if (JSON.stringify(next) === JSON.stringify(saved)) return;
+        await game.settings.set(C.ID, setting, next);
+        await foundry.applications.settings.SettingsConfig.reloadConfirm({world: true});
+    }
+}
+
+Hooks.once("init", () => {
+    game.settings.register(C.ID, setting, {
+        name: title, scope: "world", config: false, type: Object, default: {}, requiresReload: true
+    });
+    game.settings.registerMenu(C.ID, "moduleSelector", {
+        name: title, label: `${C.ID}.menus.open`, icon, type: ModuleSelector, restricted: true
+    });
+});

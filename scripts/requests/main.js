@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, LEVELS, localize, report} from "./constants.js";
 import {ImageHelper} from "./imageHelper.js";
 import {registerDiceWindow, unregisterDiceWindow} from "./dice-so-nice.js";
@@ -7,13 +8,8 @@ export {getRequestData, addRequest, deleteRequest} from "./queue.js";
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const panels = new Set();
 const defaultPosition = {_anchor: "left", _x: 3, _y: 10};
-Hooks.on("renderHotbar", () => {
-    const app = AdvancedRequestsApp.instance;
-    if (app?.element) app.element.ownerDocument.defaultView.requestAnimationFrame(() => app._fitViewport());
-});
 const openImageHelper = () => ImageHelper.open().catch(report);
 Hooks.once("init", () => registerRequestSettings(refreshUI));
-Hooks.on("advancedRequestsImageRequired", openImageHelper);
 
 function iconButton(className, icon, label, action) {
     const button = document.createElement("button");
@@ -102,13 +98,6 @@ export function mountChatPanel(app, element) {
     panels.add(panel);
     refreshChatPanel(panel);
 }
-
-Hooks.on("renderChatLog", mountChatPanel);
-Hooks.on("closeChatLog", app => {
-    for (const panel of panels) {
-        if (app.element?.contains(panel) || !panel.isConnected) panels.delete(panel);
-    }
-});
 
 function focusedRequest(panel) {
     const focused = panel?.ownerDocument.activeElement;
@@ -358,17 +347,31 @@ function queueChanged(setting, options) {
     return playQueueSound(getQueue(), options).catch(report);
 }
 
-Hooks.on("createSetting", queueChanged);
-Hooks.on("updateSetting", (setting, changes, options) => queueChanged(setting, options));
-Hooks.once("ready", async () => {
-    try {
-        await migrateRequestSettings("client");
-        if (isAuthority()) await migrateRequestSettings("world");
-    } catch (error) {
-        report(error);
-    }
-    const api = {addRequest, deleteRequest, getQueue, ImageHelper, AdvancedRequestsApp};
-    game.modules.get(C.ID).api = {...api, requests: api};
-    await AdvancedRequestsApp.activate();
-    if (ui.chat?.element) mountChatPanel(ui.chat, ui.chat.element);
+onComponentSetup("requests", () => {
+    Hooks.on("renderHotbar", () => {
+        const app = AdvancedRequestsApp.instance;
+        if (app?.element) app.element.ownerDocument.defaultView.requestAnimationFrame(() => app._fitViewport());
+    });
+    Hooks.on("advancedRequestsImageRequired", openImageHelper);
+    Hooks.on("renderChatLog", mountChatPanel);
+    Hooks.on("closeChatLog", app => {
+        for (const panel of panels) {
+            if (app.element?.contains(panel) || !panel.isConnected) panels.delete(panel);
+        }
+    });
+
+    Hooks.on("createSetting", queueChanged);
+    Hooks.on("updateSetting", (setting, changes, options) => queueChanged(setting, options));
+    Hooks.once("ready", async () => {
+        try {
+            await migrateRequestSettings("client");
+            if (isAuthority()) await migrateRequestSettings("world");
+        } catch (error) {
+            report(error);
+        }
+        const api = {addRequest, deleteRequest, getQueue, ImageHelper, AdvancedRequestsApp};
+        game.modules.get(C.ID).api = {...api, requests: api};
+        await AdvancedRequestsApp.activate();
+        if (ui.chat?.element) mountChatPanel(ui.chat, ui.chat.element);
+    });
 });

@@ -1,0 +1,19 @@
+.master-token-flip { max-width: calc(100vw - 12px); }
+.master-token-flip .tf-editor { display: grid; gap: 10px; }
+.master-token-flip h3,
+.master-token-flip .hint { margin: 0; }
+.master-token-flip .tf-presets {
+  display: grid;
+  gap: 12px;
+  max-height: 65vh;
+  overflow: auto;
+  padding: 2px;
+}
+.master-token-flip .tf-presets:empty { display: none; }
+.master-token-flip fieldset { display: grid; gap: 8px; min-width: 0; }
+.master-token-flip fieldset label { display: grid; gap: 4px; min-width: 0; }
+.master-token-flip .tf-scales,
+.master-token-flip .tf-actions { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.master-token-flip .tf-current { margin-inline-start: 5px; font-size: .85em; font-weight: normal; }
+.master-token-flip .tf-current[hidden] { display: none; }
+.master-token-flip summary { cursor: pointer; }

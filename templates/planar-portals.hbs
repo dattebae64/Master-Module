@@ -2,11 +2,20 @@
     {{#if failed}}
         <p role="status">{{localize "master-module.planarPortals.catalogueError"}}</p>
     {{else}}
-        <label>
-            <span>{{localize "master-module.planarPortals.search"}}</span>
-            <input type="search" name="search" autocomplete="off">
-        </label>
+        {{#*inline "plane"}}
+            <button type="button" class="pp-node"
+                    data-action="play" data-plane="{{id}}" data-group="{{group}}" data-search="{{search}}"
+                    data-legacy="{{legacy}}" data-name="{{name}}" title="{{name}}" aria-label="{{name}}"
+                    {{#if x}}style="--pp-x:{{x}}%; --pp-y:{{y}}%"{{/if}}>
+                {{#if iconUrl}}<img class="pp-icon" src="{{iconUrl}}" alt="">{{/if}}
+                <span class="pp-name">{{shortName}}</span>
+            </button>
+        {{/inline}}
         <div class="pp-options">
+            <label>
+                <span>{{localize "master-module.planarPortals.search"}}</span>
+                <input type="search" name="search" autocomplete="off" value="{{query}}">
+            </label>
             <label>
                 <span>{{localize "master-module.planarPortals.audience"}}</span>
                 <select name="audience">
@@ -18,44 +27,55 @@
                 <span>{{localize "master-module.planarPortals.volume"}} <output>{{volume}}%</output></span>
                 <input type="range" name="volume" min="0" max="100" step="1" value="{{volume}}">
             </label>
+            <label class="pp-legacy">
+                <input type="checkbox" name="legacy" {{#if showLegacy}}checked{{/if}}>
+                {{localize "master-module.planarPortals.legacy"}}
+            </label>
         </div>
-        <label class="pp-legacy">
-            <input type="checkbox" name="legacy">
-            {{localize "master-module.planarPortals.legacy"}}
-        </label>
-        <p class="pp-status" role="status"></p>
         <p class="pp-no-results" role="status" hidden>{{localize "master-module.planarPortals.noResults"}}</p>
-        <div class="pp-groups">
-            {{#each groups}}
-                <details class="pp-group" data-legacy="{{legacy}}" {{#if open}}open{{/if}}>
-                    <summary>{{label}}</summary>
+        <div class="pp-layout">
+            <div class="pp-map" role="group" aria-label="{{localize 'master-module.planarPortals.wheel'}}">
+                <div class="pp-energy pp-energy-positive">
+                    {{#each positive}}{{> plane}}{{/each}}
+                </div>
+                <div class="pp-wheel">
+                    <div class="pp-orbit pp-orbit-outer" aria-hidden="true"></div>
+                    <div class="pp-orbit pp-orbit-astral" aria-hidden="true"></div>
+                    <div class="pp-orbit pp-orbit-inner" aria-hidden="true"></div>
+                    <div class="pp-orbit pp-orbit-ethereal" aria-hidden="true"></div>
+                    {{#each wheel}}{{> plane}}{{/each}}
+                </div>
+                <div class="pp-energy pp-energy-negative">
+                    {{#each negative}}{{> plane}}{{/each}}
+                </div>
+            </div>
+            <aside class="pp-inspector" aria-label="{{localize 'master-module.planarPortals.details'}}">
+                <div class="pp-inspector-body">
                     {{#each planes}}
-                        <article class="pp-plane" data-search="{{search}}">
-                            <button type="button" class="pp-play" data-action="play" data-plane="{{id}}" data-name="{{name}}">
-                                {{#if iconUrl}}<img class="pp-icon" src="{{iconUrl}}" alt="" loading="lazy">{{/if}}
-                                <span class="pp-name">{{name}}</span>
-                                <span>{{localNote}}</span>
-                                <i class="pp-indicator fa-solid fa-circle-play" aria-hidden="true"></i>
-                            </button>
-                            {{#if colors.length}}
-                                <ul class="pp-colors">
-                                    {{#each colors}}
-                                        <li>{{#if hex}}<span aria-hidden="true" style="--pp-swatch:{{hex}}"></span>{{/if}}{{label}} · {{name}}</li>
-                                    {{/each}}
-                                </ul>
-                            {{/if}}
-                            <details class="pp-details">
-                                <summary>{{localize "master-module.planarPortals.details"}}</summary>
-                                <dl>
-                                    <dt>{{localize "master-module.planarPortals.frequency"}}</dt><dd>{{frequencyHz}} {{localize "master-module.planarPortals.hz"}}</dd>
-                                    {{#if material}}<dt>{{localize "master-module.planarPortals.material"}}</dt><dd>{{material}}</dd>{{/if}}
-                                    <dt>{{localize "master-module.planarPortals.source"}}</dt><dd>{{source}}</dd>
-                                </dl>
-                            </details>
-                        </article>
+                        <section data-details="{{id}}" hidden>
+                            <p class="pp-category">{{groupLabel}}</p>
+                            <h2>{{name}}</h2>
+                            <p class="pp-tone">{{localNote}} · {{frequencyHz}} {{localize "master-module.planarPortals.hz"}}</p>
+                            <dl>
+                                {{#each colors}}
+                                    <dt>{{label}}</dt>
+                                    <dd>
+                                        {{#if hex}}<span aria-hidden="true" style="--pp-swatch:{{hex}}"></span>{{/if}}
+                                        {{name}}
+                                    </dd>
+                                {{/each}}
+                                {{#if material}}<dt>{{localize "master-module.planarPortals.material"}}</dt><dd>{{material}}</dd>{{/if}}
+                                <dt>{{localize "master-module.planarPortals.source"}}</dt><dd>{{source}}</dd>
+                            </dl>
+                        </section>
                     {{/each}}
-                </details>
-            {{/each}}
+                    <button class="pp-replay" type="button" data-action="replay">
+                        <i class="fa-solid fa-circle-play" aria-hidden="true"></i>
+                        {{localize "master-module.planarPortals.play"}}
+                    </button>
+                    <p class="pp-status" role="status"></p>
+                </div>
+            </aside>
         </div>
     {{/if}}
 </section>

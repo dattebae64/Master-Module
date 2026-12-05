@@ -1,3 +1,4 @@
+import {onComponentSetup} from "./module-selector.js";
 import {Constants as C, localize} from "./requests/constants.js";
 
 const PALETTES = {
@@ -254,6 +255,8 @@ function injectPresets(app, html) {
     }
 }
 
-Hooks.on("renderApplicationV2", injectPresets);
-Hooks.on("renderApplicationV1", injectPresets);
-Hooks.on("renderApplication", injectPresets);
+onComponentSetup("colors", () => {
+    Hooks.on("renderApplicationV2", injectPresets);
+    Hooks.on("renderApplicationV1", injectPresets);
+    Hooks.on("renderApplication", injectPresets);
+});

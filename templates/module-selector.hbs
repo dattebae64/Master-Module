@@ -1,0 +1,14 @@
+<div class="master-settings-body">
+    <p class="hint">{{localize "master-module.moduleSelector.hint"}}</p>
+    <div class="master-settings-fields">
+        {{#each components}}
+            <label class="checkbox">
+                <input type="checkbox" name="{{key}}" {{#if enabled}}checked{{/if}}>
+                {{label}}
+            </label>
+        {{/each}}
+    </div>
+    <footer class="form-footer">
+        <button type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{localize "Save"}}</button>
+    </footer>
+</div>

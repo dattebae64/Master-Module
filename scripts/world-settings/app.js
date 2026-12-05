@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {applySettings, collectProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
@@ -178,7 +179,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
 }
 
-Hooks.once("init", () => {
+onComponentSetup("worldSettings", () => {
     game.settings.registerMenu(C.ID, "worldSettings", {
         name: `${prefix}.title`, label: `${prefix}.open`,
         hint: `${prefix}.hint`, icon: "fa-solid fa-right-left", type: WorldSettingsApp, restricted: false

@@ -1,0 +1,53 @@
+<div class="tf-editor">
+    <h3>{{name}}</h3>
+    {{#unless presets.length}}<p class="hint">{{localize "master-module.tokenFlip.empty"}}</p>{{/unless}}
+    <div class="tf-presets">
+        {{#each presets}}
+            <fieldset data-preset="{{id}}">
+                <legend>
+                    {{localize "master-module.tokenFlip.preset"}} {{number}}
+                    <span class="tf-current" {{#unless active}}hidden{{/unless}}>{{localize "master-module.tokenFlip.current"}}</span>
+                </legend>
+                <label>
+                    <span>{{localize "master-module.tokenFlip.name"}}</span>
+                    <input type="text" name="{{id}}.name" data-field="name" value="{{name}}" required>
+                </label>
+                <label>
+                    <span>{{localize "master-module.tokenFlip.image"}}</span>
+                    <file-picker type="imagevideo" name="{{id}}.src" data-field="src" value="{{src}}"></file-picker>
+                </label>
+                <div class="tf-scales">
+                    <label>
+                        <span>{{localize "master-module.tokenFlip.scale"}}</span>
+                        <input type="number" step="any" name="{{id}}.scale" data-field="scale" value="{{scale}}" required>
+                    </label>
+                    <label>
+                        <span>{{localize "master-module.tokenFlip.ringScale"}}</span>
+                        <input type="number" min="0.5" step="any" name="{{id}}.ringScale" data-field="ringScale" value="{{ringScale}}" required>
+                    </label>
+                </div>
+                <details>
+                    <summary>{{localize "master-module.tokenFlip.ringImage"}}</summary>
+                    <file-picker type="image" name="{{id}}.ringTexture" data-field="ringTexture" value="{{ringTexture}}"></file-picker>
+                    <p class="hint">{{localize "master-module.tokenFlip.ringHint"}}</p>
+                </details>
+                <div class="tf-actions">
+                    <button type="button" data-action="removePreset">
+                        <i class="fa-solid fa-trash" aria-hidden="true"></i> {{localize "Delete"}}
+                    </button>
+                    <button type="button" data-action="applyPreset" data-apply="{{id}}">
+                        <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.tokenFlip.apply"}}
+                    </button>
+                </div>
+            </fieldset>
+        {{/each}}
+    </div>
+    <footer class="form-footer">
+        <button type="button" data-action="addPreset">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> {{localize "master-module.tokenFlip.add"}}
+        </button>
+        <button type="submit">
+            <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {{localize "Save"}}
+        </button>
+    </footer>
+</div>

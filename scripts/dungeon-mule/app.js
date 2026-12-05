@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {
@@ -265,22 +266,22 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 }
 
-Hooks.once("init", () => {
+onComponentSetup("dungeonMule", () => {
     game.settings.registerMenu(C.ID, "dungeonMule", {
         name: title, label: `${C.ID}.dungeonMule.open`, hint: `${C.ID}.dungeonMule.hint`,
         icon, type: DungeonMuleApp, restricted: false
     });
-});
 
-Hooks.on("getSceneControlButtons", controls => {
-    if (!available()) return;
-    for (const control of Object.values(controls)) {
-        if (!control.tools) continue;
-        control.tools["dungeon-mule"] = {
-            name: "dungeon-mule", title, icon, order: 101, button: true,
-            onChange: () => new DungeonMuleApp().render({force: true}).catch(report)
-        };
-    }
-});
+    Hooks.on("getSceneControlButtons", controls => {
+        if (!available()) return;
+        for (const control of Object.values(controls)) {
+            if (!control.tools) continue;
+            control.tools["dungeon-mule"] = {
+                name: "dungeon-mule", title, icon, order: 101, button: true,
+                onChange: () => new DungeonMuleApp().render({force: true}).catch(report)
+            };
+        }
+    });
 
-Hooks.on("updateUser", () => DungeonMuleApp.refresh());
+    Hooks.on("updateUser", () => DungeonMuleApp.refresh());
+});

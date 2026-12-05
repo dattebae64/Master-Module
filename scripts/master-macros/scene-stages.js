@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, localize} from "../requests/constants.js";
 
 export const STAGE_TILES_FLAG = "sceneStageTiles";
@@ -197,20 +198,22 @@ function refreshPanel(board = globalThis.canvas) {
     schedulePosition(board);
 }
 
-Hooks.on("canvasReady", () => {
-    refreshPanel();
-    void updateStages();
-});
-Hooks.on("canvasTearDown", removePanel);
-Hooks.on("canvasPan", schedulePosition);
-Hooks.on("collapseSidebar", () => schedulePosition());
-Hooks.on("updateUser", user => {
-    if (user.id === game.user.id) refreshPanel();
-});
-Hooks.once("ready", () => window.addEventListener("resize", () => schedulePosition()));
-
-for (const hook of ["createTile", "updateTile", "deleteTile", "updateLevel"]) {
-    Hooks.on(hook, document => {
-        if (document.parent === globalThis.canvas?.scene) refreshPanel();
+onComponentSetup("masterMacros", () => {
+    Hooks.on("canvasReady", () => {
+        refreshPanel();
+        void updateStages();
     });
-}
+    Hooks.on("canvasTearDown", removePanel);
+    Hooks.on("canvasPan", schedulePosition);
+    Hooks.on("collapseSidebar", () => schedulePosition());
+    Hooks.on("updateUser", user => {
+        if (user.id === game.user.id) refreshPanel();
+    });
+    Hooks.once("ready", () => window.addEventListener("resize", () => schedulePosition()));
+
+    for (const hook of ["createTile", "updateTile", "deleteTile", "updateLevel"]) {
+        Hooks.on(hook, document => {
+            if (document.parent === globalThis.canvas?.scene) refreshPanel();
+        });
+    }
+});

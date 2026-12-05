@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import { Constants as C, ROOT, LEVELS, report, visualNovelIsActive } from "./constants.js";
 import {migrateRequestSettings} from "./settings.js";
 
@@ -175,28 +176,30 @@ export async function playQueueSound(queue, options = {}) {
     await foundry.audio.AudioHelper.play({src, volume, autoplay: true, channel: "interface"}, false);
 }
 
-Hooks.on("updateUser", (user, changed, options, userId) => {
-    if (!isAuthority() || user.id !== userId || !changed.flags?.[C.ID]?.[operationFlag]?.nonce) return;
-    const {action, id, data, activate, messageActivate} = user.getFlag(C.ID, operationFlag);
-    return processOperation({action, id, data, activate, messageActivate}, userId).catch(report);
-});
+onComponentSetup("requests", () => {
+    Hooks.on("updateUser", (user, changed, options, userId) => {
+        if (!isAuthority() || user.id !== userId || !changed.flags?.[C.ID]?.[operationFlag]?.nonce) return;
+        const {action, id, data, activate, messageActivate} = user.getFlag(C.ID, operationFlag);
+        return processOperation({action, id, data, activate, messageActivate}, userId).catch(report);
+    });
 
-// Optional bridge for the original Visual Novel Dialogues setting contract.
-// Only the elected GM writes world settings, avoiding one write per client.
-function syncVisualNovel(setting, options = {}) {
-    if (!isAuthority() || !visualNovelIsActive() || options.masterModuleFromVisualNovel) return;
-    if (setting.key === "visual-novel-dialogues.advancedRequestsSync") {
-        return migrateRequestSettings("world").then(() => game.settings.set(C.ID, "visualNovelSync", setting.value));
+    // Optional bridge for the original Visual Novel Dialogues setting contract.
+    // Only the elected GM writes world settings, avoiding one write per client.
+    function syncVisualNovel(setting, options = {}) {
+        if (!isAuthority() || !visualNovelIsActive() || options.masterModuleFromVisualNovel) return;
+        if (setting.key === "visual-novel-dialogues.advancedRequestsSync") {
+            return migrateRequestSettings("world").then(() => game.settings.set(C.ID, "visualNovelSync", setting.value));
+        }
+        if (setting.key !== "visual-novel-dialogues.vnData" || !game.settings.get(C.ID, "visualNovelSync")) return;
+        const actions = options.change ?? [];
+        const id = options.requestId;
+        const data = setting.value?.requests?.find(item => item.id === id);
+        const common = {id, fromVisualNovel: true, playSound: false};
+        if (actions.includes("requestAdd") && data) {
+            return processOperation({...common, action: "add", data: {...data, level: data.level - 1}});
+        }
+        if (actions.includes("requestsRemove")) return processOperation({...common, action: "remove"});
     }
-    if (setting.key !== "visual-novel-dialogues.vnData" || !game.settings.get(C.ID, "visualNovelSync")) return;
-    const actions = options.change ?? [];
-    const id = options.requestId;
-    const data = setting.value?.requests?.find(item => item.id === id);
-    const common = {id, fromVisualNovel: true, playSound: false};
-    if (actions.includes("requestAdd") && data) {
-        return processOperation({...common, action: "add", data: {...data, level: data.level - 1}});
-    }
-    if (actions.includes("requestsRemove")) return processOperation({...common, action: "remove"});
-}
-Hooks.on("createSetting", (setting, options) => syncVisualNovel(setting, options)?.catch(report));
-Hooks.on("updateSetting", (setting, changes, options) => syncVisualNovel(setting, options)?.catch(report));
+    Hooks.on("createSetting", (setting, options) => syncVisualNovel(setting, options)?.catch(report));
+    Hooks.on("updateSetting", (setting, changes, options) => syncVisualNovel(setting, options)?.catch(report));
+});

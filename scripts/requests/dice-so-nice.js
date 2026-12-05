@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 /** UI-only compatibility with Dice So Nice 6.4.4.
  * DSN changes #dice-box-canvas's z-index in Auto mode and uses hit testing
  * before handling pointerdown. Keep only our compact windows above that layer.
@@ -62,4 +63,6 @@ export function unregisterDiceWindow(element) {
         bodyObserver = canvasObserver = observedCanvas = null;
     }
 }
-Hooks.on("diceSoNiceReady", refreshDiceLayers);
+onComponentSetup("requests", () => {
+    Hooks.on("diceSoNiceReady", refreshDiceLayers);
+});

@@ -3,6 +3,7 @@ import {AdvancedRequestsApp} from "./requests/main.js";
 import {requestMenuKeys} from "./requests/settings.js";
 import {colorMenuKeys} from "./color-presets.js";
 import {placeSettingsWindow} from "./window-position.js";
+import {onComponentSetup} from "./module-selector.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 
@@ -95,7 +96,7 @@ class ColorSettingsMenu extends ModuleSettingsMenu {
     };
 }
 
-Hooks.once("init", () => {
+onComponentSetup("requests", () => {
     game.settings.registerMenu(C.ID, "requests", {
         name: "master-module.menus.requests",
         label: "master-module.menus.open",
@@ -103,6 +104,9 @@ Hooks.once("init", () => {
         type: RequestSettingsMenu,
         restricted: false
     });
+});
+
+onComponentSetup("colors", () => {
     game.settings.registerMenu(C.ID, "colors", {
         name: "master-module.menus.colors",
         label: "master-module.menus.open",

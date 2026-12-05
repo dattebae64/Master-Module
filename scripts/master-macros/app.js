@@ -1,3 +1,4 @@
+import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {canCreateScene, SceneImportApp} from "./scene-import.js";
@@ -169,7 +170,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 }
 
-Hooks.once("init", () => {
+onComponentSetup("masterMacros", () => {
     game.settings.registerMenu(C.ID, "masterMacros", {
         name: title,
         label: `${C.ID}.masterMacros.open`,
@@ -178,15 +179,15 @@ Hooks.once("init", () => {
         type: MasterMacrosApp,
         restricted: false
     });
-});
 
-Hooks.on("getSceneControlButtons", controls => {
-    if (!canCreateScene() && !getSourcePacks().length) return;
-    for (const control of Object.values(controls)) {
-        if (!control.tools) continue;
-        control.tools["master-macros"] = {
-            name: "master-macros", title, icon, order: 100, button: true,
-            onChange: () => new MasterMacrosApp().render({force: true}).catch(reportError)
-        };
-    }
+    Hooks.on("getSceneControlButtons", controls => {
+        if (!canCreateScene() && !getSourcePacks().length) return;
+        for (const control of Object.values(controls)) {
+            if (!control.tools) continue;
+            control.tools["master-macros"] = {
+                name: "master-macros", title, icon, order: 100, button: true,
+                onChange: () => new MasterMacrosApp().render({force: true}).catch(reportError)
+            };
+        }
+    });
 });

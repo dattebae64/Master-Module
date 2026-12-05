@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { negativeQuasiplanes, positiveQuasiplanes, wheelPositions } from '../scripts/planar-portals/wheel.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const fail = message => { throw new Error(message); };
@@ -50,4 +51,8 @@ for (const {id, sound, icon, durationSeconds, group, hiddenByDefault} of planes)
     fail('Invalid planar metadata: ' + id);
   }
 }
-console.log('Planar Portals: 40 unique planes and local OGG/PNG assets OK');
+const placed = [...wheelPositions.map(({id}) => id), 'positive', 'negative', ...positiveQuasiplanes, ...negativeQuasiplanes];
+if (placed.length !== planeIds.size || new Set(placed).size !== placed.length || placed.some(id => !planeIds.has(id))) {
+  fail('Each catalogue plane must appear exactly once on the Great Wheel or in its energy bands');
+}
+console.log('Planar Portals: 40 unique planes, Great Wheel coverage and local OGG/PNG assets OK');

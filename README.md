@@ -4,17 +4,15 @@
 
 Три инструмента для ГМа в одном модуле: очередь заявок, палитры папок и перенос настроек между мирами.
 
-## Ссылка на манифест
+## Установка и обновления Foundry
 
-Нажмите кнопку копирования в правом верхнем углу блока:
+В стартовом окне Foundry откройте **Add-on Modules → Install Module** и вставьте в поле **Manifest URL**:
 
 ```text
-https://raw.githubusercontent.com/dattebae64/Master-Module/refs/heads/main/module.json
+https://github.com/dattebae64/Master-Module/releases/latest/download/module.json
 ```
 
-[Открыть `module.json` на GitHub](module.json)
-
-> Репозиторий приватный. Ссылка ведёт на манифест ветки `main` и требует доступа к репозиторию. Это не ссылка для автоматической установки: в манифесте пока нет URL пакета `download`. Для установки используйте шаги ниже.
+Для следующих версий нажмите **Check Update** у модуля. Используйте ссылку последнего релиза, а не файл `module.json` из ветки `main`.
 
 ## Что входит в модуль
 

@@ -1,6 +1,7 @@
 import {Constants as C, localize} from "../requests/constants.js";
 
 export const STAGE_TILES_FLAG = "sceneStageTiles";
+export const STAGE_BACKGROUND_FLAG = "sceneStageBackground";
 
 const label = key => localize(`masterMacros.sceneImport.${key}`);
 const gap = 8;
@@ -11,13 +12,46 @@ let signature;
 let positionFrame;
 
 function getStages(board) {
-    if (!board?.ready || !game.user.isGM || !board.scene?.canUserModify(game.user, "update")) return [];
+    if (!board?.ready || game.user.role !== CONST.USER_ROLES.GAMEMASTER
+        || !board.scene?.canUserModify(game.user, "update")) return [];
     const ids = board.level?.getFlag(C.ID, STAGE_TILES_FLAG);
     if (!Array.isArray(ids)) return [];
     return ids.flatMap((id, index) => {
         const tile = board.scene.tiles.get(id);
         return tile?.levels.has(board.level.id) ? [{tile, number: index + 2}] : [];
     });
+}
+
+export function stageTileBounds({x, y, width, height}) {
+    // Foundry v14 positions tiles by their center with the default texture anchor.
+    return {x: Math.round(x + width / 2), y: Math.round(y + height / 2), width, height};
+}
+
+async function prepareStages(board, stages) {
+    const {scene, level} = board;
+    const bounds = stageTileBounds(board.dimensions.sceneRect);
+    const updates = stages.flatMap(({tile}) => {
+        const changes = {...bounds, hidden: true, alpha: 0};
+        return Object.keys(changes).some(key => tile[key] !== changes[key]) ? [{_id: tile.id, ...changes}] : [];
+    });
+
+    if (level.getFlag(C.ID, STAGE_BACKGROUND_FLAG) === undefined) {
+        const original = level.background.src;
+        const visible = stages.filter(({tile}) => !tile.hidden);
+        const selected = visible.length === 1 ? visible[0].tile.texture.src ?? original : original;
+        // Save the original and the selected image before hiding the old overlays.
+        await level.update({[`flags.${C.ID}.${STAGE_BACKGROUND_FLAG}`]: original, "background.src": selected});
+        if (level.getFlag(C.ID, STAGE_BACKGROUND_FLAG) === undefined) {
+            throw new Error("Foundry did not save the original stage background");
+        }
+    }
+
+    if (updates.length) {
+        await scene.updateEmbeddedDocuments("Tile", updates);
+        if (updates.some(({_id}) => !scene.tiles.get(_id)?.hidden || scene.tiles.get(_id)?.alpha !== 0)) {
+            throw new Error("Foundry did not hide the stage tiles");
+        }
+    }
 }
 
 function removePanel() {
@@ -31,6 +65,10 @@ function removePanel() {
 function positionPanel(board) {
     const map = board.dimensions?.sceneRect;
     if (!map || !panel) return;
+    if (game.user.role !== CONST.USER_ROLES.GAMEMASTER) {
+        removePanel();
+        return;
+    }
     const start = board.clientCoordinatesFromCanvas({x: map.x, y: map.y});
     const end = board.clientCoordinatesFromCanvas({x: map.right, y: map.bottom});
     const viewport = board.app?.view?.getBoundingClientRect();
@@ -71,22 +109,24 @@ function schedulePosition(board = globalThis.canvas) {
     });
 }
 
-async function switchStage(number) {
+async function updateStages(number) {
     const board = globalThis.canvas;
     const stages = getStages(board);
-    if (!stages.length || (number !== 1 && !stages.some(stage => stage.number === number))) return;
-    const {scene} = board;
+    if (!stages.length) return;
+    const {scene, level} = board;
+    const stage = stages.find(entry => entry.number === number);
+    if (number !== undefined && number !== 1 && !stage) return;
     if (switching.has(scene)) return;
-    const updates = stages.map(({tile, number: stage}) => ({_id: tile.id, hidden: stage !== number}));
-    if (stages.every(({tile}, index) => tile.hidden === updates[index].hidden)) return;
 
     switching.add(scene);
     panel?.setAttribute("aria-busy", "true");
     try {
-        // Write the full visibility state so two stage changes cannot leave both stages shown.
-        await scene.updateEmbeddedDocuments("Tile", updates, {diff: false});
-        if (updates.some(update => scene.tiles.get(update._id)?.hidden !== update.hidden)) {
-            throw new Error("Foundry did not apply the requested stage");
+        await prepareStages(board, stages);
+        if (number === undefined || board.scene !== scene || board.level !== level) return;
+        const src = stage ? stage.tile.texture.src : level.getFlag(C.ID, STAGE_BACKGROUND_FLAG);
+        if (src !== undefined && src !== level.background.src) {
+            await level.update({"background.src": src});
+            if (level.background.src !== src) throw new Error("Foundry did not apply the requested background");
         }
     } catch (error) {
         console.error(`${C.ID} | Master Macros | Scene Stages`, error);
@@ -111,9 +151,9 @@ function refreshPanel(board = globalThis.canvas) {
         panel.hidden = true;
         panel.addEventListener("click", event => {
             const button = event.target.closest("button[data-stage]");
-            if (button) void switchStage(Number(button.dataset.stage));
+            if (button) void updateStages(Number(button.dataset.stage));
         });
-        document.body.append(panel);
+        (document.getElementById("interface") ?? document.body).append(panel);
         signature = undefined;
     }
 
@@ -131,8 +171,10 @@ function refreshPanel(board = globalThis.canvas) {
             return button;
         }));
     }
-    const visible = stages.filter(({tile}) => !tile.hidden);
-    const selected = visible.length > 1 ? null : visible[0]?.number ?? 1;
+    const original = board.level.getFlag(C.ID, STAGE_BACKGROUND_FLAG);
+    const background = board.level.background.src;
+    const selected = original === background ? 1
+        : stages.find(({tile}) => tile.texture.src === background)?.number;
     for (const button of panel.children) {
         button.setAttribute("aria-pressed", String(Number(button.dataset.stage) === selected));
     }
@@ -140,10 +182,16 @@ function refreshPanel(board = globalThis.canvas) {
     schedulePosition(board);
 }
 
-Hooks.on("canvasReady", refreshPanel);
+Hooks.on("canvasReady", () => {
+    refreshPanel();
+    void updateStages();
+});
 Hooks.on("canvasTearDown", removePanel);
 Hooks.on("canvasPan", schedulePosition);
 Hooks.on("collapseSidebar", () => schedulePosition());
+Hooks.on("updateUser", user => {
+    if (user.id === game.user.id) refreshPanel();
+});
 Hooks.once("ready", () => window.addEventListener("resize", () => schedulePosition()));
 
 for (const hook of ["createTile", "updateTile", "deleteTile", "updateLevel"]) {

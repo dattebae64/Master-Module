@@ -1,6 +1,6 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {STAGE_TILES_FLAG} from "./scene-stages.js";
+import {stageTileBounds, STAGE_BACKGROUND_FLAG, STAGE_TILES_FLAG} from "./scene-stages.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const prefix = `${C.ID}.masterMacros.sceneImport`;
@@ -51,15 +51,15 @@ async function createSceneFromImages(name, images) {
         initialLevel: levelId,
         levels: [{
             _id: levelId, name: label("baseLevel"), background: {src: background.src},
-            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds}}
+            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds, [STAGE_BACKGROUND_FLAG]: background.src}}
         }]
     };
     // Foundry computes the playable area's origin from the canvas and grid dimensions.
     const {sceneX, sceneY} = new Scene(structuredClone(data)).getDimensions();
+    const bounds = stageTileBounds({x: sceneX, y: sceneY, width, height});
     const tiles = overlays.map(({name, src}, index) => ({
-        _id: stageIds[index], name, texture: {src, fit: "fill"}, width, height,
-        x: Math.round(sceneX), y: Math.round(sceneY), levels: [levelId],
-        sort: (index + 1) * CONST.SORT_INTEGER_DENSITY, hidden: true
+        _id: stageIds[index], name, texture: {src, fit: "fill"}, ...bounds, levels: [levelId],
+        sort: (index + 1) * CONST.SORT_INTEGER_DENSITY, hidden: true, alpha: 0
     }));
     return Scene.create({...data, tiles}, {keepEmbeddedIds: true});
 }

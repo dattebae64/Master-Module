@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {averageTerms} from "../scripts/planar-effects/mechanus.js";
+import {averageTerms, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
 class NumericTerm {
     constructor(data) { Object.assign(this, data); }
+    get total() { return this.number; }
 }
 class DiceTerm {
     constructor(number, faces, modifiers, flavor) {
         Object.assign(this, {number, faces, modifiers, options: {flavor}});
     }
+}
+class Die {
+    static fromData(data) { return Object.assign(new Die(), data); }
+    get total() { return this.results.reduce((total, die) => total + die.result, 0); }
 }
 class ParentheticalTerm {
     constructor(roll, options) { Object.assign(this, {roll, options}); }
@@ -45,6 +50,20 @@ test("Mechanus averages repeated trials without turning keep-highest into additi
     assert.equal(averaged.options.flavor, "slashing");
     assert.deepEqual(averaged.roll.terms[0].modifiers, ["kh1"]);
     assert.deepEqual(averaged.roll.terms[0].rolls.map(roll => roll.terms[0].number), [4.5, 4.5]);
+});
+
+test("Mechanus restores evaluated dice for the damage card while keeping the bonus and total", () => {
+    const bonus = new NumericTerm({number: 5, options: {}});
+    const terms = averageTerms([new DiceTerm(2, 6, ["min3"], "slashing"), bonus], api);
+    const roll = {terms, total: 12, options: {masterModuleAverageDice: [{}]}, resetFormula() {}};
+    restoreAverageDice(roll, {Die, NumericTerm});
+    assert.ok(roll.terms[0] instanceof Die);
+    assert.equal(roll.terms[0].evaluated, true);
+    assert.equal(roll.terms[0].options.flavor, "slashing");
+    assert.deepEqual(roll.terms[0].results, [{result: 3.5, active: true}, {result: 3.5, active: true}]);
+    assert.equal(roll.terms[1], bonus);
+    assert.equal(roll.terms[0].total + bonus.total, roll.total);
+    assert.equal(roll.options.masterModuleAverageDice, undefined);
 });
 
 test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {

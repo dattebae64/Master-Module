@@ -4,6 +4,7 @@ import {label, sceneEffects, viewedScene} from "./state.js";
 // Build average values from the configured formula, after the system has applied critical dice and flat bonuses.
 const rollContexts = new WeakMap();
 const selection = /^(k[hl]?|d[hl]?)(\d*)$/i;
+const averageDie = "masterModuleAverageDie";
 
 function sizeValue(number, formula, api) {
     if (Number.isFinite(number)) return number;
@@ -27,7 +28,11 @@ export function averageTerms(terms, api, dice = []) {
             const min = Number.isFinite(term.minValue) ? term.minValue : 1;
             const mean = faces > 0 ? min + (faces - 1) / 2 : 0;
             if (used > 0) dice.push({count: used, faces, mean});
-            return new NumericTerm({number: Math.sign(count) * used * mean, options: term.options});
+            const options = {...term.options};
+            if (count > 0 && used > 0 && used <= 999 && Number.isInteger(faces) && faces >= 2 && min === 1) {
+                options[averageDie] = {count: used, faces, mean};
+            }
+            return new NumericTerm({number: Math.sign(count) * used * mean, options});
         }
         if (term instanceof ParentheticalTerm) {
             const roll = term.roll ?? api.Roll.create(term.term);
@@ -67,9 +72,35 @@ function applyAverage(roll) {
     }
 }
 
+export function restoreAverageDice(roll, {Die, NumericTerm}) {
+    let restored = false;
+    roll.terms = roll.terms.map(term => {
+        if (!(term instanceof NumericTerm) || !term.options?.[averageDie]) return term;
+        const {[averageDie]: {count, faces, mean}, ...options} = term.options;
+        // Serialize an evaluated core Die so D&D and Midi's damage breakdown see real dice.
+        const die = Die.fromData({
+            class: "Die", evaluated: true, number: count, faces, options,
+            results: Array.from({length: count}, () => ({result: mean, active: true}))
+        });
+        if (die.total !== term.total) return term;
+        restored = true;
+        return die;
+    });
+    if (restored) {
+        delete roll.options.masterModuleAverageDice;
+        roll.resetFormula();
+    }
+    return roll;
+}
+
 function averageDamage(wrapped, ...args) {
     applyAverage(this);
-    return wrapped(...args);
+    const showDice = Boolean(this.options.masterModuleAverageDice?.length);
+    const result = wrapped(...args);
+    if (!showDice) return result;
+    return result instanceof Promise
+        ? result.then(roll => restoreAverageDice(roll, foundry.dice.terms))
+        : restoreAverageDice(result, foundry.dice.terms);
 }
 
 function renderAverageDice(message, html) {

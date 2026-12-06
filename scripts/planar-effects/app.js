@@ -1,7 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {createAcheronMacro, grantAcheron, inspirationKey} from "./acheron.js";
+import {createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerMechanus} from "./mechanus.js";
 import {
@@ -28,6 +28,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
             mechanus() { return this.performSceneEffect("mechanus", !sceneEffects().mechanus); },
             acheron() { return this.perform(grantAcheron); },
+            bloodlust() { return this.performSceneEffect("bloodlust", !sceneEffects().bloodlust); },
             saveAcheron() { return this.perform(createAcheronMacro); },
             arcadia() { return this.toggleArcadia(); }
         }
@@ -37,6 +38,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     busy = false;
     timer;
+    pausedSeek = Promise.resolve();
+    arcadiaDraft;
 
     async render(...args) {
         if (!game.user.isGM && !isDnd5e()) return this;
@@ -55,15 +58,16 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const scene = viewedScene();
         const state = sceneEffects(scene);
-        const minute = state.arcadiaStarted
+        const minute = (this.arcadiaDraft?.sceneId === scene?.id ? this.arcadiaDraft?.minute : undefined) ?? (state.arcadiaStarted
             ? arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay
-            : state.arcadiaPausedMinute ?? 360;
+            : state.arcadiaPausedMinute ?? 360);
         return {
             isGM: game.user.isGM, dnd5e: isDnd5e(), sceneName: scene?.name, canEditScene: canEditScene(scene),
             heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(state.mechanus),
             hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
             arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
             inspiration: game.settings.get(C.ID, inspirationKey),
+            bloodlust: Boolean(state.bloodlust),
             icons: Object.fromEntries(["ysgard", "mechanus", "acheron", "hades", "arcadia"]
                 .map(id => [id, `${ROOT}/assets/planar-portals/icons/${id}.png`]))
         };
@@ -83,7 +87,10 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         const slider = this.element.querySelector('[name="arcadiaTime"]');
         const output = this.element.querySelector(".pe-clock");
-        slider?.addEventListener("input", () => {output.value = arcadiaClock(slider.valueAsNumber);});
+        slider?.addEventListener("input", () => {
+            this.arcadiaDraft = {sceneId: viewedScene()?.id, minute: slider.valueAsNumber};
+            output.value = arcadiaClock(slider.valueAsNumber);
+        });
         slider?.addEventListener("change", () => this.seekArcadia(slider.valueAsNumber).catch(report));
         clearInterval(this.timer);
         if (context.arcadia && slider) {
@@ -112,10 +119,20 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async seekArcadia(minute) {
         const scene = viewedScene();
         if (!canEditScene(scene) || !Number.isInteger(minute) || minute < 0 || minute >= 1440) return;
-        const changes = sceneEffects(scene).arcadiaStarted
-            ? {[`${flagPath}.arcadiaOffset`]: minute, [`${flagPath}.arcadiaStarted`]: Date.now()}
-            : {[`${flagPath}.arcadiaPausedMinute`]: minute, "environment.darknessLevel": arcadiaTime(null, Date.now(), minute).darkness};
-        return this.perform(() => scene.update(changes));
+        if (sceneEffects(scene).arcadiaStarted) {
+            this.arcadiaDraft = undefined;
+            return this.perform(() => scene.update({
+                [`${flagPath}.arcadiaOffset`]: minute, [`${flagPath}.arcadiaStarted`]: Date.now()
+            }));
+        }
+        const draft = this.arcadiaDraft;
+        this.pausedSeek = this.pausedSeek.then(() => scene.update({
+            [`${flagPath}.arcadiaPausedMinute`]: minute,
+            "environment.darknessLevel": arcadiaTime(null, Date.now(), minute).darkness
+        })).catch(report).finally(() => {
+            if (this.arcadiaDraft === draft) this.arcadiaDraft = undefined;
+        });
+        return this.pausedSeek;
     }
 
     async toggleArcadia() {
@@ -123,10 +140,17 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!canEditScene(scene)) return;
         const state = sceneEffects(scene);
         if (state.arcadiaStarted) return this.perform(() => setSceneEffect(scene, "arcadiaStarted", null));
-        return this.perform(() => scene.update({
-            [`${flagPath}.arcadiaStarted`]: Date.now(),
-            [`${flagPath}.arcadiaOffset`]: state.arcadiaPausedMinute ?? 360
-        }));
+        const draft = this.arcadiaDraft;
+        const minute = draft?.sceneId === scene.id ? draft.minute
+            : this.element.querySelector('[name="arcadiaTime"]')?.valueAsNumber;
+        this.arcadiaDraft = undefined;
+        return this.perform(async () => {
+            await this.pausedSeek;
+            await scene.update({
+                [`${flagPath}.arcadiaStarted`]: Date.now(),
+                [`${flagPath}.arcadiaOffset`]: Number.isInteger(minute) ? minute : state.arcadiaPausedMinute ?? 360
+            });
+        });
     }
 
     async perform(action) {
@@ -178,6 +202,7 @@ onComponentSetup("planarEffects", () => {
 
     if (isDnd5e()) {
         registerMechanus();
+        registerBloodlust();
         const module = game.modules.get(C.ID);
         module.api ??= {};
         module.api.planarEffects = {acheron: grantAcheron};

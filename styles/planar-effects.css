@@ -98,3 +98,9 @@ html.mm-planar-hades-interface { filter: grayscale(1); }
   text-align: center;
   pointer-events: none;
 }
+
+.mm-mechanus-dice { margin-block-start: 6px; }
+.mm-mechanus-dice summary { cursor: pointer; }
+.mm-mechanus-dice > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-block: 4px; }
+.mm-mechanus-dice .dice-rolls { display: inline-flex; flex-wrap: wrap; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.mm-mechanus-dice .roll { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font-variant-numeric: tabular-nums; }

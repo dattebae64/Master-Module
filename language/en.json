@@ -315,6 +315,8 @@
             "revive": "Revive",
             "mechanus": "Mechanus",
             "averageDamage": "Law of Averages",
+            "bloodlustAuto": "Automatically on reducing a target to 0 HP",
+            "mechanusDice": "Average dice values",
             "mechanusHint": "Damage dice use their average even when rerolled. Damage types and bonuses still apply.",
             "acheron": "Bloodlust",
             "grantAcheron": "Gain Temporary HP",

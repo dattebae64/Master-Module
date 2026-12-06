@@ -28,7 +28,9 @@ const api = {Roll, terms: {NumericTerm, DiceTerm, ParentheticalTerm, FunctionTer
 
 test("Mechanus uses base dice averages, preserves damage types and flat bonuses, and ignores rerolls", () => {
     const bonus = new NumericTerm({number: 3, options: {}});
-    const [damage, flat] = averageTerms([new DiceTerm(2, 6, ["r<3", "min6"], "fire"), bonus], api);
+    const dice = [];
+    const [damage, flat] = averageTerms([new DiceTerm(2, 6, ["r<3", "min6"], "fire"), bonus], api, dice);
+    assert.deepEqual(dice, [{count: 2, faces: 6, mean: 3.5}]);
     assert.equal(damage.number, 7);
     assert.equal(damage.options.flavor, "fire");
     assert.equal(flat, bonus);

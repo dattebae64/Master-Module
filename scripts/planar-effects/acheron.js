@@ -1,7 +1,8 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {format, isDnd5e, label} from "./state.js";
+import {format, isDnd5e, label, report, sceneEffects} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
+const pendingDefeats = new WeakMap();
 export const inspirationKey = "planarEffectsAcheronInspiration";
 const macroCommand = `const effects = game.modules.get("${C.ID}")?.api?.planarEffects;
 if (effects) await effects.acheron();
@@ -11,11 +12,12 @@ export async function grantAcheron() {
     if (!isDnd5e()) return;
     const selected = globalThis.canvas?.tokens?.controlled ?? [];
     const actor = selected.length === 1 ? selected[0].document.actor : !selected.length ? game.user.character : null;
+    if (!await rewardBloodlust(actor)) ui.notifications.warn(label("acheronTarget"));
+}
+
+async function rewardBloodlust(actor, quiet = false) {
     const max = actor?.system.attributes?.hp?.max;
-    if (!Number.isFinite(max) || max <= 0 || !actor.canUserModify(game.user, "update")) {
-        ui.notifications.warn(label("acheronTarget"));
-        return;
-    }
+    if (!Number.isFinite(max) || max <= 0 || !actor.canUserModify(game.user, "update")) return false;
     const amount = Math.floor(max / 2);
     const attributes = actor.system.attributes;
     const moreHP = (attributes.hp.temp ?? 0) < amount;
@@ -24,10 +26,38 @@ export async function grantAcheron() {
     if (moreHP) changes["system.attributes.hp.temp"] = amount;
     if (inspiration) changes["system.attributes.inspiration"] = true;
     if (Object.keys(changes).length) await actor.update(changes);
-    if (moreHP || !inspiration) {
+    if (moreHP || (!quiet && !inspiration)) {
         ui.notifications.info(format(moreHP ? "acheronGranted" : "acheronUnchanged", {actor: actor.name, amount}));
     }
     if (inspiration) ui.notifications.info(format("inspirationGranted", {actor: actor.name}));
+    return true;
+}
+
+export function registerBloodlust() {
+    Hooks.on("dnd5e.preApplyDamage", (target, amount, updates, options) => {
+        if (!options || !Number.isFinite(amount) || !amount) return;
+        pendingDefeats.get(options)?.delete(target.uuid);
+        const hp = target.system.attributes?.hp?.value;
+        if (!(hp > 0) || (updates["system.attributes.hp.value"] ?? updates.system?.attributes?.hp?.value) !== 0) return;
+
+        const midi = options.midi;
+        const speaker = options.origin?.speaker;
+        const targetToken = midi?.targetUuid ? foundry.utils.fromUuidSync(midi.targetUuid) : target.token;
+        const scene = targetToken?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene));
+        if (!scene || !sceneEffects(scene).bloodlust) return;
+        const source = midi?.sourceActorUuid ? foundry.utils.fromUuidSync(midi.sourceActorUuid)
+            : speaker && CONFIG.ChatMessage.documentClass.getSpeakerActor(speaker);
+        if (!source || source.uuid === target.uuid) return;
+        const targets = pendingDefeats.get(options) ?? new Map();
+        targets.set(target.uuid, source);
+        pendingDefeats.set(options, targets);
+    });
+    Hooks.on("dnd5e.applyDamage", (target, _amount, options) => {
+        const targets = pendingDefeats.get(options);
+        const source = targets?.get(target.uuid);
+        targets?.delete(target.uuid);
+        if (source && target.system.attributes?.hp?.value === 0) rewardBloodlust(source, true).catch(report);
+    });
 }
 
 export async function createAcheronMacro() {

@@ -42,6 +42,9 @@
                     {{/if}}
                 </div>
                 {{#if isGM}}
+                    <button type="button" data-action="bloodlust" aria-pressed="{{bloodlust}}" {{#unless canEditScene}}disabled{{/unless}}>
+                        {{localize "master-module.planarEffects.bloodlustAuto"}}
+                    </button>
                     <label class="pe-checkbox">
                         <input type="checkbox" name="acheronInspiration" {{#if inspiration}}checked{{/if}}>
                         {{localize "master-module.planarEffects.acheronInspiration"}}

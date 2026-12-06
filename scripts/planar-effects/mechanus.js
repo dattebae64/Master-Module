@@ -1,5 +1,5 @@
 import {Constants as C} from "../requests/constants.js";
-import {sceneEffects, viewedScene} from "./state.js";
+import {label, sceneEffects, viewedScene} from "./state.js";
 
 // Build average values from the configured formula, after the system has applied critical dice and flat bonuses.
 const rollContexts = new WeakMap();
@@ -10,7 +10,7 @@ function sizeValue(number, formula, api) {
     return formula ? Math.trunc(api.Roll.fromTerms(averageTerms(formula.terms, api)).evaluateSync().total) : NaN;
 }
 
-export function averageTerms(terms, api) {
+export function averageTerms(terms, api, dice = []) {
     const {DiceTerm, FunctionTerm, NumericTerm, ParentheticalTerm, PoolTerm} = api.terms;
     return terms.map(term => {
         if (term instanceof DiceTerm) {
@@ -26,15 +26,16 @@ export function averageTerms(terms, api) {
             }
             const min = Number.isFinite(term.minValue) ? term.minValue : 1;
             const mean = faces > 0 ? min + (faces - 1) / 2 : 0;
+            if (used > 0) dice.push({count: used, faces, mean});
             return new NumericTerm({number: Math.sign(count) * used * mean, options: term.options});
         }
         if (term instanceof ParentheticalTerm) {
             const roll = term.roll ?? api.Roll.create(term.term);
-            return ParentheticalTerm.fromTerms(averageTerms(roll.terms, api), term.options);
+            return ParentheticalTerm.fromTerms(averageTerms(roll.terms, api, dice), term.options);
         }
         if (term instanceof PoolTerm || term instanceof FunctionTerm) {
             const source = term.rolls?.length ? term.rolls : term.terms.map(formula => api.Roll.create(formula));
-            const rolls = source.map(roll => api.Roll.fromTerms(averageTerms(roll.terms, api)));
+            const rolls = source.map(roll => api.Roll.fromTerms(averageTerms(roll.terms, api, dice)));
             const data = {rolls, terms: rolls.map(roll => roll.formula), options: term.options};
             return term instanceof PoolTerm
                 ? new PoolTerm({...data, modifiers: term.modifiers.filter(modifier => selection.test(modifier))})
@@ -59,7 +60,9 @@ function applyAverage(roll) {
     if (sceneEffects(scene).mechanus && !context?.healing && roll.options.rollType !== "healing"
         && !Object.hasOwn(CONFIG.DND5E.healingTypes, roll.options.type)
         && !roll._evaluated && !roll.isDeterministic) {
-        roll.terms = averageTerms(roll.terms, foundry.dice);
+        const dice = [];
+        roll.terms = averageTerms(roll.terms, foundry.dice, dice);
+        if (dice.length) roll.options.masterModuleAverageDice = dice;
         roll.resetFormula();
     }
 }
@@ -69,7 +72,43 @@ function averageDamage(wrapped, ...args) {
     return wrapped(...args);
 }
 
+function renderAverageDice(message, html) {
+    if (!message.isContentVisible || html.querySelector(".mm-mechanus-dice")) return;
+    const dice = (message.rolls ?? []).flatMap(roll => roll.options?.masterModuleAverageDice ?? []);
+    if (!dice.length) return;
+    const content = html.querySelector(".message-content");
+    if (!content) return;
+    const create = tag => html.ownerDocument.createElement(tag);
+    const details = create("details");
+    details.className = "mm-mechanus-dice";
+    const heading = create("summary");
+    heading.textContent = label("mechanusDice");
+    details.append(heading);
+    for (const {count, faces, mean} of dice) {
+        if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(faces) || !Number.isFinite(mean)) continue;
+        const group = create("div");
+        group.append(`${count}d${faces}`);
+        const results = create("ol");
+        results.className = "dice-rolls";
+        for (let i = 0; i < Math.min(count, 24); i++) {
+            const die = create("li");
+            die.className = "roll";
+            die.textContent = mean.toLocaleString(game.i18n.lang);
+            results.append(die);
+        }
+        if (count > 24) {
+            const more = create("li");
+            more.textContent = `× ${count}`;
+            results.replaceChildren(results.firstElementChild, more);
+        }
+        group.append(results);
+        details.append(group);
+    }
+    content.append(details);
+}
+
 export function registerMechanus() {
+    Hooks.on("renderChatMessageHTML", renderAverageDice);
     Hooks.on("dnd5e.preRollDamageV2", (config, _dialog, message) => {
         if (!sceneEffects(damageScene(config, message)).mechanus || isHealing(message, config)) return;
         if (config.critical) config.critical.powerfulCritical = false;

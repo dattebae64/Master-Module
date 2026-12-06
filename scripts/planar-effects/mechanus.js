@@ -53,15 +53,19 @@ function isHealing(message, config) {
     return message?.data?.type === "healing" || message?.["data.type"] === "healing" || config.subject?.type === "heal";
 }
 
-function averageDamage(wrapped, ...args) {
-    const context = rollContexts.get(this);
+function applyAverage(roll) {
+    const context = rollContexts.get(roll);
     const scene = context?.scene ?? viewedScene();
-    if (sceneEffects(scene).mechanus && !context?.healing && this.options.rollType !== "healing"
-        && !Object.hasOwn(CONFIG.DND5E.healingTypes, this.options.type)
-        && this.total === undefined && !this.isDeterministic) {
-        this.terms = averageTerms(this.terms, foundry.dice);
-        this.resetFormula();
+    if (sceneEffects(scene).mechanus && !context?.healing && roll.options.rollType !== "healing"
+        && !Object.hasOwn(CONFIG.DND5E.healingTypes, roll.options.type)
+        && !roll._evaluated && !roll.isDeterministic) {
+        roll.terms = averageTerms(roll.terms, foundry.dice);
+        roll.resetFormula();
     }
+}
+
+function averageDamage(wrapped, ...args) {
+    applyAverage(this);
     return wrapped(...args);
 }
 
@@ -77,6 +81,8 @@ export function registerMechanus() {
         for (const roll of rolls) {
             if (roll instanceof CONFIG.Dice.DamageRoll) {
                 rollContexts.set(roll, {scene: damageScene(config, message), healing: isHealing(message, config)});
+                // Replace the dice in the configured damage roll even if a module handles its evaluation.
+                applyAverage(roll);
             }
         }
     });

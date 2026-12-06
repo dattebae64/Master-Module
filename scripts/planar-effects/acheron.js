@@ -2,6 +2,7 @@ import {Constants as C, ROOT} from "../requests/constants.js";
 import {format, isDnd5e, label} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
+export const inspirationKey = "planarEffectsAcheronInspiration";
 const macroCommand = `const effects = game.modules.get("${C.ID}")?.api?.planarEffects;
 if (effects) await effects.acheron();
 else ui.notifications.warn(game.i18n.localize("${C.ID}.planarEffects.disabled"));`;
@@ -16,13 +17,17 @@ export async function grantAcheron() {
         return;
     }
     const amount = Math.floor(max / 2);
-    if ((actor.system.attributes.hp.temp ?? 0) >= amount) {
-        ui.notifications.info(format("acheronUnchanged", {actor: actor.name, amount}));
-        return;
+    const attributes = actor.system.attributes;
+    const moreHP = (attributes.hp.temp ?? 0) < amount;
+    const inspiration = game.settings.get(C.ID, inspirationKey) && attributes.inspiration === false;
+    const changes = {};
+    if (moreHP) changes["system.attributes.hp.temp"] = amount;
+    if (inspiration) changes["system.attributes.inspiration"] = true;
+    if (Object.keys(changes).length) await actor.update(changes);
+    if (moreHP || !inspiration) {
+        ui.notifications.info(format(moreHP ? "acheronGranted" : "acheronUnchanged", {actor: actor.name, amount}));
     }
-    if (typeof actor.applyTempHP === "function") await actor.applyTempHP(amount);
-    else await actor.update({"system.attributes.hp.temp": amount});
-    ui.notifications.info(format("acheronGranted", {actor: actor.name, amount}));
+    if (inspiration) ui.notifications.info(format("inspirationGranted", {actor: actor.name}));
 }
 
 export async function createAcheronMacro() {
@@ -36,5 +41,8 @@ export async function createAcheronMacro() {
         ownership: {default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER},
         flags: {[C.ID]: {[macroFlag]: true}}
     });
+    if (["Ахерон · Временные ХП", "Acheron · Temporary HP"].includes(macro?.name)) {
+        await macro.update({name: label("acheronMacro")});
+    }
     await macro?.sheet?.render({force: true});
 }

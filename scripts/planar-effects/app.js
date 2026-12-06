@@ -1,8 +1,8 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {createAcheronMacro, grantAcheron} from "./acheron.js";
-import {arcadiaClock, registerCanvasEffects} from "./canvas-effects.js";
+import {createAcheronMacro, grantAcheron, inspirationKey} from "./acheron.js";
+import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerMechanus} from "./mechanus.js";
 import {
     canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
@@ -29,7 +29,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             mechanus() { return this.performSceneEffect("mechanus", !sceneEffects().mechanus); },
             acheron() { return this.perform(grantAcheron); },
             saveAcheron() { return this.perform(createAcheronMacro); },
-            arcadia() { return this.performSceneEffect("arcadiaStarted", sceneEffects().arcadiaStarted ? null : Date.now()); }
+            arcadia() { return this.toggleArcadia(); }
         }
     };
 
@@ -55,11 +55,15 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const scene = viewedScene();
         const state = sceneEffects(scene);
+        const minute = state.arcadiaStarted
+            ? arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay
+            : state.arcadiaPausedMinute ?? 360;
         return {
             isGM: game.user.isGM, dnd5e: isDnd5e(), sceneName: scene?.name, canEditScene: canEditScene(scene),
             heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(state.mechanus),
             hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
-            arcadia: Boolean(state.arcadiaStarted), clock: arcadiaClock(state.arcadiaStarted),
+            arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
+            inspiration: game.settings.get(C.ID, inspirationKey),
             icons: Object.fromEntries(["ysgard", "mechanus", "acheron", "hades", "arcadia"]
                 .map(id => [id, `${ROOT}/assets/planar-portals/icons/${id}.png`]))
         };
@@ -72,11 +76,23 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const mode = event.target.value;
             if (hadesModes.includes(mode)) this.performSceneEffect("hades", mode).catch(report);
         });
+        this.element.querySelector('[name="acheronInspiration"]')?.addEventListener("change", event => {
+            if (!game.user.isGM) return;
+            const checked = event.target.checked;
+            this.perform(() => game.settings.set(C.ID, inspirationKey, checked)).catch(report);
+        });
+        const slider = this.element.querySelector('[name="arcadiaTime"]');
+        const output = this.element.querySelector(".pe-clock");
+        slider?.addEventListener("input", () => {output.value = arcadiaClock(slider.valueAsNumber);});
+        slider?.addEventListener("change", () => this.seekArcadia(slider.valueAsNumber).catch(report));
         clearInterval(this.timer);
-        if (context.arcadia) {
+        if (context.arcadia && slider) {
             this.timer = setInterval(() => {
-                const output = this.element.querySelector(".pe-clock");
-                if (output) output.value = arcadiaClock(sceneEffects().arcadiaStarted);
+                if (this.busy || slider.matches(":active, :focus")) return;
+                const state = sceneEffects();
+                const minute = arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay;
+                slider.value = minute;
+                output.value = arcadiaClock(minute);
             }, 1000);
         }
     }
@@ -93,13 +109,33 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return this.perform(() => setSceneEffect(scene, key, value));
     }
 
+    async seekArcadia(minute) {
+        const scene = viewedScene();
+        if (!canEditScene(scene) || !Number.isInteger(minute) || minute < 0 || minute >= 1440) return;
+        const changes = sceneEffects(scene).arcadiaStarted
+            ? {[`${flagPath}.arcadiaOffset`]: minute, [`${flagPath}.arcadiaStarted`]: Date.now()}
+            : {[`${flagPath}.arcadiaPausedMinute`]: minute, "environment.darknessLevel": arcadiaTime(null, Date.now(), minute).darkness};
+        return this.perform(() => scene.update(changes));
+    }
+
+    async toggleArcadia() {
+        const scene = viewedScene();
+        if (!canEditScene(scene)) return;
+        const state = sceneEffects(scene);
+        if (state.arcadiaStarted) return this.perform(() => setSceneEffect(scene, "arcadiaStarted", null));
+        return this.perform(() => scene.update({
+            [`${flagPath}.arcadiaStarted`]: Date.now(),
+            [`${flagPath}.arcadiaOffset`]: state.arcadiaPausedMinute ?? 360
+        }));
+    }
+
     async perform(action) {
         if (this.busy) return;
         this.busy = true;
         const root = this.element;
         const focus = root.ownerDocument.activeElement;
         const control = focus?.dataset.action ?? focus?.name;
-        const elements = [...root.querySelectorAll(".pe-content :is(button, select):not(:disabled)")];
+        const elements = [...root.querySelectorAll(".pe-content :is(button, select, input):not(:disabled)")];
         for (const element of elements) element.disabled = true;
         try {
             await action();
@@ -111,7 +147,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             if (this.rendered) {
                 await this.render();
                 if (control && !focus.isConnected && root.ownerDocument.activeElement === root.ownerDocument.body) {
-                    [...this.element.querySelectorAll(".pe-content :is(button[data-action], select[name])")]
+                    [...this.element.querySelectorAll(".pe-content :is(button[data-action], select[name], input[name])")]
                         .find(element => (element.dataset.action ?? element.name) === control)?.focus();
                 }
             }
@@ -121,6 +157,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 Hooks.once("init", () => {
     game.settings.register(C.ID, restBeforeKey, {scope: "world", config: false, type: String, default: ""});
+    game.settings.register(C.ID, inspirationKey, {scope: "world", config: false, type: Boolean, default: false});
 });
 
 onComponentSetup("planarEffects", () => {
@@ -135,7 +172,7 @@ onComponentSetup("planarEffects", () => {
     });
     for (const hook of ["createSetting", "updateSetting"]) {
         Hooks.on(hook, setting => {
-            if (setting.key === "dnd5e.restVariant") PlanarEffectsApp.refresh();
+            if (setting.key === "dnd5e.restVariant" || setting.key === `${C.ID}.${inspirationKey}`) PlanarEffectsApp.refresh();
         });
     }
 

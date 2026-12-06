@@ -41,6 +41,12 @@
                         </button>
                     {{/if}}
                 </div>
+                {{#if isGM}}
+                    <label class="pe-checkbox">
+                        <input type="checkbox" name="acheronInspiration" {{#if inspiration}}checked{{/if}}>
+                        {{localize "master-module.planarEffects.acheronInspiration"}}
+                    </label>
+                {{/if}}
                 <p>{{localize "master-module.planarEffects.acheronHint"}}</p>
             </article>
         {{/if}}
@@ -62,8 +68,11 @@
                     <button type="button" data-action="arcadia" aria-pressed="{{arcadia}}" {{#unless canEditScene}}disabled{{/unless}}>
                         <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i> {{localize "master-module.planarEffects.dayCycle"}}
                     </button>
-                    {{#if arcadia}}<output class="pe-clock" aria-live="off">{{clock}}</output>{{/if}}
                 </div>
+                <label>
+                    <span>{{localize "master-module.planarEffects.arcadiaTime"}} <output class="pe-clock" aria-live="off">{{clock}}</output></span>
+                    <input type="range" name="arcadiaTime" min="0" max="1439" step="1" value="{{minute}}" {{#unless canEditScene}}disabled{{/unless}}>
+                </label>
                 <p>{{localize "master-module.planarEffects.arcadiaHint"}}</p>
             </article>
         {{/if}}

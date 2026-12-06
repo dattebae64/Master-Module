@@ -63,6 +63,7 @@
 
 .master-planar-effects .pe-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .master-planar-effects .pe-card label { display: grid; gap: 4px; }
+.master-planar-effects .pe-card .pe-checkbox { display: flex; align-items: center; gap: 6px; }
 .master-planar-effects .pe-card button { width: auto; min-height: 32px; height: auto; }
 .master-planar-effects .pe-card button[aria-pressed="true"] {
   border-color: var(--color-warm-2, #b56a32);

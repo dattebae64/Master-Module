@@ -23,6 +23,7 @@ export function ysgardCreatures(scene) {
         const actor = token.actor;
         const hp = actor?.system.attributes?.hp;
         if (!actor?.system.isCreature || !Number.isFinite(hp?.max) || hp.max <= 0
+            || (hp.value !== 0 && !actor.statuses?.has("dead"))
             || exempt.has(creatureType(actor)) || !actor.canUserModify(game.user, "update")) continue;
         const entry = creatures.get(actor.uuid) ?? {actor, tokenIds: new Set()};
         entry.tokenIds.add(token.id);

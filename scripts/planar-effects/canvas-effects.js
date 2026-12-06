@@ -1,7 +1,6 @@
 import {sceneEffects, label, viewedScene} from "./state.js";
 
 const cycleMinutes = 24;
-const minute = 60_000;
 const interval = 3_000;
 const filtered = new Set();
 const canvasClass = "mm-planar-hades-scene";
@@ -15,20 +14,21 @@ let cycleSceneId;
 let banner;
 let bannerTimer;
 
-export function arcadiaTime(started, now = Date.now()) {
-    const elapsed = Math.max(0, now - started);
-    const hour = (6 + (elapsed / minute) % cycleMinutes) % cycleMinutes;
+export function arcadiaTime(started, now = Date.now(), offset = 360) {
+    const elapsed = started == null ? 0 : Math.max(0, now - started);
+    const minuteOfDay = (offset + elapsed / 1000) % (cycleMinutes * 60);
+    const hour = minuteOfDay / 60;
     return {
         hours: Math.floor(hour),
-        minutes: Math.floor((hour % 1) * 60),
+        minutes: Math.floor(minuteOfDay % 60),
+        minuteOfDay: Math.floor(minuteOfDay),
         darkness: Math.round((0.5 + 0.5 * Math.cos(hour * 2 * Math.PI / cycleMinutes)) * 1000) / 1000
     };
 }
 
-export function arcadiaClock(started) {
-    if (!started) return "";
-    const {hours, minutes} = arcadiaTime(started);
-    return [hours, minutes].map(value => String(value).padStart(2, "0")).join(":");
+export function arcadiaClock(minuteOfDay) {
+    return [Math.floor(minuteOfDay / 60), minuteOfDay % 60]
+        .map(value => String(value).padStart(2, "0")).join(":");
 }
 
 function setGreyscale(meshes) {
@@ -76,8 +76,8 @@ function setDarkness(board, darknessLevel) {
 function tickArcadia() {
     const board = globalThis.canvas;
     if (!board?.ready || board.scene?.id !== cycleSceneId) return;
-    const started = sceneEffects(board.scene).arcadiaStarted;
-    if (started) setDarkness(board, arcadiaTime(started).darkness);
+    const {arcadiaStarted, arcadiaOffset} = sceneEffects(board.scene);
+    if (arcadiaStarted) setDarkness(board, arcadiaTime(arcadiaStarted, Date.now(), arcadiaOffset).darkness);
 }
 
 function refreshArcadia(board, started) {
@@ -129,9 +129,9 @@ function announceYsgard(event) {
 
 export function registerCanvasEffects(flagPath) {
     Hooks.on("configureCanvasEnvironment", config => {
-        const started = sceneEffects().arcadiaStarted;
-        if (!started) return;
-        config.environment = {...config.environment, darknessLevel: arcadiaTime(started).darkness};
+        const {arcadiaStarted, arcadiaOffset} = sceneEffects();
+        if (!arcadiaStarted) return;
+        config.environment = {...config.environment, darknessLevel: arcadiaTime(arcadiaStarted, Date.now(), arcadiaOffset).darkness};
     });
     Hooks.on("canvasReady", refreshCanvasEffects);
     Hooks.on("canvasTearDown", () => {

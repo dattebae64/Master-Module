@@ -53,6 +53,8 @@ test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycl
     assert.ok(time(1).darkness < time(0).darkness);
     assert.ok(time(7).darkness > time(6).darkness);
     assert.equal(time(0.5).minutes, 30);
+    assert.equal(arcadiaTime(start, start, 0).darkness, 1);
+    assert.equal(arcadiaTime(start, start + 1000, 1439).minuteOfDay, 0);
 });
 
 test("Ysgard distinguishes standard harmful conditions from buffs and unknown effects", () => {
@@ -62,20 +64,28 @@ test("Ysgard distinguishes standard harmful conditions from buffs and unknown ef
     assert.equal(isHarmfulEffect({type: "base", statuses: new Set()}), false);
 });
 
-test("Ysgard includes one entry for a linked actor and excludes constructs, undead and non-creatures", () => {
+test("Ysgard includes dead and zero-HP creatures once and leaves the living, constructs, and undead alone", () => {
     globalThis.game = {user: {}};
     const actor = (uuid, type, isCreature = true) => ({
         uuid, canUserModify: () => true,
-        system: {isCreature, details: {type: {value: type}}, attributes: {hp: {max: 20}}}
+        system: {isCreature, details: {type: {value: type}}, attributes: {hp: {max: 20, value: 0}}}
     });
     const living = actor("Actor.human", "humanoid");
+    const wounded = actor("Actor.wounded", "humanoid");
+    wounded.system.attributes.hp.value = 5;
+    const dead = actor("Actor.dead", "humanoid");
+    dead.system.attributes.hp.value = 5;
+    dead.statuses = new Set(["dead"]);
     const scene = {tokens: [
         {id: "left", actor: living}, {id: "right", actor: living},
+        {id: "wounded", actor: wounded}, {id: "dead", actor: dead},
         {id: "golem", actor: actor("Actor.golem", "construct")},
         {id: "skeleton", actor: actor("Actor.skeleton", "undead")},
         {id: "ship", actor: actor("Actor.ship", "vehicle", false)}
     ]};
     const creatures = ysgardCreatures(scene);
-    assert.equal(creatures.size, 1);
+    assert.equal(creatures.size, 2);
+    assert.ok(creatures.has(dead.uuid));
+    assert.ok(!creatures.has(wounded.uuid));
     assert.deepEqual([...creatures.get(living.uuid).tokenIds], ["left", "right"]);
 });

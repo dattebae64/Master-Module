@@ -370,7 +370,8 @@ onComponentSetup("requests", () => {
             report(error);
         }
         const api = {addRequest, deleteRequest, getQueue, ImageHelper, AdvancedRequestsApp};
-        game.modules.get(C.ID).api = {...api, requests: api};
+        const module = game.modules.get(C.ID);
+        module.api = {...module.api, ...api, requests: api};
         await AdvancedRequestsApp.activate();
         if (ui.chat?.element) mountChatPanel(ui.chat, ui.chat.element);
     });

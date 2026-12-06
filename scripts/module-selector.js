@@ -12,6 +12,7 @@ const components = {
     masterMacros: "masterMacros.title",
     dungeonMule: "dungeonMule.title",
     planarPortals: "planarPortals.title",
+    planarEffects: "planarEffects.title",
     tokenFlip: "tokenFlip.title"
 };
 

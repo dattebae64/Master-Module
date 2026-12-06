@@ -36,8 +36,8 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static DEFAULT_OPTIONS = {
         id: "master-module-macros",
-        classes: ["master-macros"],
-        position: {width: 540, height: "auto"},
+        classes: ["master-macros", "master-macros-launcher"],
+        position: {width: 560, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
             runMacro: MasterMacrosApp.runMacro,
@@ -49,7 +49,10 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         macros: {
             initial: "laziriti",
             labelPrefix: `${C.ID}.masterMacros`,
-            tabs: [{id: "laziriti"}, {id: "own"}]
+            tabs: [
+                {id: "own", icon: "fa-solid fa-toolbox"},
+                {id: "laziriti", icon: "fa-solid fa-book-open"}
+            ]
         }
     };
 
@@ -123,7 +126,10 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this.packId = event.target.value;
             const list = root.querySelector(".mm-list");
             if (list) list.scrollTop = 0;
-            this.render().catch(reportError);
+            this.render().then(() => {
+                const active = root.ownerDocument.activeElement;
+                if (active === root.ownerDocument.body) this.element?.querySelector('[name="pack"]')?.focus();
+            }).catch(reportError);
         });
 
         const search = root.querySelector('[name="query"]');

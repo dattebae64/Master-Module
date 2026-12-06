@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
+import {averageTerms} from "../scripts/planar-effects/mechanus.js";
+import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
+
+class NumericTerm {
+    constructor(data) { Object.assign(this, data); }
+}
+class DiceTerm {
+    constructor(number, faces, modifiers, flavor) {
+        Object.assign(this, {number, faces, modifiers, options: {flavor}});
+    }
+}
+class ParentheticalTerm {
+    constructor(roll, options) { Object.assign(this, {roll, options}); }
+    static fromTerms(terms, options) { return new this({terms}, options); }
+}
+class FunctionTerm {
+    constructor(data) { Object.assign(this, data); }
+}
+class PoolTerm extends FunctionTerm {}
+class Roll {
+    static fromTerms(terms) { return {terms, formula: terms.map(term => term.number).join(" + ")}; }
+}
+
+const api = {Roll, terms: {NumericTerm, DiceTerm, ParentheticalTerm, FunctionTerm, PoolTerm}};
+
+test("Mechanus uses base dice averages, preserves damage types and flat bonuses, and ignores rerolls", () => {
+    const bonus = new NumericTerm({number: 3, options: {}});
+    const [damage, flat] = averageTerms([new DiceTerm(2, 6, ["r<3", "min6"], "fire"), bonus], api);
+    assert.equal(damage.number, 7);
+    assert.equal(damage.options.flavor, "fire");
+    assert.equal(flat, bonus);
+    assert.equal(averageTerms([new DiceTerm(2, 8, ["kh1"], "slashing")], api)[0].number, 4.5);
+});
+
+test("Mechanus averages repeated trials without turning keep-highest into additional damage", () => {
+    const trial = Roll.fromTerms([new DiceTerm(1, 8, [], "slashing")]);
+    const pool = new PoolTerm({rolls: [trial, trial], modifiers: ["r1", "kh1"], options: {}});
+    const outer = new ParentheticalTerm({terms: [pool]}, {flavor: "slashing"});
+    const [averaged] = averageTerms([outer], api);
+    assert.equal(averaged.options.flavor, "slashing");
+    assert.deepEqual(averaged.roll.terms[0].modifiers, ["kh1"]);
+    assert.deepEqual(averaged.roll.terms[0].rolls.map(roll => roll.terms[0].number), [4.5, 4.5]);
+});
+
+test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {
+    const start = 1_000;
+    const time = minutes => arcadiaTime(start, start + minutes * 60_000);
+    assert.deepEqual([0, 6, 12, 18, 24].map(minute => time(minute).hours), [6, 12, 18, 0, 6]);
+    assert.deepEqual([0, 6, 12, 18, 24].map(minute => time(minute).darkness), [0.5, 0, 0.5, 1, 0.5]);
+    assert.ok(time(1).darkness < time(0).darkness);
+    assert.ok(time(7).darkness > time(6).darkness);
+    assert.equal(time(0.5).minutes, 30);
+});
+
+test("Ysgard distinguishes standard harmful conditions from buffs and unknown effects", () => {
+    assert.equal(isHarmfulEffect({type: "condition", system: {type: "exhaustion"}, statuses: new Set()}), true);
+    assert.equal(isHarmfulEffect({type: "base", statuses: new Set(["poisoned"])}), true);
+    assert.equal(isHarmfulEffect({type: "base", statuses: new Set(["invisible"])}), false);
+    assert.equal(isHarmfulEffect({type: "base", statuses: new Set()}), false);
+});
+
+test("Ysgard includes one entry for a linked actor and excludes constructs, undead and non-creatures", () => {
+    globalThis.game = {user: {}};
+    const actor = (uuid, type, isCreature = true) => ({
+        uuid, canUserModify: () => true,
+        system: {isCreature, details: {type: {value: type}}, attributes: {hp: {max: 20}}}
+    });
+    const living = actor("Actor.human", "humanoid");
+    const scene = {tokens: [
+        {id: "left", actor: living}, {id: "right", actor: living},
+        {id: "golem", actor: actor("Actor.golem", "construct")},
+        {id: "skeleton", actor: actor("Actor.skeleton", "undead")},
+        {id: "ship", actor: actor("Actor.ship", "vehicle", false)}
+    ]};
+    const creatures = ysgardCreatures(scene);
+    assert.equal(creatures.size, 1);
+    assert.deepEqual([...creatures.get(living.uuid).tokenIds], ["left", "right"]);
+});

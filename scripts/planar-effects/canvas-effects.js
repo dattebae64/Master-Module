@@ -1,0 +1,156 @@
+import {sceneEffects, label, viewedScene} from "./state.js";
+
+const cycleMinutes = 24;
+const minute = 60_000;
+const interval = 3_000;
+const filtered = new Set();
+const canvasClass = "mm-planar-hades-scene";
+const interfaceClass = "mm-planar-hades-interface";
+
+let greyscale;
+let greyscaleCanvas;
+let frame;
+let cycleTimer;
+let cycleSceneId;
+let banner;
+let bannerTimer;
+
+export function arcadiaTime(started, now = Date.now()) {
+    const elapsed = Math.max(0, now - started);
+    const hour = (6 + (elapsed / minute) % cycleMinutes) % cycleMinutes;
+    return {
+        hours: Math.floor(hour),
+        minutes: Math.floor((hour % 1) * 60),
+        darkness: Math.round((0.5 + 0.5 * Math.cos(hour * 2 * Math.PI / cycleMinutes)) * 1000) / 1000
+    };
+}
+
+export function arcadiaClock(started) {
+    if (!started) return "";
+    const {hours, minutes} = arcadiaTime(started);
+    return [hours, minutes].map(value => String(value).padStart(2, "0")).join(":");
+}
+
+function setGreyscale(meshes) {
+    for (const object of filtered) {
+        if (meshes.has(object)) continue;
+        if (!object.destroyed) object.filters = object.filters?.filter(filter => filter !== greyscale) ?? null;
+        filtered.delete(object);
+    }
+    if (!meshes.size) return;
+    if (!greyscale) {
+        greyscale = new PIXI.filters.ColorMatrixFilter();
+        greyscale.desaturate();
+    }
+    for (const object of meshes) {
+        if (!object.filters?.includes(greyscale)) object.filters = [...(object.filters ?? []), greyscale];
+        filtered.add(object);
+    }
+}
+
+function refreshHades(board, mode) {
+    const view = mode === "scene" && (board?.app?.view ?? document.getElementById("board"));
+    if (greyscaleCanvas && greyscaleCanvas !== view) greyscaleCanvas.classList.remove(canvasClass);
+    greyscaleCanvas = view || null;
+    greyscaleCanvas?.classList.add(canvasClass);
+    document.documentElement.classList.toggle(interfaceClass, mode === "interface");
+
+    const objects = new Set();
+    if (mode === "landscape" && board?.ready) {
+        const {background, foreground, levelTextures, tiles, drawings} = board.primary;
+        // These meshes exclude creature sprites, which also live in the primary canvas group.
+        for (const object of [background, foreground, ...levelTextures, ...tiles.values(), ...drawings.values(),
+            board.interface?.drawings]) {
+            if (object && !object.destroyed) objects.add(object);
+        }
+    }
+    setGreyscale(objects);
+}
+
+function setDarkness(board, darknessLevel) {
+    if (board.darknessLevel === darknessLevel) return;
+    board.environment.initialize({environment: {darknessLevel}});
+    board.perception.update({refreshLighting: true, refreshVision: true});
+}
+
+function tickArcadia() {
+    const board = globalThis.canvas;
+    if (!board?.ready || board.scene?.id !== cycleSceneId) return;
+    const started = sceneEffects(board.scene).arcadiaStarted;
+    if (started) setDarkness(board, arcadiaTime(started).darkness);
+}
+
+function refreshArcadia(board, started) {
+    if (!board?.ready) return;
+    if (started) {
+        cycleSceneId = board.scene.id;
+        cycleTimer ??= setInterval(tickArcadia, interval);
+        tickArcadia();
+    } else if (cycleSceneId === board.scene.id) {
+        clearInterval(cycleTimer);
+        cycleTimer = undefined;
+        cycleSceneId = undefined;
+        // Restore the saved environment settings when the cycle stops.
+        setDarkness(board, board.scene.environment.darknessLevel);
+    }
+}
+
+function refreshCanvasEffects() {
+    const board = globalThis.canvas;
+    const state = sceneEffects();
+    refreshHades(board, state.hades);
+    refreshArcadia(board, state.arcadiaStarted);
+}
+
+function refreshLandscape() {
+    if (sceneEffects().hades !== "landscape" || frame) return;
+    frame = requestAnimationFrame(() => {
+        frame = undefined;
+        refreshHades(globalThis.canvas, sceneEffects().hades);
+    });
+}
+
+function removeBanner() {
+    clearTimeout(bannerTimer);
+    banner?.remove();
+    banner = undefined;
+}
+
+function announceYsgard(event) {
+    if (!event?.id || Date.now() - event.at > 10_000) return;
+    removeBanner();
+    banner = document.createElement("div");
+    banner.className = "mm-planar-ysgard-banner";
+    banner.setAttribute("role", "status");
+    document.body.append(banner);
+    banner.textContent = label("ysgardCry");
+    bannerTimer = setTimeout(removeBanner, 3_600);
+}
+
+export function registerCanvasEffects(flagPath) {
+    Hooks.on("configureCanvasEnvironment", config => {
+        const started = sceneEffects().arcadiaStarted;
+        if (!started) return;
+        config.environment = {...config.environment, darknessLevel: arcadiaTime(started).darkness};
+    });
+    Hooks.on("canvasReady", refreshCanvasEffects);
+    Hooks.on("canvasTearDown", () => {
+        clearInterval(cycleTimer);
+        cycleTimer = undefined;
+        cycleSceneId = undefined;
+        if (frame) cancelAnimationFrame(frame);
+        frame = undefined;
+        refreshHades(null, "off");
+        removeBanner();
+    });
+    for (const hook of ["drawTile", "drawDrawing", "deleteTile", "deleteDrawing", "updateLevel"]) {
+        Hooks.on(hook, refreshLandscape);
+    }
+    Hooks.on("updateScene", (scene, changes) => {
+        if (scene.id !== viewedScene()?.id) return;
+        const delta = foundry.utils.getProperty(changes, flagPath);
+        if (!delta) return;
+        refreshCanvasEffects();
+        if (delta.ysgardBanner) announceYsgard(delta.ysgardBanner);
+    });
+}

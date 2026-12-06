@@ -1,0 +1,156 @@
+import {onComponentSetup} from "../module-selector.js";
+import {Constants as C, ROOT} from "../requests/constants.js";
+import {placeSettingsWindow} from "../window-position.js";
+import {createAcheronMacro, grantAcheron} from "./acheron.js";
+import {arcadiaClock, registerCanvasEffects} from "./canvas-effects.js";
+import {registerMechanus} from "./mechanus.js";
+import {
+    canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
+    restBeforeKey, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene
+} from "./state.js";
+import {reviveYsgard} from "./ysgard.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
+const title = `${C.ID}.planarEffects.title`;
+const icon = "fa-solid fa-wand-sparkles";
+const flagPath = `flags.${C.ID}.${flag}`;
+
+class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
+    static #openApp;
+
+    static DEFAULT_OPTIONS = {
+        id: "master-module-planar-effects",
+        classes: ["master-planar-effects"],
+        position: {width: 620, height: "auto"},
+        window: {title, icon, resizable: true},
+        actions: {
+            heroicRest() { return this.perform(toggleHeroicRest); },
+            ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
+            mechanus() { return this.performSceneEffect("mechanus", !sceneEffects().mechanus); },
+            acheron() { return this.perform(grantAcheron); },
+            saveAcheron() { return this.perform(createAcheronMacro); },
+            arcadia() { return this.performSceneEffect("arcadiaStarted", sceneEffects().arcadiaStarted ? null : Date.now()); }
+        }
+    };
+
+    static PARTS = {body: {template: `${ROOT}/templates/planar-effects.hbs`, scrollable: [".pe-content"]}};
+
+    busy = false;
+    timer;
+
+    async render(...args) {
+        if (!game.user.isGM && !isDnd5e()) return this;
+        const app = PlanarEffectsApp.#openApp ??= this;
+        if (app === this) return super.render(...args);
+        await app.render(...args);
+        app.bringToFront();
+        return app;
+    }
+
+    static refresh() {
+        const app = this.#openApp;
+        if (app?.rendered && !app.busy) app.render().catch(report);
+    }
+
+    async _prepareContext() {
+        const scene = viewedScene();
+        const state = sceneEffects(scene);
+        return {
+            isGM: game.user.isGM, dnd5e: isDnd5e(), sceneName: scene?.name, canEditScene: canEditScene(scene),
+            heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(state.mechanus),
+            hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
+            arcadia: Boolean(state.arcadiaStarted), clock: arcadiaClock(state.arcadiaStarted),
+            icons: Object.fromEntries(["ysgard", "mechanus", "acheron", "hades", "arcadia"]
+                .map(id => [id, `${ROOT}/assets/planar-portals/icons/${id}.png`]))
+        };
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        placeSettingsWindow(this);
+        this.element.querySelector("select[name='hades']")?.addEventListener("change", event => {
+            const mode = event.target.value;
+            if (hadesModes.includes(mode)) this.performSceneEffect("hades", mode).catch(report);
+        });
+        clearInterval(this.timer);
+        if (context.arcadia) {
+            this.timer = setInterval(() => {
+                const output = this.element.querySelector(".pe-clock");
+                if (output) output.value = arcadiaClock(sceneEffects().arcadiaStarted);
+            }, 1000);
+        }
+    }
+
+    _onClose(options) {
+        clearInterval(this.timer);
+        if (PlanarEffectsApp.#openApp === this) PlanarEffectsApp.#openApp = undefined;
+        super._onClose(options);
+    }
+
+    async performSceneEffect(key, value) {
+        const scene = viewedScene();
+        if (!canEditScene(scene) || (key === "mechanus" && !isDnd5e())) return;
+        return this.perform(() => setSceneEffect(scene, key, value));
+    }
+
+    async perform(action) {
+        if (this.busy) return;
+        this.busy = true;
+        const root = this.element;
+        const focus = root.ownerDocument.activeElement;
+        const control = focus?.dataset.action ?? focus?.name;
+        const elements = [...root.querySelectorAll(".pe-content :is(button, select):not(:disabled)")];
+        for (const element of elements) element.disabled = true;
+        try {
+            await action();
+        } catch (error) {
+            report(error);
+        } finally {
+            this.busy = false;
+            for (const element of elements) element.disabled = false;
+            if (this.rendered) {
+                await this.render();
+                if (control && !focus.isConnected && root.ownerDocument.activeElement === root.ownerDocument.body) {
+                    [...this.element.querySelectorAll(".pe-content :is(button[data-action], select[name])")]
+                        .find(element => (element.dataset.action ?? element.name) === control)?.focus();
+                }
+            }
+        }
+    }
+}
+
+Hooks.once("init", () => {
+    game.settings.register(C.ID, restBeforeKey, {scope: "world", config: false, type: String, default: ""});
+});
+
+onComponentSetup("planarEffects", () => {
+    game.settings.registerMenu(C.ID, "planarEffects", {
+        name: title, label: `${C.ID}.menus.open`, icon, type: PlanarEffectsApp, restricted: !isDnd5e()
+    });
+
+    registerCanvasEffects(flagPath);
+    Hooks.on("canvasReady", () => PlanarEffectsApp.refresh());
+    Hooks.on("updateScene", scene => {
+        if (scene.id === viewedScene()?.id) PlanarEffectsApp.refresh();
+    });
+    for (const hook of ["createSetting", "updateSetting"]) {
+        Hooks.on(hook, setting => {
+            if (setting.key === "dnd5e.restVariant") PlanarEffectsApp.refresh();
+        });
+    }
+
+    if (isDnd5e()) {
+        registerMechanus();
+        const module = game.modules.get(C.ID);
+        module.api ??= {};
+        module.api.planarEffects = {acheron: grantAcheron};
+    }
+
+    Hooks.on("getSceneControlButtons", controls => {
+        if ((!game.user.isGM && !isDnd5e()) || !controls.tokens?.tools) return;
+        controls.tokens.tools["master-module-planar-effects"] = {
+            name: "master-module-planar-effects", title, icon, order: 103, button: true,
+            onChange: () => new PlanarEffectsApp().render({force: true}).catch(report)
+        };
+    });
+});

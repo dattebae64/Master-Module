@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {appearanceUpdate, captureAppearance, matchingPreset, presetFlag, readPresets, resizeAppearance} from "./presets.js";
+import {appearanceUpdate, captureAppearance, currentPresetId, presetFlag, readPresets, resizeAppearance} from "./presets.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const label = key => localize(`tokenFlip.${key}`);
@@ -19,12 +19,12 @@ async function flipNext(token) {
     if (!canEdit(token) || updating.has(token.uuid)) return;
     const book = readPresets(token);
     if (book.presets.length < 2) return;
-    const activeId = matchingPreset(token, book);
+    const activeId = currentPresetId(token, book);
     const active = book.presets.findIndex(preset => preset.id === activeId);
     const preset = book.presets[(active + 1) % book.presets.length];
     updating.add(token.uuid);
     try {
-        await token.update({...appearanceUpdate(preset), [`flags.${C.ID}.${presetFlag}.activeId`]: preset.id});
+        await token.update({...appearanceUpdate(token, preset), [`flags.${C.ID}.${presetFlag}.activeId`]: preset.id});
         windows.get(token.uuid)?.refreshActive();
     } finally {
         updating.delete(token.uuid);
@@ -85,7 +85,7 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _prepareContext() {
-        const activeId = matchingPreset(this.token, readPresets(this.token));
+        const activeId = currentPresetId(this.token, readPresets(this.token));
         return {
             name: this.target.name,
             presets: this.drafts.map((preset, index) => ({...preset, number: index + 1, active: preset.id === activeId}))
@@ -104,7 +104,7 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     refreshActive() {
         if (!this.rendered) return;
-        const activeId = matchingPreset(this.token, readPresets(this.token));
+        const activeId = currentPresetId(this.token, readPresets(this.token));
         for (const row of this.element.querySelectorAll("[data-preset]")) {
             row.querySelector(".tf-current").hidden = row.dataset.preset !== activeId;
         }
@@ -160,22 +160,25 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
             ui.notifications.warn(label("invalid"));
             return;
         }
-        const saved = readPresets(this.token);
+        const token = this.token;
+        const saved = readPresets(token);
         if (JSON.stringify(saved.presets) !== this.snapshot) {
             ui.notifications.warn(label("conflict"));
             return;
         }
         const chosen = presets.find(preset => preset.id === chosenId);
         const activeId = chosen?.id ?? (presets.some(preset => preset.id === saved.activeId) ? saved.activeId : null);
+        const changes = chosen ? appearanceUpdate(token, chosen) : {};
+        if (activeId !== saved.activeId || JSON.stringify(presets) !== this.snapshot) {
+            changes.flags = {[C.ID]: {[presetFlag]: {presets, activeId}}};
+        }
+        if (!Object.keys(changes).length) return;
         this.busy = true;
         updating.add(this.key);
         const buttons = [...form.querySelectorAll("button[data-action], button[type=submit]")];
         for (const button of buttons) button.disabled = true;
         try {
-            await this.token.update({
-                ...(chosen && appearanceUpdate(chosen)),
-                flags: {[C.ID]: {[presetFlag]: {presets, activeId}}}
-            });
+            await token.update(changes);
             const hud = globalThis.canvas?.hud?.token;
             if (hud?.rendered && hud.object?.document === this.token && (saved.presets.length >= 2) !== (presets.length >= 2)) {
                 hud.render().catch(report);

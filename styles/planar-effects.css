@@ -1,0 +1,99 @@
+.master-planar-effects {
+  max-width: calc(100vw - 12px);
+}
+
+.master-planar-effects .pe-content {
+  container: pe-content / inline-size;
+  display: grid;
+  gap: 10px;
+  max-height: 78vh;
+  overflow: auto;
+  padding: 2px;
+}
+
+.master-planar-effects .pe-scene {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+
+.master-planar-effects .pe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.master-planar-effects .pe-card {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+}
+
+.master-planar-effects .pe-grid > :only-child,
+.master-planar-effects .pe-ysgard { grid-column: 1 / -1; }
+
+.master-planar-effects .pe-card :is(h2, p) { margin: 0; }
+.master-planar-effects .pe-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.12em;
+  font-weight: 700;
+}
+
+.master-planar-effects .pe-card img {
+  width: 29px;
+  height: 29px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: #eeebe4;
+  object-fit: contain;
+}
+
+.master-planar-effects .pe-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.master-planar-effects .pe-card label { display: grid; gap: 4px; }
+.master-planar-effects .pe-card button { width: auto; min-height: 32px; height: auto; }
+.master-planar-effects .pe-card button[aria-pressed="true"] {
+  border-color: var(--color-warm-2, #b56a32);
+  box-shadow: inset 0 -2px var(--color-warm-2, #b56a32);
+  font-weight: 700;
+}
+.master-planar-effects .pe-card p { font-size: .9em; line-height: 1.4; }
+.master-planar-effects .pe-clock { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+@container pe-content (max-width: 460px) {
+  .master-planar-effects .pe-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.mm-planar-effect-choices { max-height: 35vh; overflow: auto; }
+.mm-planar-effect-choices label { display: block; margin-top: 6px; }
+
+.mm-planar-hades-scene,
+html.mm-planar-hades-interface { filter: grayscale(1); }
+
+.mm-planar-ysgard-banner {
+  position: fixed;
+  z-index: 10000;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  max-width: 90vw;
+  padding: .35em .75em;
+  border: 1px solid #eec878;
+  border-radius: 7px;
+  background: #241915ec;
+  color: #fff1c8;
+  font: 750 clamp(1.5rem, 4.5vw, 3.5rem) / 1.2 var(--font-primary, sans-serif);
+  text-align: center;
+  pointer-events: none;
+}

@@ -25,11 +25,11 @@ function isPreset(preset) {
         && Number.isFinite(preset.scaleX) && Number.isFinite(preset.scaleY);
 }
 
-export function matchingPreset(token, {presets, activeId}) {
-    const appearance = captureAppearance(token);
-    const matches = preset => preset && Object.entries(appearance).every(([key, value]) => preset[key] === value);
-    const active = presets.find(preset => preset.id === activeId);
-    return matches(active) ? active.id : presets.find(matches)?.id ?? null;
+export function currentPresetId(token, {presets, activeId}) {
+    // Foundry or another module may normalize fields after a preset has been applied.
+    if (presets.some(preset => preset.id === activeId)) return activeId;
+    const appearance = Object.entries(captureAppearance(token));
+    return presets.find(preset => appearance.every(([key, value]) => preset[key] === value))?.id ?? null;
 }
 
 export function resizeAppearance(preset, scale) {
@@ -40,6 +40,18 @@ export function resizeAppearance(preset, scale) {
     };
 }
 
-export function appearanceUpdate({src, scaleX, scaleY, ringTexture, ringScale}) {
-    return {texture: {src, scaleX, scaleY}, ring: {subject: {texture: ringTexture || null, scale: ringScale}}};
+export function appearanceUpdate(token, preset) {
+    const current = captureAppearance(token);
+    const texture = {};
+    for (const key of ["src", "scaleX", "scaleY"]) {
+        if (current[key] !== preset[key]) texture[key] = preset[key];
+    }
+
+    const subject = {};
+    if (current.ringTexture !== preset.ringTexture) subject.texture = preset.ringTexture || null;
+    if (current.ringScale !== preset.ringScale) subject.scale = preset.ringScale;
+    return {
+        ...(Object.keys(texture).length && {texture}),
+        ...(Object.keys(subject).length && {ring: {subject}})
+    };
 }

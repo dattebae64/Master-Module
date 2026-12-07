@@ -26,6 +26,24 @@
   gap: 8px;
 }
 
+.master-planar-effects .pe-outer {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 7px;
+}
+
+.master-planar-effects .pe-outer summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.master-planar-effects .pe-outer > :not(summary) { margin-top: 8px; }
+.master-planar-effects .pe-outer-plane { display: grid; gap: 4px; }
+.master-planar-effects .pe-outer-plane select { width: 100%; }
+.master-planar-effects .pe-outer button { white-space: normal; }
+.master-planar-effects .pe-outer > button { width: auto; height: auto; min-height: 32px; }
+
 .master-planar-effects .pe-card {
   display: grid;
   gap: 9px;

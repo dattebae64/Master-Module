@@ -5,6 +5,10 @@ import {createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} fro
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerMechanus} from "./mechanus.js";
 import {
+    applyCelestia, applyHunter, checkDissonance, consolidateBytopia, dispelSelected, isOuterPlane, outerPlaneOptions,
+    outerPlanesAvailable, registerOuterPlanes, removeSelectedBeastCurses, requestPlayerSaves
+} from "./outer-planes.js";
+import {
     canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
     restBeforeKey, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene
 } from "./state.js";
@@ -14,6 +18,15 @@ const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const title = `${C.ID}.planarEffects.title`;
 const icon = "fa-solid fa-wand-sparkles";
 const flagPath = `flags.${C.ID}.${flag}`;
+const outerCards = [
+    {key: "dissonance", icon: "fa-solid fa-brain", actions: [["dissonance", "checkDissonance"]]},
+    {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"]]},
+    {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"], ["consolidate", "consolidateGood"]]},
+    {key: "elysium", plane: "elysium", actions: [["elysium", "overwhelmingJoy"]]},
+    {key: "beastlands", plane: "beastlands", actions: [
+        ["hunter", "hunter"], ["beastTransform", "beastTransform", "beastTransform"], ["beastCure", "beastCure"]
+    ]}
+];
 
 class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static #openApp;
@@ -30,7 +43,16 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             acheron() { return this.perform(grantAcheron); },
             bloodlust() { return this.performSceneEffect("bloodlust", !sceneEffects().bloodlust); },
             saveAcheron() { return this.perform(createAcheronMacro); },
-            arcadia() { return this.toggleArcadia(); }
+            arcadia() { return this.toggleArcadia(); },
+            dissonance() { return this.perform(checkDissonance); },
+            celestia() { return this.perform(applyCelestia); },
+            bytopia() { return this.perform(() => requestPlayerSaves("bytopia")); },
+            elysium() { return this.perform(() => requestPlayerSaves("elysium")); },
+            consolidate() { return this.perform(consolidateBytopia); },
+            dispelOuter() { return this.perform(dispelSelected); },
+            hunter() { return this.perform(applyHunter); },
+            beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
+            beastCure() { return this.perform(removeSelectedBeastCurses); }
         }
     };
 
@@ -40,6 +62,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     timer;
     pausedSeek = Promise.resolve();
     arcadiaDraft;
+    outerOpen = true;
 
     async render(...args) {
         if (!game.user.isGM && !isDnd5e()) return this;
@@ -58,6 +81,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const scene = viewedScene();
         const state = sceneEffects(scene);
+        const outerPlanes = isDnd5e() && game.user.isGM && outerPlanesAvailable();
         const minute = (this.arcadiaDraft?.sceneId === scene?.id ? this.arcadiaDraft?.minute : undefined) ?? (state.arcadiaStarted
             ? arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay
             : state.arcadiaPausedMinute ?? 360);
@@ -68,6 +92,16 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
             inspiration: game.settings.get(C.ID, inspirationKey),
             bloodlust: Boolean(state.bloodlust),
+            outerPlanes,
+            outerOpen: this.outerOpen,
+            outerPlaneOptions: outerPlanes && outerPlaneOptions(scene),
+            outerCards: outerPlanes && outerCards.map(({key, icon, plane, actions}) => ({
+                title: label(`outer.${key}`), hint: label(`outer.${key}Hint`), icon,
+                image: plane && `${ROOT}/assets/planar-portals/icons/${plane}.png`,
+                actions: actions.map(([id, name, toggle]) => ({
+                    id, label: label(`outer.${name}`), toggle, pressed: Boolean(state[toggle])
+                }))
+            })),
             icons: Object.fromEntries(["ysgard", "mechanus", "acheron", "hades", "arcadia"]
                 .map(id => [id, `${ROOT}/assets/planar-portals/icons/${id}.png`]))
         };
@@ -79,6 +113,13 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.element.querySelector("select[name='hades']")?.addEventListener("change", event => {
             const mode = event.target.value;
             if (hadesModes.includes(mode)) this.performSceneEffect("hades", mode).catch(report);
+        });
+        this.element.querySelector("select[name='outerPlane']")?.addEventListener("change", event => {
+            const plane = event.target.value;
+            if (isOuterPlane(plane)) this.performSceneEffect("outerPlane", plane).catch(report);
+        });
+        this.element.querySelector(".pe-outer")?.addEventListener("toggle", event => {
+            this.outerOpen = event.currentTarget.open;
         });
         this.element.querySelector('[name="acheronInspiration"]')?.addEventListener("change", event => {
             if (!game.user.isGM) return;
@@ -112,7 +153,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async performSceneEffect(key, value) {
         const scene = viewedScene();
-        if (!canEditScene(scene) || (key === "mechanus" && !isDnd5e())) return;
+        if (!canEditScene(scene) || (["mechanus", "outerPlane", "beastTransform"].includes(key) && !isDnd5e())) return;
         return this.perform(() => setSceneEffect(scene, key, value));
     }
 
@@ -203,6 +244,7 @@ onComponentSetup("planarEffects", () => {
     if (isDnd5e()) {
         registerMechanus();
         registerBloodlust();
+        registerOuterPlanes();
         const module = game.modules.get(C.ID);
         module.api ??= {};
         module.api.planarEffects = {acheron: grantAcheron};

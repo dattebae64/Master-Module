@@ -1,0 +1,211 @@
+import {Constants as C, ROOT} from "../requests/constants.js";
+import {commitPlanarUpdates, effectState, planarEffect} from "./outer-effects.js";
+import {format, label, report, sceneEffects} from "./state.js";
+
+const curse = "beastCurse";
+const effectFlag = "outerPlanarEffect";
+const tokenFlag = "beastOriginalToken";
+const pendingFlag = "pendingBeastForm";
+const icon = `${ROOT}/assets/planar-portals/icons/beastlands.png`;
+const skillKeys = ["prc", "sur", "ani"];
+const tokenFields = ["name", "width", "height", "alpha", "lockRotation", "texture", "ring", "sight", "detectionModes"];
+const text = key => label(`outer.${key}`);
+const saveRequests = new WeakMap();
+let nativeRevert;
+
+export function isBeast(actor) {
+    const type = actor?.system.details?.type;
+    return actor?.type === "npc" && [type?.value ?? type, type?.custom].some(value =>
+        ["beast", "animal", "зверь", "животное"].includes(String(value).trim().toLowerCase()));
+}
+
+function tokenAppearance(token) {
+    const data = token.toObject();
+    return Object.fromEntries(tokenFields.filter(key => key in data).map(key => [key, data[key]]));
+}
+
+function visibleBeastName(name) {
+    return name.replace(/[&<>]/g, char => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[char]);
+}
+
+export function curseDescription({name, failures}) {
+    return `<p>${failures >= 3 ? format("outer.youAreBeast", {beast: visibleBeastName(name)})
+        : format("outer.beastFailures", {count: failures})}</p>`;
+}
+
+function curseEffect(state) {
+    return {
+        name: format("outer.beastForm", {beast: state.name}), img: icon, description: curseDescription(state),
+        flags: {[C.ID]: {[effectFlag]: state}}
+    };
+}
+
+export async function grantHunter(actor) {
+    const existing = planarEffect(actor, "hunter");
+    if (existing) {
+        if (existing.disabled) await existing.update({disabled: false});
+        return;
+    }
+    await actor.createEmbeddedDocuments("ActiveEffect", [{
+        name: text("hunter"), img: icon, description: `<p>${text("hunterHint")}</p>`,
+        system: {changes: skillKeys.map(skill => ({key: `system.skills.${skill}.roll.mode`, type: "add", value: "1"}))},
+        flags: {[C.ID]: {[effectFlag]: {kind: "hunter"}}}
+    }]);
+}
+
+function linkedForm(original, requestId) {
+    return game.actors.find(actor => actor.isPolymorphed && actor.getFlag("dnd5e", "originalActor") === original.id
+        && effectState(planarEffect(actor, curse))?.lastRequest === requestId);
+}
+
+async function linkForm(from, to, {reverting = false} = {}) {
+    const operations = [];
+    for (const scene of game.scenes.values()) {
+        const updates = scene.tokens.filter(token => token.actorLink && token.actorId === from.id).map(token => ({
+            _id: token.id, actorId: to.id,
+            ...(reverting ? token.getFlag(C.ID, tokenFlag) ?? tokenAppearance(to.prototypeToken) : tokenAppearance(to.prototypeToken)),
+            ...(reverting ? {[`flags.${C.ID}.-=${tokenFlag}`]: null} : {[`flags.${C.ID}.${tokenFlag}`]: tokenAppearance(token)})
+        }));
+        if (updates.length) operations.push({action: "update", documentName: "Token", parent: scene, updates});
+    }
+    const updates = game.users.filter(user => user.character?.id === from.id).map(user => ({_id: user.id, character: to.id}));
+    if (updates.length) operations.push({action: "update", documentName: "User", updates});
+    await commitPlanarUpdates(operations);
+}
+
+export async function startBeastCurse(actor, request, data) {
+    const priorForm = !actor.isToken && linkedForm(actor, request.id);
+    if (priorForm) return linkForm(actor, priorForm);
+    const token = actor.token;
+    const pending = token?.getFlag(C.ID, pendingFlag);
+    if (actor.isPolymorphed) {
+        if (pending?.lastRequest === request.id) {
+            if (!planarEffect(actor, curse)) await actor.createEmbeddedDocuments("ActiveEffect", [curseEffect(pending)]);
+            await token.unsetFlag(C.ID, pendingFlag);
+        } else if (!planarEffect(actor, curse)) ui.notifications.warn(text("beastAlreadyTransformed"));
+        return;
+    }
+    if (!actor.isToken && game.actors.some(form => form.isPolymorphed && form.getFlag("dnd5e", "originalActor") === actor.id
+        && planarEffect(form, curse))) return;
+    const animal = (data.beastUuid && fromUuidSync(data.beastUuid, {strict: false}))
+        ?? (data.baseUuid && fromUuidSync(data.baseUuid, {strict: false}));
+    if (!isBeast(animal)) throw new Error("The beast for this transformation is no longer available");
+
+    const source = animal.toObject();
+    // An encounter's wounds and conditions never become part of the beast form.
+    source.effects = [];
+    const beast = new CONFIG.Actor.documentClass(source);
+    const state = {kind: curse, name: animal.name, failures: 1, lastRequest: request.id};
+    const preset = CONFIG.DND5E.transformation.presets.polymorph.settings;
+    const settings = new dnd5e.dataModels.settings.TransformationSetting({
+        ...preset, effects: [...preset.effects], keep: [...preset.keep, "mental", "languages"], transformTokens: false
+    });
+    const wasToken = actor.isToken;
+    if (wasToken) await token.setFlag(C.ID, pendingFlag, state);
+    await actor.transformInto(beast, settings, {renderSheet: false, masterModuleBeastState: state});
+    if (wasToken) {
+        if (!token.actor?.isPolymorphed) throw new Error("The beast transformation did not complete");
+        await token.actor.createEmbeddedDocuments("ActiveEffect", [curseEffect(state)]);
+        await token.unsetFlag(C.ID, pendingFlag);
+    } else {
+        const form = linkedForm(actor, request.id);
+        if (!form) throw new Error("D&D 5e did not create the beast form");
+        await linkForm(actor, form);
+    }
+}
+
+export function mayRepeatBeastSave(actor) {
+    const state = effectState(planarEffect(actor, curse));
+    return actor.isPolymorphed && state?.failures < 3;
+}
+
+export async function restoreBeastForm(actor) {
+    if (!game.user.isGM || !planarEffect(actor, curse) || !actor.isPolymorphed) return false;
+    if (!actor.isToken) {
+        const original = game.actors.get(actor.getFlag("dnd5e", "originalActor"));
+        if (!original) throw new Error("The original actor for the beast form is unavailable");
+        await linkForm(actor, original, {reverting: true});
+    }
+    if (!await nativeRevert.call(actor, {renderSheet: false})) throw new Error("D&D 5e did not restore the original form");
+    return true;
+}
+
+export async function repeatBeastSave(actor, requestId, failed) {
+    const effect = planarEffect(actor, curse);
+    const state = effectState(effect);
+    if (!mayRepeatBeastSave(actor) || state.lastRequest === requestId) return;
+    if (!failed) return restoreBeastForm(actor);
+    const next = {...state, lastRequest: requestId, failures: state.failures + 1};
+    await effect.update({[`flags.${C.ID}.${effectFlag}`]: next, description: curseDescription(next)});
+}
+
+function detectBeastDefeat(target, amount, changes, options) {
+    if (!options || !(amount > 0) || !isBeast(target) || !(target.system.attributes.hp.value > 0)
+        || (changes["system.attributes.hp.value"] ?? changes.system?.attributes?.hp?.value) !== 0) return;
+    const midi = options.midi;
+    const speaker = options.origin?.speaker;
+    const token = (midi?.targetUuid && fromUuidSync(midi.targetUuid, {strict: false})) || target.token;
+    const scene = token?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene));
+    if (!scene || !sceneEffects(scene).beastTransform) return;
+    const source = (midi?.sourceActorUuid && fromUuidSync(midi.sourceActorUuid, {strict: false}))
+        || (speaker && CONFIG.ChatMessage.documentClass.getSpeakerActor(speaker));
+    if (!source || !["character", "npc"].includes(source.type) || source.uuid === target.uuid
+        || source.isPolymorphed || !scene.tokens.some(entry => entry.actor?.uuid === source.uuid)) return;
+    return {
+        id: foundry.utils.randomID(), sceneId: scene.id, sourceUuid: source.uuid, beastUuid: target.uuid,
+        baseUuid: token?.baseActor?.uuid ?? target.uuid
+    };
+}
+
+export function registerBeastlands(onDefeat) {
+    const actorClass = CONFIG.Actor?.documentClass;
+    if (typeof actorClass?.prototype.revertOriginalForm !== "function") return;
+    nativeRevert = actorClass.prototype.revertOriginalForm;
+    actorClass.prototype.revertOriginalForm = function (...args) {
+        if (!planarEffect(this, curse)) return nativeRevert.apply(this, args);
+        if (game.user.isGM) return restoreBeastForm(this);
+        ui.notifications.warn(text("beastCurseNeedsSave"));
+    };
+    Hooks.on("dnd5e.transformActorV2", (_actor, _source, data, _settings, options) => {
+        if (options.masterModuleBeastState) data.effects.push(curseEffect(options.masterModuleBeastState));
+    });
+
+    // Carry a damage event to the active GM through the update that actually sets the beast's HP to zero.
+    const pending = new Map();
+    Hooks.on("dnd5e.preApplyDamage", (target, amount, changes, options) => {
+        const defeat = detectBeastDefeat(target, amount, changes, options);
+        if (!defeat) return;
+        const entries = saveRequests.get(options) ?? new Map();
+        entries.set(target.uuid, defeat);
+        saveRequests.set(options, entries);
+        pending.set(target.uuid, defeat);
+        setTimeout(() => { if (pending.get(target.uuid) === defeat) pending.delete(target.uuid); }, 2000);
+    });
+    function attachDefeat(target, changes, options) {
+        if (!target) return;
+        const defeat = pending.get(target.uuid);
+        if (defeat && (changes["system.attributes.hp.value"] ?? foundry.utils.getProperty(changes, "system.attributes.hp.value")) === 0) {
+            options.masterModuleBeastDefeat = defeat;
+            pending.delete(target.uuid);
+        }
+    }
+    function finishDefeat(target, {masterModuleBeastDefeat}) {
+        if (target && masterModuleBeastDefeat?.beastUuid === target.uuid) {
+            onDefeat(target, masterModuleBeastDefeat).catch(report);
+        }
+    }
+    Hooks.on("preUpdateActor", attachDefeat);
+    Hooks.on("preUpdateToken", (token, changes, options) => {
+        if (!token.actorLink && changes.delta) attachDefeat(token.actor, changes.delta, options);
+    });
+    Hooks.on("updateActor", (target, _changes, options) => finishDefeat(target, options));
+    Hooks.on("updateToken", (token, _changes, options) => finishDefeat(token.actor, options));
+    Hooks.on("dnd5e.applyDamage", (target, _amount, options) => {
+        const entries = saveRequests.get(options);
+        const defeat = entries?.get(target.uuid);
+        if (!defeat) return;
+        entries.delete(target.uuid);
+        pending.delete(target.uuid);
+        onDefeat(target, defeat).catch(report);
+    });
+}

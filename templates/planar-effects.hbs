@@ -5,6 +5,42 @@
             {{#if sceneName}}<strong>{{sceneName}}</strong>{{else}}{{localize "master-module.planarEffects.noScene"}}{{/if}}
         </header>
     {{/if}}
+    {{#if outerPlanes}}
+        <details class="pe-outer" {{#if outerOpen}}open{{/if}}>
+            <summary><i class="fa-solid fa-compass" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.title"}}</summary>
+            <label class="pe-outer-plane">
+                <span>{{localize "master-module.planarEffects.outer.scenePlane"}}</span>
+                <select name="outerPlane" {{#unless canEditScene}}disabled{{/unless}}>
+                    <option value="">{{localize "master-module.planarEffects.outer.noPlane"}}</option>
+                    {{#each outerPlaneOptions}}
+                        <optgroup label="{{label}}">
+                            {{#each planes}}
+                                <option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+                            {{/each}}
+                        </optgroup>
+                    {{/each}}
+                </select>
+                <small>{{localize "master-module.planarEffects.outer.sceneHint"}}</small>
+            </label>
+            <div class="pe-grid">
+                {{#each outerCards}}
+                    <article class="pe-card">
+                        <h2>{{#if image}}<img src="{{image}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}} {{title}}</h2>
+                        <p>{{hint}}</p>
+                        <div class="pe-actions">
+                            {{#each actions}}
+                                <button type="button" data-action="{{id}}" {{#if toggle}}aria-pressed="{{pressed}}"{{/if}}
+                                        {{#unless @root.canEditScene}}disabled{{/unless}}>{{label}}</button>
+                            {{/each}}
+                        </div>
+                    </article>
+                {{/each}}
+            </div>
+            <button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>
+                <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.dispel"}}
+            </button>
+        </details>
+    {{/if}}
     <div class="pe-grid">
         {{#if dnd5e}}
             {{#if isGM}}

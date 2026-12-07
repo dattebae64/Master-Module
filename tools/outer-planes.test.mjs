@@ -3,10 +3,11 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {abyssOutcome, canBeCorrupted, clearAbyss, corruptionVariant, hasNaturalOne, trackAbyss} from "../scripts/planar-effects/abyss.js";
 import {bytopiaEligible, hasDissonance, parseAlignment, planeGroups, writeAlignment} from "../scripts/planar-effects/alignments.js";
-import {curseDescription, grantHunter, isBeast, mayRepeatBeastSave} from "../scripts/planar-effects/beastlands.js";
-import {expireStabilizedArea, limboDC, limboMoveDistance} from "../scripts/planar-effects/limbo.js";
+import {curseDescription, grantHunter, hunterEnabled, isBeast, mayRepeatBeastSave} from "../scripts/planar-effects/beastlands.js";
+import {expireStabilizedArea, limboDC, limboLightData, limboMoveDistance} from "../scripts/planar-effects/limbo.js";
 import {protectWindExhaustion} from "../scripts/planar-effects/lower-planes.js";
-import {arboreaOutcome, arboreaVisit, alignmentTransition, dispelOuterEffects, elysiumOutcome, exhaustionIncrease, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
+import {arboreaOutcome, arboreaVisit, alignmentTransition, dispelOuterEffects, elysiumOutcome, exhaustionIncrease,
+    migrateArboreaLonging, removePlanarExhaustion, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
 
 const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
 const localize = key => key.split(".").reduce((bundle, part) => bundle?.[part], translations);
@@ -81,6 +82,32 @@ test("Bytopia renames a consolidated effect and Dispel restores the exact previo
     assert.deepEqual(dispelOuterEffects(actor).map(op => op.action), ["delete"]);
 });
 
+test("Explicit departure starts the return clock even before the token changes scenes", () => {
+    const day = 86400;
+    const initial = {kind: "nineHells", original: "НД", applied: "ЗЗ", deadline: 3 * day, days: 3};
+    const {actor, effect} = actorWithEffect(initial, "ЗЗ");
+    const [departure] = trackPlanarAlignment(actor, effect, true, day, {departedFrom: "hell"});
+    const away = departure.updates[0]["flags.master-module.outerPlanarEffect"];
+    assert.equal(away.remaining, 2 * day);
+    effect.getFlag = () => away;
+    assert.deepEqual(trackPlanarAlignment(actor, effect, true, 2 * day - 1, {sceneId: "hell"}), []);
+    assert.equal(trackPlanarAlignment(actor, effect, true, 2 * day, {sceneId: "hell"})[0].updates[0]["system.details.alignment"], "НД");
+    const [returned] = trackPlanarAlignment(actor, effect, true, day + 100, {sceneId: "another-hell-scene"});
+    assert.equal(returned.updates[0]["flags.master-module.outerPlanarEffect"].deadline, 3 * day + 100);
+});
+
+test("Departure and dispelling unwind consecutive alignment changes", () => {
+    const day = 86400;
+    const {actor, effect} = actorWithEffect({kind: "nineHells", original: "НД", applied: "ЗЗ", outsideAt: 0}, "ЗН");
+    const state = {kind: "mechanusOrder", original: "ЗЗ", applied: "ЗН"};
+    const newer = {id: "order", parent: actor, getFlag: () => state};
+    actor.effects.push(newer);
+    const [rewire, remove] = trackPlanarAlignment(actor, effect, false, day);
+    assert.equal(rewire.updates[0]["flags.master-module.outerPlanarEffect.original"], "НД");
+    assert.deepEqual(remove.ids, [effect.id]);
+    assert.equal(dispelOuterEffects(actor)[0].updates[0]["system.details.alignment"], "НД");
+});
+
 test("Elysium removes temporary compulsion on another rest while preserving prior failures", () => {
     assert.equal(elysiumOutcome({effects: []}, true)[0].data[0].name, "Подавляющая радость I");
     const {actor, effect} = actorWithEffect({kind: "elysium", failures: 1});
@@ -138,11 +165,30 @@ test("Arborea counts complete days and applies disadvantage only to ability chec
     const {actor, effect} = actorWithEffect({kind: "arborea", dc: 7});
     const change = arboreaOutcome({effects: []}, true, {dc: 7})[0].data[0];
     assert.match(change.description, /Вы остро тоскуете по Арборее/);
-    assert.deepEqual(change.system.changes, [{key: "system.rolls.ability.check.mode", type: "add", value: "-1"}]);
+    assert.match(change.description, /Харизмы Сл 7/);
+    assert.deepEqual(change.system.changes, [
+        ...["str", "dex", "con", "int", "wis", "cha"].map(ability => ({
+            key: `system.abilities.${ability}.check.roll.mode`, type: "add", value: "-1"
+        })),
+        ...["skill", "tool"].map(key => ({key: `flags.midi-qol.disadvantage.${key}.all`, type: "override", value: "true"}))
+    ]);
+    effect.system = {changes: [{key: "system.rolls.ability.check.mode", type: "add", value: "-1"}]};
+    assert.deepEqual(migrateArboreaLonging(actor)[0].updates[0]["system.changes"], change.system.changes);
     assert.deepEqual(arboreaOutcome(actor, true, {effectId: effect.id}), []);
     assert.deepEqual(arboreaOutcome(actor, false, {effectId: "older-effect"}), []);
     assert.deepEqual(arboreaOutcome(actor, false, {effectId: effect.id})[0].ids, [effect.id]);
     assert.deepEqual(dispelOuterEffects(actor)[0].ids, [effect.id]);
+});
+
+test("Hunter's Paradise follows the plane and can be overridden for a scene", () => {
+    const flags = {outerPlane: "beastlands"};
+    const scene = {getFlag: () => flags};
+    assert.equal(hunterEnabled(scene), true);
+    flags.hunter = false;
+    assert.equal(hunterEnabled(scene), false);
+    flags.outerPlane = "limbo";
+    flags.hunter = true;
+    assert.equal(hunterEnabled(scene), false);
 });
 
 test("Limbo maps size and radius to DC, calculates movement, and expires a sphere after 24 hours", () => {
@@ -158,16 +204,31 @@ test("Limbo maps size and radius to DC, calculates movement, and expires a spher
     assert.deepEqual(expireStabilizedArea(actor, 86400)[0].ids, [effect.id]);
 });
 
+test("Limbo scene lights use the selected animation and expire without touching ordinary lights", () => {
+    const {actor, effect} = actorWithEffect({kind: "limboStability", endsAt: 86400});
+    actor.uuid = "Actor.hero";
+    const scene = {id: "limbo", grid: {units: "m"}, levels: new Map([["upper", {}]]), lights: new Map([
+        ["area", {id: "area", getFlag: () => actor.uuid}], ["torch", {id: "torch", getFlag: () => undefined}]
+    ])};
+    const data = limboLightData({center: {x: 150, y: 300}, radius: 20, elevation: 5, levelId: "upper",
+        animation: {type: "hexa", speed: 0, intensity: 10}, messageId: "area"}, actor, scene);
+    assert.deepEqual([data.x, data.y, data.elevation, data.levels, data.config.dim, data.config.animation],
+        [150, 300, 5, ["upper"], 6.1, {type: "hexa", speed: 0, intensity: 10}]);
+    game.scenes = new Map([[scene.id, scene]]);
+    assert.deepEqual(expireStabilizedArea(actor, 86400).map(operation => operation.ids), [[effect.id], ["area"]]);
+});
+
 test("Pandemonium marks exhaustion VI and prevents only the wind-exposed rest's exhaustion recovery", async () => {
     globalThis.CONFIG = {ActiveEffect: {documentClass: {ID: {EXHAUSTION: "exhaustion"}}}};
     const actor = {effects: []};
     actor.effects.get = () => ({id: "exhaustion", parent: actor, system: {level: 5, maxLevel: 6}});
     const [exhaustion, madness] = await exhaustionIncrease(actor, {wind: true});
-    assert.deepEqual(exhaustion.updates[0], {_id: "exhaustion", "system.level": 6, "flags.master-module.windExhaustion": true});
+    assert.deepEqual(exhaustion.updates[0], {_id: "exhaustion", "system.level": 6,
+        "flags.master-module.planarExhaustion": 1, "flags.master-module.windExhaustion": true});
     assert.equal(madness.data[0].name, "Бессрочное безумие Пандемониума");
     const ordinary = await exhaustionIncrease(actor);
     assert.equal(ordinary.length, 1);
-    assert.deepEqual(ordinary[0].updates[0], {_id: "exhaustion", "system.level": 6});
+    assert.deepEqual(ordinary[0].updates[0], {_id: "exhaustion", "system.level": 6, "flags.master-module.planarExhaustion": 1});
     const ownRest = () => ({updateData: {"system.attributes.exhaustion": 5, "system.attributes.hp.value": 10}});
     const plane = {outerPlane: "pandemonium"};
     const scene = {getFlag: () => plane};
@@ -178,6 +239,17 @@ test("Pandemonium marks exhaustion VI and prevents only the wind-exposed rest's 
     const sheltered = ownRest();
     protectWindExhaustion(sheltered, {type: "long"}, scene);
     assert.deepEqual(sheltered, ownRest());
+});
+
+test("Clearing planar exhaustion preserves degrees from other sources", () => {
+    const actor = {effects: new Map()};
+    const effect = {id: "exhaustion", parent: actor, system: {level: 4}, getFlag: (_scope, key) => key === "planarExhaustion" ? 2 : undefined};
+    actor.effects.set(effect.id, effect);
+    const [operation] = removePlanarExhaustion(actor);
+    assert.equal(operation.updates[0]["system.level"], 2);
+    assert.equal(operation.updates[0]["flags.master-module.-=planarExhaustion"], null);
+    effect.system.level = 2;
+    assert.deepEqual(removePlanarExhaustion(actor)[0].ids, [effect.id]);
 });
 
 test("Abyssal corruption uses the four d10 outcomes and changes alignment only after an uninterrupted stay", () => {

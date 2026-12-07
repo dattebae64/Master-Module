@@ -1,5 +1,6 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {commitPlanarUpdates, effectState, planarEffect} from "./outer-effects.js";
+import {changedHP, damageSource} from "./damage-source.js";
+import {commitPlanarUpdates, effectPath, effectState, planarEffect} from "./outer-effects.js";
 import {format, label, report, sceneEffects} from "./state.js";
 
 const curse = "beastCurse";
@@ -40,16 +41,24 @@ function curseEffect(state) {
     };
 }
 
-export async function grantHunter(actor) {
+export function hunterEnabled(scene) {
+    if (!scene) return false;
+    const state = sceneEffects(scene);
+    return state.outerPlane === "beastlands" && state.hunter !== false;
+}
+
+export async function grantHunter(actor, sceneId) {
     const existing = planarEffect(actor, "hunter");
     if (existing) {
-        if (existing.disabled) await existing.update({disabled: false});
+        if (existing.disabled || (sceneId && effectState(existing).sceneId !== sceneId)) {
+            await existing.update({disabled: false, ...(sceneId ? {[`${effectPath}.sceneId`]: sceneId} : {})});
+        }
         return;
     }
     await actor.createEmbeddedDocuments("ActiveEffect", [{
         name: text("hunter"), img: icon, description: `<p>${text("hunterHint")}</p>`,
         system: {changes: skillKeys.map(skill => ({key: `system.skills.${skill}.roll.mode`, type: "add", value: "1"}))},
-        flags: {[C.ID]: {[effectFlag]: {kind: "hunter"}}}
+        flags: {[C.ID]: {[effectFlag]: {kind: "hunter", ...(sceneId ? {sceneId} : {})}}}
     }]);
 }
 
@@ -140,15 +149,9 @@ export async function repeatBeastSave(actor, requestId, failed) {
 }
 
 function detectBeastDefeat(target, amount, changes, options) {
-    if (!options || !(amount > 0) || !isBeast(target) || !(target.system.attributes.hp.value > 0)
-        || (changes["system.attributes.hp.value"] ?? changes.system?.attributes?.hp?.value) !== 0) return;
-    const midi = options.midi;
-    const speaker = options.origin?.speaker;
-    const token = (midi?.targetUuid && fromUuidSync(midi.targetUuid, {strict: false})) || target.token;
-    const scene = token?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene));
+    if (!options || !amount || !isBeast(target) || !(target.system.attributes.hp.value > 0) || changedHP(changes) !== 0) return;
+    const {scene, source, targetToken: token} = damageSource(target, options);
     if (!scene || !sceneEffects(scene).beastTransform) return;
-    const source = (midi?.sourceActorUuid && fromUuidSync(midi.sourceActorUuid, {strict: false}))
-        || (speaker && CONFIG.ChatMessage.documentClass.getSpeakerActor(speaker));
     if (!source || !["character", "npc"].includes(source.type) || source.uuid === target.uuid
         || source.isPolymorphed || !scene.tokens.some(entry => entry.actor?.uuid === source.uuid)) return;
     return {

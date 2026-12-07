@@ -78,8 +78,18 @@
                             <div class="pe-actions">
                                 {{#each pane.actions}}
                                     <button type="button" data-action="{{id}}" {{#if toggle}}aria-pressed="{{pressed}}"{{/if}}
-                                            {{#unless @root.canEditScene}}disabled{{/unless}}>{{label}}</button>
+                                            {{#if disabled}}disabled{{else}}{{#unless @root.canEditScene}}disabled{{/unless}}{{/if}}>{{label}}</button>
                                 {{/each}}
+                            </div>
+                        {{/if}}
+                        {{#if pane.timers.length}}
+                            <div class="pe-timers">
+                                <h4>{{localize "master-module.planarEffects.outer.planarTimers"}}</h4>
+                                <dl>
+                                    {{#each pane.timers}}
+                                        <div><dt>{{actor}}</dt><dd>{{effect}} · {{progress}}</dd></div>
+                                    {{/each}}
+                                </dl>
                             </div>
                         {{/if}}
                         {{#if pane.ysgard}}
@@ -178,15 +188,22 @@
                         <p>{{localize "master-module.planarEffects.arcadiaHint"}}</p>
                     </section>
                 {{/if}}
+                <details class="pe-section pe-rule-details" {{#if pane.detailsOpen}}open{{/if}}>
+                    <summary>{{localize "master-module.planarEffects.layout.ruleDetails"}}</summary>
+                    {{#each pane.details}}<p>{{this}}</p>{{/each}}
+                </details>
             </section>
         </div>
-        {{#if outerPlanes}}
-            <footer class="pe-footer">
+        <footer class="pe-footer">
+            {{#if outerPlanes}}
                 <button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>
                     <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.dispel"}}
                 </button>
-            </footer>
-        {{/if}}
+            {{/if}}
+            <button type="button" data-action="resetPlanar">
+                <i class="fa-solid fa-power-off" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.planarReset"}}
+            </button>
+        </footer>
     {{else if dnd5e}}
         {{#if outlands.active}}
             <section class="pe-section pe-outlands">

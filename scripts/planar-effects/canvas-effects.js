@@ -151,6 +151,7 @@ export function registerCanvasEffects(flagPath) {
         const delta = foundry.utils.getProperty(changes, flagPath);
         if (!delta) return;
         refreshCanvasEffects();
-        if (delta.ysgardBanner) announceYsgard(delta.ysgardBanner);
+        if (delta.resetId) removeBanner();
+        else if (delta.ysgardBanner) announceYsgard(delta.ysgardBanner);
     });
 }

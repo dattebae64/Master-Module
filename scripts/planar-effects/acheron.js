@@ -1,8 +1,12 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {format, isDnd5e, label, report, sceneEffects, viewedScene} from "./state.js";
+import {changedHP, damageSource} from "./damage-source.js";
+import {format, isDnd5e, label, report, sceneEffects} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
 const pendingDefeats = new WeakMap();
+const pendingAuthority = new Map();
+const defeatOption = "masterModuleAcheronDefeat";
+const hpRewards = new Map();
 export const inspirationKey = "planarEffectsAcheronInspiration";
 const macroCommand = `const effects = game.modules.get("${C.ID}")?.api?.planarEffects;
 if (effects) await effects.acheron();
@@ -14,9 +18,10 @@ export function bloodlustEnabled(scene) {
 }
 
 export function opposingTokens(source, target) {
-    const {FRIENDLY, HOSTILE} = CONST.TOKEN_DISPOSITIONS;
-    return (source?.disposition === FRIENDLY && target?.disposition === HOSTILE)
-        || (source?.disposition === HOSTILE && target?.disposition === FRIENDLY);
+    const {FRIENDLY, HOSTILE, SECRET} = CONST.TOKEN_DISPOSITIONS;
+    const hostile = value => value === HOSTILE || (SECRET !== undefined && value === SECRET);
+    return (source?.disposition === FRIENDLY && hostile(target?.disposition))
+        || (hostile(source?.disposition) && target?.disposition === FRIENDLY);
 }
 
 export async function grantAcheron() {
@@ -44,27 +49,47 @@ async function rewardBloodlust(actor, quiet = false) {
     return true;
 }
 
+function enqueueReward(actor) {
+    const previous = hpRewards.get(actor.uuid) ?? Promise.resolve();
+    const next = previous.then(() => rewardBloodlust(actor, true)).catch(report);
+    hpRewards.set(actor.uuid, next);
+    void next.finally(() => { if (hpRewards.get(actor.uuid) === next) hpRewards.delete(actor.uuid); });
+}
+
+function forwardDefeat(target, changes, options) {
+    const defeat = pendingAuthority.get(target?.uuid);
+    if (!defeat || changedHP(changes) !== 0) return;
+    pendingAuthority.delete(target.uuid);
+    options[defeatOption] = defeat;
+}
+
+function finishForwardedDefeat(target, changes, options) {
+    const defeat = options?.[defeatOption];
+    if (!defeat || game.users.activeGM !== game.user || changedHP(changes) !== 0
+        || target?.uuid !== defeat.target || target.system.attributes.hp.value !== 0) return;
+    const message = game.messages.get(defeat.messageId);
+    if (!message) return;
+    const {scene, source, sourceToken, targetToken} = damageSource(target, {originatingMessage: message});
+    if (scene?.id === defeat.sceneId && source?.uuid === defeat.source && bloodlustEnabled(scene)
+        && opposingTokens(sourceToken, targetToken)) enqueueReward(source);
+}
+
 export function registerBloodlust() {
     Hooks.on("dnd5e.preApplyDamage", (target, amount, updates, options) => {
         if (!options || !Number.isFinite(amount) || !amount) return;
         pendingDefeats.get(options)?.delete(target.uuid);
-        const hp = target.system.attributes?.hp?.value;
-        if (!(hp > 0) || (updates["system.attributes.hp.value"] ?? updates.system?.attributes?.hp?.value) !== 0) return;
-
-        const midi = options.midi;
-        const speaker = options.origin?.speaker;
-        const targetReference = midi?.targetUuid ?? options.origin?.system?.targets?.find(entry => entry.actor === target.uuid)?.token;
-        const targetToken = (targetReference && foundry.utils.fromUuidSync(targetReference)) || target.token;
-        const scene = targetToken?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene)) ?? viewedScene();
-        if (!scene || !bloodlustEnabled(scene)) return;
-        const source = midi?.sourceActorUuid ? foundry.utils.fromUuidSync(midi.sourceActorUuid)
-            : speaker && CONFIG.ChatMessage.documentClass.getSpeakerActor(speaker);
-        if (!source || source.uuid === target.uuid) return;
-        const sourceToken = (midi?.sourceTokenUuid && foundry.utils.fromUuidSync(midi.sourceTokenUuid))
-            || (speaker?.token && scene.tokens.get(speaker.token)) || source.token
-            || scene.tokens.find(token => token.actor?.uuid === source.uuid);
-        const defeated = targetToken ?? scene.tokens.find(token => token.actor?.uuid === target.uuid);
-        if (!opposingTokens(sourceToken, defeated)) return;
+        pendingAuthority.delete(target.uuid);
+        if (!(target.system.attributes?.hp?.value > 0) || changedHP(updates) !== 0) return;
+        const {scene, message, source, sourceToken, targetToken} = damageSource(target, options);
+        if (!scene || !bloodlustEnabled(scene) || !source || source.uuid === target.uuid
+            || !opposingTokens(sourceToken, targetToken)) return;
+        if (!source.canUserModify(game.user, "update")) {
+            if (!game.users.activeGM || !message?.id) return;
+            const defeat = {sceneId: scene.id, target: target.uuid, source: source.uuid, messageId: message.id};
+            pendingAuthority.set(target.uuid, defeat);
+            setTimeout(() => { if (pendingAuthority.get(target.uuid) === defeat) pendingAuthority.delete(target.uuid); }, 2000);
+            return;
+        }
         const targets = pendingDefeats.get(options) ?? new Map();
         targets.set(target.uuid, source);
         pendingDefeats.set(options, targets);
@@ -73,7 +98,15 @@ export function registerBloodlust() {
         const targets = pendingDefeats.get(options);
         const source = targets?.get(target.uuid);
         targets?.delete(target.uuid);
-        if (source && target.system.attributes?.hp?.value === 0) rewardBloodlust(source, true).catch(report);
+        if (source && target.system.attributes?.hp?.value === 0) enqueueReward(source);
+    });
+    Hooks.on("preUpdateActor", forwardDefeat);
+    Hooks.on("updateActor", finishForwardedDefeat);
+    Hooks.on("preUpdateToken", (token, changes, options) => {
+        if (!token.actorLink && changes.delta) forwardDefeat(token.actor, changes.delta, options);
+    });
+    Hooks.on("updateToken", (token, changes, options) => {
+        if (!token.actorLink && changes.delta) finishForwardedDefeat(token.actor, changes.delta, options);
     });
 }
 

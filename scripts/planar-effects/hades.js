@@ -37,7 +37,8 @@ export function registerHades(location) {
         if (readChange(changes, exhaustionPath) === undefined || !inHades(location(actor))) return;
         restrictChange(changes, exhaustionPath, exhaustionEffect(actor)?.getFlag(C.ID, boundFlag) ?? 0);
     });
-    Hooks.on("preUpdateActiveEffect", (effect, changes) => {
+    Hooks.on("preUpdateActiveEffect", (effect, changes, options) => {
+        if (game.user.isGM && options?.masterModulePlanarReset) return;
         const bound = effect.getFlag(C.ID, boundFlag);
         if (!bound) return;
         if (inHades(location(effect.parent))) {
@@ -50,7 +51,8 @@ export function registerHades(location) {
             }
         }
     });
-    Hooks.on("preDeleteActiveEffect", effect => {
+    Hooks.on("preDeleteActiveEffect", (effect, options) => {
+        if (game.user.isGM && options?.masterModulePlanarReset) return;
         if (effect.getFlag(C.ID, boundFlag) && inHades(location(effect.parent))) return false;
     });
 }

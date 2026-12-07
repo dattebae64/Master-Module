@@ -2,18 +2,21 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {bloodlustEnabled, createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
+import {hunterEnabled} from "./beastlands.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerFeywildSettings, registerFeywildTime, rollFeywildTime, undoFeywildTime} from "./feywild.js";
 import {canUseLimbo, limboToolbarOpen, registerLimbo, toggleLimboToolbar} from "./limbo.js";
 import {averageDamageEnabled, registerMechanus} from "./mechanus.js";
 import {isOutlandsRing, outlandsContext} from "./outlands.js";
+import {effectState} from "./outer-effects.js";
 import {
-    applyCelestia, applyHunter, checkDissonance, removeCelestia, dispelSelected, isOuterPlane, outerPlaneOptions,
-    leaveArborea, markArborea, markPrisonPlane, outerPlanesAvailable, registerOuterPlanes, removeSelectedAbyssCorruption,
-    removeSelectedBeastCurses, requestFeyMemory, requestGehennaSave, requestMadWind, requestPlayerSaves, selectedDespair, wishForSelected
+    applyCelestia, checkDissonance, removeCelestia, dispelSelected, isOuterPlane, outerPlaneOptions,
+    leaveArborea, leavePlanarVisit, markArborea, markPrisonPlane, outerPlanesAvailable, planarVisitTimers, registerOuterPlanes, removeSelectedAbyssCorruption,
+    removeSelectedBeastCurses, requestFeyMemory, requestGehennaSave, requestMadWind, requestPlayerSaves, resetPlanarInfluences, resetWorldKey,
+    selectedDespair, wishForSelected
 } from "./outer-planes.js";
 import {
-    canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
+    activatePlane, canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
     restBeforeKey, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene
 } from "./state.js";
 import {reviveYsgard} from "./ysgard.js";
@@ -29,18 +32,18 @@ const focusKey = element => element?.dataset.plane ? `plane:${element.dataset.pl
 const outerCards = [
     {key: "dissonance", actions: [["dissonance", "checkDissonance"]]},
     {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"], ["removeCelestia", "removeBless"]]},
-    {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"]]},
+    {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"], ["leaveBytopia", "leaveBytopia"]]},
     {key: "elysium", plane: "elysium", actions: [["elysium", "overwhelmingJoy"]]},
     {key: "arborea", plane: "arborea", actions: [["markArborea", "arboreaLonging"], ["leaveArborea", "arboreaLeave"]]},
     {key: "beastlands", plane: "beastlands", actions: [
-        ["hunter", "hunter"], ["beastTransform", "beastTransform", "beastTransform"], ["beastCure", "beastCure"]
+        ["hunter", "hunter", "hunter"], ["beastTransform", "beastTransform", "beastTransform"], ["beastCure", "beastCure"]
     ]},
     {key: "limbo", plane: "limbo", actions: [["limboToolbar", "limboThought", "limboToolbar"]]},
     {key: "pandemonium", plane: "pandemonium", actions: [
         ["madWind", "madWind"], ["windShelter", "windShelter", "pandemoniumSheltered"]
     ]},
     {key: "abyss", plane: "abyss", actions: [
-        ["abyssCorruption", "abyssCorruption", "abyssCorruption"], ["abyssCure", "abyssCure"]
+        ["abyssCorruption", "abyssCorruption", "abyssCorruption"], ["leaveAbyss", "leaveAbyss"], ["abyssCure", "abyssCure"]
     ]},
     {key: "carceri", plane: "carceri", actions: [["prisonPlane", "prisonPlane"]]},
     {key: "hadesRules", plane: "hades", actions: [
@@ -49,8 +52,8 @@ const outerCards = [
     {key: "gehenna", plane: "gehenna", actions: [
         ["gehennaInterference", "gehennaInterference", "gehennaInterference"], ["gehennaSave", "gehennaSave"]
     ]},
-    {key: "nineHellsPlan", plane: "nine-hells", actions: [["nineHells", "nineHells"]]},
-    {key: "mechanusRules", plane: "mechanus", actions: [["mechanusOrder", "mechanusOrder"]]},
+    {key: "nineHellsPlan", plane: "nine-hells", actions: [["nineHells", "nineHells"], ["leaveNineHells", "leaveNineHells"]]},
+    {key: "mechanusRules", plane: "mechanus", actions: [["mechanusOrder", "mechanusOrder"], ["leaveMechanus", "leaveMechanus"]]},
     {key: "arcadiaRules", plane: "arcadia", actions: [["arcadiaVitality", "arcadiaVitality", "arcadiaVitality"]]},
     {key: "feywild", plane: "feywild", actions: [
         ["feywildTime", "feywildTime"], ["feywildUndo", "feywildUndo"], ["feywildWish", "feywildWish"], ["feyMemory", "feyMemory"]
@@ -82,10 +85,12 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             dissonance() { return this.perform(checkDissonance); },
             celestia() { return this.perform(applyCelestia); },
             bytopia() { return this.perform(() => requestPlayerSaves("bytopia")); },
+            leaveBytopia() { return this.perform(() => leavePlanarVisit("bytopia")); },
             elysium() { return this.perform(() => requestPlayerSaves("elysium")); },
             removeCelestia() { return this.perform(removeCelestia); },
             dispelOuter() { return this.perform(dispelSelected); },
-            hunter() { return this.perform(applyHunter); },
+            resetPlanar() { return this.perform(async () => { await this.pausedSeek; await resetPlanarInfluences(); }); },
+            hunter() { return this.performSceneEffect("hunter", !hunterEnabled(viewedScene())); },
             beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
             markArborea() { return this.perform(markArborea); },
             leaveArborea() { return this.perform(leaveArborea); },
@@ -94,6 +99,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             madWind() { return this.perform(requestMadWind); },
             windShelter() { return this.performSceneEffect("pandemoniumSheltered", !sceneEffects().pandemoniumSheltered); },
             abyssCorruption() { return this.performSceneEffect("abyssCorruption", !sceneEffects().abyssCorruption); },
+            leaveAbyss() { return this.perform(() => leavePlanarVisit("abyss")); },
             abyssCure() { return this.perform(removeSelectedAbyssCorruption); },
             prisonPlane() { return this.perform(markPrisonPlane); },
             hadesTransformation() { return this.performSceneEffect("hadesTransformation", !sceneEffects().hadesTransformation); },
@@ -101,7 +107,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             gehennaInterference() { return this.performSceneEffect("gehennaInterference", !sceneEffects().gehennaInterference); },
             gehennaSave() { return this.perform(requestGehennaSave); },
             nineHells() { return this.perform(() => requestPlayerSaves("nineHells")); },
+            leaveNineHells() { return this.perform(() => leavePlanarVisit("nineHells")); },
             mechanusOrder() { return this.perform(() => requestPlayerSaves("mechanusOrder")); },
+            leaveMechanus() { return this.perform(() => leavePlanarVisit("mechanusOrder")); },
             arcadiaVitality() { return this.performSceneEffect("arcadiaVitality", !sceneEffects().arcadiaVitality); },
             feywildTime() { return this.perform(rollFeywildTime); },
             feywildUndo() { return this.perform(undoFeywildTime); },
@@ -122,6 +130,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     pausedSeek = Promise.resolve();
     arcadiaDraft;
     rulePlane;
+    expandedDetails = new Set();
 
     async render(...args) {
         if (!game.user.isGM && !isDnd5e()) return this;
@@ -132,9 +141,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return app;
     }
 
-    static refresh() {
+    static refresh({timersOnly = false} = {}) {
         const app = this.#openApp;
-        if (app?.rendered && !app.busy) app.render().catch(report);
+        if (app?.rendered && !app.busy && (!timersOnly || app.element.querySelector(".pe-timers"))) app.render().catch(report);
     }
 
     async _prepareContext() {
@@ -157,7 +166,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const card = outerPlanes && outerCards.find(entry => (entry.plane ?? "general") === plane?.id);
         const actions = (card?.actions ?? []).map(([id, name, toggle]) => ({
             id, label: label(`outer.${name}`), toggle,
-            pressed: toggle === "limboToolbar" ? limboToolbarOpen() : Boolean(state[toggle])
+            disabled: id === "hunter" && state.outerPlane !== "beastlands",
+            pressed: toggle === "limboToolbar" ? limboToolbarOpen() : toggle === "hunter" ? hunterEnabled(scene) : Boolean(state[toggle])
         }));
         const minute = (this.arcadiaDraft?.sceneId === scene?.id ? this.arcadiaDraft?.minute : undefined) ?? (state.arcadiaStarted
             ? arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay
@@ -172,10 +182,13 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             outerPlanes, sceneOptions, directory, outlands,
             returnToScene: current && current !== plane,
             pane: plane && {
-                name: plane.name, onScene: plane === current,
+                id: plane.id, name: plane.name, onScene: plane === current,
                 image: plane.id !== "general" && planeImage(plane.id),
                 topic: plane.id === "general" && label("outer.dissonance"),
                 hint: card && label(`outer.${card.key}Hint`), actions,
+                timers: outerPlanes && planarVisitTimers(plane.id),
+                details: label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n"),
+                detailsOpen: this.expandedDetails.has(plane.id),
                 rules: actions.length || ["ysgard", "mechanus", "acheron"].includes(plane.id),
                 ysgard: plane.id === "ysgard", mechanus: plane.id === "mechanus", acheron: plane.id === "acheron",
                 hades: plane.id === "hades", arcadia: plane.id === "arcadia", outlands: plane.id === "outlands"
@@ -189,6 +202,10 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        this.element.querySelector(".pe-rule-details")?.addEventListener("toggle", event => {
+            if (event.currentTarget.open) this.expandedDetails.add(context.pane.id);
+            else this.expandedDetails.delete(context.pane.id);
+        });
         const nav = this.element.querySelector(".pe-navigation");
         const current = nav?.querySelector('[aria-current="true"]');
         if (nav?.clientHeight && current) {
@@ -204,7 +221,13 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         this.element.querySelector("select[name='outerPlane']")?.addEventListener("change", event => {
             const plane = event.target.value;
-            if (isOuterPlane(plane)) this.performSceneEffect("outerPlane", plane, {followScene: true}).catch(report);
+            const scene = viewedScene();
+            if (isOuterPlane(plane)) this.perform(async () => {
+                await this.pausedSeek;
+                await activatePlane(scene, plane);
+                this.arcadiaDraft = undefined;
+                this.rulePlane = undefined;
+            }).catch(report);
         });
         this.element.querySelector("select[name='rulePlane']")?.addEventListener("change", event => {
             this.browse(event.target.value).catch(report);
@@ -250,13 +273,10 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return this.perform(() => { this.rulePlane = plane; });
     }
 
-    async performSceneEffect(key, value, {followScene = false} = {}) {
+    async performSceneEffect(key, value) {
         const scene = viewedScene();
-        if (!canEditScene(scene) || (["mechanus", "outerPlane", "beastTransform", "outlandsRing"].includes(key) && !isDnd5e())) return;
-        return this.perform(async () => {
-            await setSceneEffect(scene, key, value);
-            if (followScene) this.rulePlane = undefined;
-        });
+        if (!canEditScene(scene) || (["mechanus", "beastTransform", "outlandsRing"].includes(key) && !isDnd5e())) return;
+        return this.perform(() => setSceneEffect(scene, key, value));
     }
 
     async seekArcadia(minute) {
@@ -325,6 +345,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
 Hooks.once("init", () => {
     game.settings.register(C.ID, restBeforeKey, {scope: "world", config: false, type: String, default: ""});
+    game.settings.register(C.ID, resetWorldKey, {scope: "world", config: false, type: String, default: ""});
     game.settings.register(C.ID, inspirationKey, {scope: "world", config: false, type: Boolean, default: false});
     registerFeywildSettings();
 });
@@ -342,6 +363,12 @@ onComponentSetup("planarEffects", () => {
     for (const hook of ["createSetting", "updateSetting"]) {
         Hooks.on(hook, setting => {
             if (setting.key === "dnd5e.restVariant" || setting.key === `${C.ID}.${inspirationKey}`) PlanarEffectsApp.refresh();
+        });
+    }
+    Hooks.on("updateWorldTime", () => PlanarEffectsApp.refresh({timersOnly: true}));
+    for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
+        Hooks.on(hook, effect => {
+            if (["bytopia", "nineHells", "mechanusOrder", "abyss"].includes(effectState(effect)?.kind)) PlanarEffectsApp.refresh();
         });
     }
 

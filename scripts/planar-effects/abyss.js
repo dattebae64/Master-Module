@@ -1,6 +1,6 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {characterAlignment, parseAlignment, writeAlignment} from "./alignments.js";
-import {alignmentUpdate, createEffect, day, deleteEffect, effectFlag, effectPath, effectState, planarEffect, updateEffect} from "./outer-effects.js";
+import {alignmentUpdate, createEffect, day, deleteEffect, effectFlag, effectPath, effectState, planarEffect, rollStayDuration, updateEffect} from "./outer-effects.js";
 import {format, label, report, sceneEffects} from "./state.js";
 
 const alignmentFlag = "abyssAlignment";
@@ -16,7 +16,7 @@ export function corruptionVariant(total) {
 
 function description(variant, possessed) {
     const extra = possessed ? `<p>${text("abyssPossessed")}</p>` : "";
-    return `<p>${text(`abyssVariants.${variant}.description`)}</p>${extra}`;
+    return `<p>${text(`abyssVariants.${variant}.description`)}</p>${extra}<p>${text("abyssRecoveryDescription")}</p>`;
 }
 
 export function abyssLocation(scene) {
@@ -46,22 +46,35 @@ export async function abyssOutcome(actor, failed, {kind, effectId, sceneId, poss
     const message = await roll.toMessage({
         speaker: result.speaker, whisper: result.whisper, flavor: format("outer.abyssTableResult", {name})
     }, {create: false});
-    const {total: days} = await new foundry.dice.Roll("1d4 + 2").evaluate({allowInteractive: false});
+    const {days, operation} = await rollStayDuration(actor, "1d4 + 2", "outer.abyssCorruption");
+    const active = game.scenes.active?.id ?? null;
     return [
         createEffect(actor, {
             name, img: icon, description: description(variant, false),
-            flags: {[C.ID]: {[effectFlag]: {kind: "abyss", variant, sceneId, deadline: game.time.worldTime + days * day}}}
+            flags: {[C.ID]: {[effectFlag]: {kind: "abyss", variant, sceneId, days,
+                originActive: sceneId === active ? null : active, deadline: game.time.worldTime + days * day}}}
         }),
-        {action: "create", documentName: "ChatMessage", data: [message]}
+        {action: "create", documentName: "ChatMessage", data: [message]}, operation
     ];
 }
 
-export function trackAbyss(actor, effect, inside, now) {
-    const {deadline} = effectState(effect);
-    if (deadline == null || (inside && now < deadline)) return [];
-    const operations = [updateEffect(effect, {[`${effectPath}.deadline`]: null})];
+export function trackAbyss(actor, effect, inside, now, {departedFrom, sceneId} = {}) {
+    const state = effectState(effect);
+    const {deadline} = state;
+    if (state.alignmentLocked) return [];
+    const returned = inside && !departedFrom && (!state.departedFrom || (sceneId && state.departedFrom !== sceneId));
+    if (deadline == null && state.interrupted && returned && state.days) {
+        return [updateEffect(effect, {[effectPath]: {...state, deadline: now + state.days * day,
+            departedFrom: null, interrupted: false}})];
+    }
+    if (deadline == null || (returned && now < deadline)) return [];
+    if (!returned && !(departedFrom && inside && now >= deadline)) return [updateEffect(effect, {
+        [`${effectPath}.deadline`]: null, [`${effectPath}.originActive`]: null,
+        [`${effectPath}.interrupted`]: true, [`${effectPath}.departedFrom`]: departedFrom ?? null
+    })];
+    const operations = [updateEffect(effect, {[`${effectPath}.deadline`]: null, [`${effectPath}.alignmentLocked`]: true})];
     const original = characterAlignment(actor) ?? "";
-    if (inside && parseAlignment(original) !== "ce") {
+    if (parseAlignment(original) !== "ce") {
         const applied = writeAlignment(original, "ce");
         operations.unshift(alignmentUpdate(actor, applied, {
             [`flags.${C.ID}.${alignmentFlag}`]: {original, applied}

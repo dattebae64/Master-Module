@@ -18,6 +18,38 @@ export function setSceneEffect(scene, effect, value) {
     return scene.update({[`flags.${C.ID}.${flag}.${effect}`]: value});
 }
 
+export function planeMode(plane, state, now = Date.now()) {
+    return {
+        outerPlane: plane,
+        mechanus: plane === "mechanus",
+        bloodlust: plane === "acheron",
+        hunter: plane === "beastlands",
+        beastTransform: plane === "beastlands",
+        celestiaOff: false,
+        pandemoniumSheltered: false,
+        abyssCorruption: plane === "abyss",
+        hadesTransformation: plane === "hades",
+        gehennaInterference: plane === "gehenna",
+        arcadiaVitality: plane === "arcadia",
+        arcadiaStarted: plane === "arcadia" ? now : null,
+        arcadiaOffset: state.arcadiaPausedMinute ?? 360,
+        hades: plane === "hades" ? "landscape" : "off"
+    };
+}
+
+export async function activatePlane(scene, plane) {
+    if (!canEditScene(scene) || !isDnd5e()) return;
+    const state = sceneEffects(scene);
+    const previousPlane = state.outerPlane;
+    await scene.update(Object.fromEntries(Object.entries({
+        ...planeMode(plane, state),
+        arboreaStarted: plane === "arborea" ? game.time.worldTime : null
+    }).map(([key, value]) => [`flags.${C.ID}.${flag}.${key}`, value])));
+    if (plane === "ysgard" && !heroicRest()) await toggleHeroicRest();
+    else if (plane !== "ysgard" && previousPlane === "ysgard" && heroicRest()
+        && game.settings.get(C.ID, restBeforeKey)) await toggleHeroicRest();
+}
+
 export function isDnd5e() {
     return game.system.id === "dnd5e";
 }

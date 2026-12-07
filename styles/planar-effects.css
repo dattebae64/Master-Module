@@ -227,7 +227,16 @@
   white-space: nowrap;
 }
 
-.master-planar-effects .pe-footer { display: flex; justify-content: flex-end; }
+.master-planar-effects .pe-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.master-planar-effects .pe-rule-details { display: block; }
+.master-planar-effects .pe-rule-details summary { font-weight: 650; cursor: pointer; }
+.master-planar-effects .pe-rule-details p { margin-block-start: 8px; }
+.master-planar-effects .pe-timers { width: 100%; }
+.master-planar-effects .pe-timers dl { margin: 4px 0 0; }
+.master-planar-effects .pe-timers dl > div { padding: 6px 0; border-top: 1px solid var(--pe-line); }
+.master-planar-effects .pe-timers dt { font-weight: 650; }
+.master-planar-effects .pe-timers dd { margin-inline-start: 0; }
 
 @container pe-content (max-width: 490px) {
   .master-planar-effects .pe-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -251,6 +260,13 @@
 }
 
 .mm-feywild-time button { width: auto; }
+
+.mm-limbo-form { display: grid; gap: 9px; }
+.mm-limbo-form label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.3fr) auto; gap: 6px; align-items: center; }
+.mm-limbo-form :is(select, input[type="range"]) { min-width: 0; width: 100%; }
+.mm-limbo-stepper { display: grid; grid-template-columns: 35px minmax(85px, 1fr) 35px; align-items: center; gap: 7px; }
+.mm-limbo-stepper > output { text-align: center; font-weight: 700; }
+.mm-limbo-form > output { font-weight: 700; }
 
 #mm-limbo-toolbar {
   position: fixed;

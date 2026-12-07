@@ -16,12 +16,12 @@ export function protectWindExhaustion(result, config, scene) {
     delete result.updateData.system?.attributes?.exhaustion;
 }
 
-export async function applyPrisonPlane(actors) {
+export async function applyPrisonPlane(actors, sceneId) {
     const operations = actors.filter(actor => !planarEffect(actor, "carceri")).map(actor => createEffect(actor, {
         name: text("prisonPlane"),
         img: `${ROOT}/assets/planar-portals/icons/carceri.png`,
         description: `<p>${text("carceriDescription")}</p>`,
-        flags: {[C.ID]: {[effectFlag]: {kind: "carceri"}}}
+        flags: {[C.ID]: {[effectFlag]: {kind: "carceri", ...(sceneId ? {sceneId} : {})}}}
     }));
     await commitPlanarUpdates(operations);
 }

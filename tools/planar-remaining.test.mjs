@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {opposingTokens} from "../scripts/planar-effects/acheron.js";
+import {damageSource} from "../scripts/planar-effects/damage-source.js";
 import {despairVariant, replaceDespair} from "../scripts/planar-effects/despair.js";
 import {feyMemoryImmune, timeWarpRatio, timeWarpSeconds} from "../scripts/planar-effects/feywild.js";
 import {isBeneficialSpell, registerSpellInterference} from "../scripts/planar-effects/spell-interference.js";
 import {larvaData, protectHadesRest} from "../scripts/planar-effects/hades.js";
 import {outlandsContext, outlandsSuppression} from "../scripts/planar-effects/outlands.js";
 import {imposePlanarAlignment, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
+import {currentPlanarRequest} from "../scripts/planar-effects/outer-planes.js";
 
 const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
 const getProperty = (object, path) => path.split(".").reduce((value, key) => value?.[key], object);
@@ -17,13 +19,44 @@ globalThis.game = {
 };
 
 test("Acheron rewards opposing friendly and hostile tokens only", () => {
-    globalThis.CONST = {TOKEN_DISPOSITIONS: {FRIENDLY: 1, HOSTILE: -1}};
+    globalThis.CONST = {TOKEN_DISPOSITIONS: {FRIENDLY: 1, HOSTILE: -1, SECRET: -2}};
     const token = disposition => ({disposition});
     assert.equal(opposingTokens(token(1), token(-1)), true);
     assert.equal(opposingTokens(token(-1), token(1)), true);
+    assert.equal(opposingTokens(token(-2), token(1)), true);
     assert.equal(opposingTokens(token(1), token(1)), false);
     assert.equal(opposingTokens(token(1), token(0)), false);
     assert.equal(opposingTokens(token(1), undefined), false);
+});
+
+test("Core damage cards keep the attacking NPC and its token as the source", () => {
+    const scene = {id: "scene"};
+    const source = {uuid: "Actor.npc"};
+    const target = {uuid: "Actor.pc"};
+    const token = {id: "npc", actor: source, parent: scene};
+    const defeated = {id: "pc", actor: target, parent: scene};
+    scene.tokens = [token, defeated];
+    scene.tokens.get = id => scene.tokens.find(entry => entry.id === id);
+    game.scenes = new Map([[scene.id, scene]]);
+    globalThis.CONFIG = {ChatMessage: {documentClass: {getSpeakerActor: () => source}}};
+    const message = {speaker: {scene: scene.id, token: token.id}};
+    assert.deepEqual(damageSource(target, {originatingMessage: message}), {
+        scene, message, source, sourceToken: token, targetToken: defeated
+    });
+});
+
+test("Scene and world resets invalidate the corresponding outstanding saves", () => {
+    let world = "";
+    const state = {};
+    game.settings = {get: () => world};
+    game.scenes = new Map([["scene", {getFlag: () => state}]]);
+    assert.equal(currentPlanarRequest({sceneId: "scene"}), true);
+    state.resetId = "scene-reset";
+    assert.equal(currentPlanarRequest({sceneId: "scene"}), false);
+    assert.equal(currentPlanarRequest({sceneId: "scene", resetId: "scene-reset"}), true);
+    world = "world-reset";
+    assert.equal(currentPlanarRequest({}), false);
+    assert.equal(currentPlanarRequest({worldResetId: world}), true);
 });
 
 test("Hades protects its own exhaustion and produces a Larva stat block at the transformation", () => {
@@ -184,12 +217,20 @@ test("Imposed alignments share the return rule while only Pervasive Evil can bec
     const stateOf = operation => operation.data[0].flags["master-module"].outerPlanarEffect;
     const actor = {id: "actor", effects: [], system: {details: {alignment: "НД"}}};
     game.time = {worldTime: 123};
-    foundry.dice = {Roll: class {async evaluate() { return {total: 2}; }}};
+    game.scenes = new Map();
+    game.users = [{id: "gm", isGM: true}, {id: "player", isGM: false}];
+    CONFIG.ChatMessage = {documentClass: {getSpeaker: () => ({})}};
+    foundry.dice = {Roll: class {
+        async evaluate() { this.total = 2; return this; }
+        async toMessage(data) { return data; }
+    }};
     const [order, orderEffect] = await imposePlanarAlignment(actor, "mechanusOrder", "clockwork", "ln");
-    const [evil, evilEffect] = await imposePlanarAlignment(actor, "nineHells", "hell", "le");
+    const [evil, evilEffect, roll] = await imposePlanarAlignment(actor, "nineHells", "hell", "le");
     assert.equal(order.updates[0]["system.details.alignment"], "ЗН");
     assert.equal(stateOf(orderEffect).deadline, undefined);
     assert.equal(evil.updates[0]["system.details.alignment"], "ЗЗ");
+    assert.deepEqual(roll.data[0].whisper, ["gm"]);
+    assert.equal(roll.data[0].blind, true);
     const state = stateOf(evilEffect);
     const effect = {id: "evil", parent: actor, getFlag: () => state};
     assert.equal(trackPlanarAlignment(actor, effect, true, 123 + 2 * 86400)[0].updates[0].name, "Закреплённое Вездесущее зло");

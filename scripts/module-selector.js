@@ -13,7 +13,8 @@ const components = {
     dungeonMule: "dungeonMule.title",
     planarPortals: "planarPortals.title",
     planarEffects: "planarEffects.title",
-    tokenFlip: "tokenFlip.title"
+    tokenFlip: "tokenFlip.title",
+    whyNotWorking: "whyNotWorking.title"
 };
 
 function preferences() {

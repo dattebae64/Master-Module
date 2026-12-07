@@ -296,6 +296,17 @@
             "conflict": "Облики изменились после открытия окна. Откройте Token Flip заново, чтобы увидеть актуальные данные.",
             "failed": "Не удалось сохранить облики или переключить токен."
         },
+        "whyNotWorking": {
+            "title": "Why Not Working",
+            "missingModule": "Для «{title}» требуется модуль {dependency}. Он не установлен.",
+            "requiredSystem": "Для «{title}» нужна игровая система {dependency}.",
+            "wrongSystem": "«{title}» поддерживает системы {supported}. В этом мире используется {system}.",
+            "coreMinimum": "Для «{title}» нужен Foundry {bound} или новее. Сейчас установлен {version}.",
+            "coreMaximum": "Для «{title}» нужен Foundry {bound} или старее. Сейчас установлен {version}.",
+            "versionRange": "Для «{title}» нужен «{dependency}» версии {bound}. Сейчас установлена версия {version}.",
+            "versionMinimum": "Для «{title}» нужен «{dependency}» версии {bound} или новее. Сейчас установлена версия {version}.",
+            "versionMaximum": "Для «{title}» нужен «{dependency}» версии {bound} или старее. Сейчас установлена версия {version}."
+        },
         "moduleSelector": {
             "title": "Module Selector",
             "hint": "Выберите компоненты для этого мира. Изменения вступят в силу после перезагрузки Foundry."

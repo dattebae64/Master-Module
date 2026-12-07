@@ -8,3 +8,4 @@ import "./dungeon-mule/app.js";
 import "./planar-portals/app.js";
 import "./planar-effects/app.js";
 import "./token-flip/app.js";
+import "./why-not-working.js";

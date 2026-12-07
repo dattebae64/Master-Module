@@ -296,6 +296,17 @@
             "conflict": "The saved appearances have changed. Reopen Token Flip to load the latest settings.",
             "failed": "Could not save appearances or flip the token."
         },
+        "whyNotWorking": {
+            "title": "Why Not Working",
+            "missingModule": "“{title}” requires the {dependency} module. It is missing.",
+            "requiredSystem": "“{title}” requires the {dependency} game system.",
+            "wrongSystem": "“{title}” supports {supported}. This world uses {system}.",
+            "coreMinimum": "“{title}” requires Foundry {bound} or newer. The installed version is {version}.",
+            "coreMaximum": "“{title}” requires Foundry {bound} or older. The installed version is {version}.",
+            "versionRange": "“{title}” requires “{dependency}” {bound}. The installed version is {version}.",
+            "versionMinimum": "“{title}” requires “{dependency}” {bound} or newer. The installed version is {version}.",
+            "versionMaximum": "“{title}” requires “{dependency}” {bound} or older. The installed version is {version}."
+        },
         "moduleSelector": {
             "title": "Module Selector",
             "hint": "Choose the active components for this world. The changes take effect after reloading Foundry."

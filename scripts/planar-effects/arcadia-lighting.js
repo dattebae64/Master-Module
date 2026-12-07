@@ -5,10 +5,20 @@ const regionFlag = "arcadiaLight";
 const day = 86400;
 const sides = ["day", "night"];
 let updates = Promise.resolve();
+let realTickPending = false;
 let modernScene;
 
 export function arcadiaPhase(worldTime = game.time?.worldTime ?? 0) {
     return ((worldTime % day) + day) % day / day;
+}
+
+export function modernArcadiaPhase(state, worldTime = game.time?.worldTime ?? 0, now = Date.now()) {
+    if (state.arcadiaLightClock !== "real" || !Number.isFinite(state.arcadiaLightAnchor) || !Number.isInteger(state.arcadiaLightMinute)) {
+        return arcadiaPhase(worldTime);
+    }
+    // One real second advances the orb by one in-game minute.
+    const elapsedMinutes = Math.floor(Math.max(0, now - state.arcadiaLightAnchor) / 1000);
+    return arcadiaPhase((state.arcadiaLightMinute + elapsedMinutes) * 60);
 }
 
 export function arcadiaShapes({x, y, width, height}, phase, wholeScene = false) {
@@ -58,7 +68,8 @@ async function updateRegions(scene, time) {
     }
     const rect = scene.dimensions?.sceneRect;
     if (!rect?.width || !rect.height) return;
-    const geometries = arcadiaShapes(rect, arcadiaPhase(time), (sceneEffects(scene).arcadiaLightView ?? sceneEffects(scene).arboreaLightView) === "whole");
+    const state = sceneEffects(scene);
+    const geometries = arcadiaShapes(rect, modernArcadiaPhase(state, time), (state.arcadiaLightView ?? state.arboreaLightView) === "whole");
     const writes = [], creates = [];
     for (const [darkness, side] of sides.entries()) {
         const shapes = geometries[side];
@@ -86,6 +97,16 @@ function schedule(scenes, time = game.time?.worldTime ?? 0) {
             if (game.scenes.has(scene.id)) await updateRegions(scene, time);
         }
     }).catch(report);
+    return updates;
+}
+
+function tickRealClock() {
+    if (realTickPending || !game.user.isGM || (game.users.activeGM && game.users.activeGM !== game.user)) return;
+    const scenes = [...game.scenes.values()].filter(scene =>
+        modernArcadia(scene) && sceneEffects(scene).arcadiaLightClock === "real");
+    if (!scenes.length) return;
+    realTickPending = true;
+    schedule(scenes).finally(() => { realTickPending = false; });
 }
 
 function refreshLight() {
@@ -111,13 +132,18 @@ export function registerArcadiaLighting() {
     Hooks.on("updateScene", (scene, changes) => {
         const delta = changes?.flags?.[C.ID]?.[flag];
         if (!delta && !["width", "height", "padding"].some(key => key in changes)) return;
-        if (!delta || ["outerPlane", "arcadiaLighting", "arcadiaLightView", "resetId"].some(key => key in delta)) {
+        if (!delta || ["outerPlane", "arcadiaLighting", "arcadiaLightView", "arcadiaLightClock", "arcadiaLightAnchor",
+            "arcadiaLightMinute", "resetId"].some(key => key in delta)) {
             schedule([scene]);
             if (viewedScene()?.id === scene.id) refreshLight();
         }
     });
-    Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(modernArcadia), time));
+    Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(scene =>
+        modernArcadia(scene) && sceneEffects(scene).arcadiaLightClock !== "real"), time));
     const sync = () => schedule([...game.scenes.values()]);
-    Hooks.once("ready", sync);
+    Hooks.once("ready", () => {
+        sync();
+        if (game.user.isGM) setInterval(tickRealClock, 1000);
+    });
     Hooks.on("userConnected", sync);
 }

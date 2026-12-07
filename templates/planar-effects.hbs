@@ -144,8 +144,21 @@
                             {{#if pane.arcadiaModern}}
                                 <div class="pe-actions">
                                     <span class="pe-arcadia-dial" style="--pe-arcadia-angle: {{pane.arcadiaAngle}}deg" aria-hidden="true"></span>
-                                    <span>{{localize "master-module.planarEffects.arcadiaLight.clock"}} {{pane.arcadiaClock}}</span>
+                                    <output class="pe-arcadia-modern-clock" aria-live="off">{{pane.arcadiaClock}}</output>
                                 </div>
+                                <label class="pe-field">
+                                    <span>{{localize "master-module.planarEffects.arcadiaLight.clockSource"}}</span>
+                                    <select name="arcadiaLightClock" {{#unless canEditScene}}disabled{{/unless}}>
+                                        <option value="world">{{localize "master-module.planarEffects.arcadiaLight.clock"}}</option>
+                                        <option value="real" {{#if pane.arcadiaRealClock}}selected{{/if}}>{{localize "master-module.planarEffects.arcadiaLight.realClock"}}</option>
+                                    </select>
+                                </label>
+                                {{#if pane.arcadiaRealClock}}
+                                    <label class="pe-field">
+                                        <span>{{localize "master-module.planarEffects.arcadiaTime"}}</span>
+                                        <input type="range" name="arcadiaLightMinute" min="0" max="1439" step="1" value="{{pane.arcadiaMinute}}" {{#unless canEditScene}}disabled{{/unless}}>
+                                    </label>
+                                {{/if}}
                                 <label class="pe-field">
                                     <span>{{localize "master-module.planarEffects.arcadiaLight.view"}}</span>
                                     <select name="arcadiaLightView">

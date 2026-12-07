@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {arcadiaPhase, arcadiaShapes} from "../scripts/planar-effects/arcadia-lighting.js";
+import {arcadiaPhase, arcadiaShapes, modernArcadiaPhase} from "../scripts/planar-effects/arcadia-lighting.js";
 import {averageTerms, finalizeAverageDamage, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
@@ -96,6 +96,16 @@ test("Arcadia rotates a sharp boundary and switches whole scenes at 06:00 and 18
     assert.equal(arcadiaPhase(-21600), 0.75);
     assert.deepEqual([21599, 21600, 64799, 64800].map(time =>
         arcadiaShapes(rect, arcadiaPhase(time), true).day.length), [0, 1, 1, 0]);
+});
+
+test("Modern Arcadia can advance a full day in 24 real minutes from a selected time", () => {
+    const start = 1_000_000;
+    const real = {arcadiaLightClock: "real", arcadiaLightAnchor: start, arcadiaLightMinute: 1439};
+    assert.equal(modernArcadiaPhase(real, 21600, start - 1000), 1439 / 1440);
+    assert.equal(modernArcadiaPhase(real, 21600, start + 999), 1439 / 1440);
+    assert.equal(modernArcadiaPhase(real, 21600, start + 1000), 0);
+    assert.equal(modernArcadiaPhase(real, 21600, start + 24 * 60_000), 1439 / 1440);
+    assert.equal(modernArcadiaPhase({...real, arcadiaLightClock: "world"}, 21600, start), 0.25);
 });
 
 test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {

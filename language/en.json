@@ -403,7 +403,6 @@
                 "arboreaDescription": "You feel an intense longing for Arborea",
                 "arboreaVisit": "Full days spent in Arborea: {days}. Saving throw DC {dc}.",
                 "arboreaStartFirst": "Click Intense Longing to start tracking the visit.",
-                "rollAssigned": "The player this request was sent to rolls the save.",
                 "beastlands": "Beastlands",
                 "beastlandsHint": "Bless selected tokens or enable beast transformation on a finishing blow in the current scene.",
                 "hunter": "Hunter's Paradise",

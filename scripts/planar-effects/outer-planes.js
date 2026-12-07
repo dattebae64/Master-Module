@@ -169,18 +169,20 @@ function verifyRecipient(actor, request, data) {
         || request.system.handler !== requestHandler || !Object.hasOwn(tests, data.kind)
         || !/^[a-z\d]{16}$/i.test(data.resultId)) return false;
     const target = request.system.targets.find(entry => entry.actor === actor.uuid);
-    if (target?.user?.id !== game.user.id) {
-        if (game.user.isGM) ui.notifications.info(text("rollAssigned"));
-        return false;
-    }
-    return request.author?.isGM || (data.kind !== "beastTransform" && request.author?.id === game.user.id);
+    return allowedRoller(game.user, request.author, target, data.kind);
+}
+
+function allowedRoller(user, author, target, kind) {
+    if (!user || !author || !target?.user) return false;
+    if (!user.isGM && target.user.id !== user.id) return false;
+    return author.isGM || (kind !== "beastTransform" && author.id === target.user.id);
 }
 
 async function recordRoll(actor, request, data, event) {
     const saved = game.messages.get(data.resultId);
     if (saved) {
         const flag = saved.getFlag(C.ID, resultFlag);
-        if (saved.author?.id === game.user.id && flag?.requestId === request.id && flag.actorUuid === actor.uuid) return saved;
+        if (flag?.requestId === request.id && flag.actorUuid === actor.uuid) return saved;
         throw new Error("Planar saving throw result does not match the request");
     }
     const {ability} = tests[data.kind];
@@ -192,7 +194,9 @@ async function recordRoll(actor, request, data, event) {
         speaker, flavor: request.flavor, type: "save", system: {ability},
         flags: {[C.ID]: {[resultFlag]: {requestId: request.id, actorUuid: actor.uuid}}}
     }, {create: false, rollMode});
-    return CONFIG.ChatMessage.documentClass.create({...message, _id: data.resultId}, {keepId: true});
+    const recipient = request.system.targets.find(entry => entry.actor === actor.uuid).user;
+    const whisper = [...new Set([...(message.whisper ?? []), recipient.id])];
+    return CONFIG.ChatMessage.documentClass.create({...message, whisper, _id: data.resultId}, {keepId: true});
 }
 
 async function resolveSave(actor, request, data, {event} = {}) {
@@ -208,6 +212,9 @@ async function resolveSave(actor, request, data, {event} = {}) {
             return;
         }
         if (!result || result.getFlag("dnd5e", "requestResult")) return result;
+        // Only the author of the saved roll can finish it. This keeps simultaneous clicks
+        // from both applying its outcome, while the result ID keeps them from saving two rolls.
+        if (result.author?.id !== game.user.id) return;
         const failed = result.rolls[0].total < saveDC(data);
         let updates = [];
         if (data.kind === "arboreaLonging") updates = arboreaOutcome(actor, failed, {...data, dc: saveDC(data)});
@@ -236,8 +243,7 @@ function processBeastResult(result) {
     if (!data || !beastSaves.has(data.kind) || result.id !== data.resultId) return;
     const entry = request.system.targets.find(target => target.actor === mark.actorUuid);
     const owner = result.author;
-    if (!owner || entry?.user?.id !== owner.id || (!request.author?.isGM
-        && (data.kind === "beastTransform" || request.author?.id !== owner.id))) return;
+    if (!allowedRoller(owner, request.author, entry, data.kind)) return;
     beastResults = beastResults.then(async () => {
         if (game.users.activeGM !== game.user || result.getFlag("dnd5e", "requestResult")) return;
         const total = result.rolls[0]?.total;

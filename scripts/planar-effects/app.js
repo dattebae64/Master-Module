@@ -2,7 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {bloodlustEnabled, createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
-import {arboreaPhase, registerArboreaLighting} from "./arborea-lighting.js";
+import {arcadiaPhase, registerArcadiaLighting} from "./arcadia-lighting.js";
 import {hunterEnabled} from "./beastlands.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerFeywildSettings, registerFeywildTime, rollFeywildTime, undoFeywildTime} from "./feywild.js";
@@ -95,8 +95,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
             markArborea() { return this.perform(markArborea); },
             leaveArborea() { return this.perform(leaveArborea); },
-            arboreaLegacy() { return this.performSceneEffect("arboreaLighting", "legacy"); },
-            arboreaModern() { return this.performSceneEffect("arboreaLighting", "modern"); },
+            arcadiaLegacy() { return this.performSceneEffect("arcadiaLighting", "legacy"); },
+            arcadiaModern() { return this.performSceneEffect("arcadiaLighting", "modern"); },
             beastCure() { return this.perform(removeSelectedBeastCurses); },
             limboToolbar() { return this.perform(toggleLimboToolbar); },
             madWind() { return this.perform(requestMadWind); },
@@ -146,7 +146,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static refresh({timersOnly = false} = {}) {
         const app = this.#openApp;
-        if (app?.rendered && !app.busy && (!timersOnly || app.element.querySelector(".pe-timers, .pe-arborea-dial"))) app.render().catch(report);
+        if (app?.rendered && !app.busy && (!timersOnly || app.element.querySelector(".pe-timers, .pe-arcadia-dial"))) app.render().catch(report);
     }
 
     async _prepareContext() {
@@ -192,11 +192,10 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 timers: outerPlanes && planarVisitTimers(plane.id),
                 details: label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n"),
                 detailsOpen: this.expandedDetails.has(plane.id),
-                arborea: plane.id === "arborea",
-                arboreaModern: state.arboreaLighting === "modern",
-                arboreaWhole: state.arboreaLightView === "whole",
-                arboreaAngle: arboreaPhase() * 360,
-                arboreaClock: arcadiaClock(Math.floor(arboreaPhase() * 1440)),
+                arcadiaModern: (state.arcadiaLighting ?? state.arboreaLighting) === "modern",
+                arcadiaWhole: (state.arcadiaLightView ?? state.arboreaLightView) === "whole",
+                arcadiaAngle: arcadiaPhase() * 360,
+                arcadiaClock: arcadiaClock(Math.floor(arcadiaPhase() * 1440)),
                 rules: actions.length || ["ysgard", "mechanus", "acheron"].includes(plane.id),
                 ysgard: plane.id === "ysgard", mechanus: plane.id === "mechanus", acheron: plane.id === "acheron",
                 hades: plane.id === "hades", arcadia: plane.id === "arcadia", outlands: plane.id === "outlands"
@@ -246,9 +245,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.performSceneEffect("outlandsRing", ring).catch(report);
             }
         });
-        this.element.querySelector("select[name='arboreaLightView']")?.addEventListener("change", event => {
+        this.element.querySelector("select[name='arcadiaLightView']")?.addEventListener("change", event => {
             const view = event.target.value;
-            if (["border", "whole"].includes(view)) this.performSceneEffect("arboreaLightView", view).catch(report);
+            if (["border", "whole"].includes(view)) this.performSceneEffect("arcadiaLightView", view).catch(report);
         });
         this.element.querySelector('[name="acheronInspiration"]')?.addEventListener("change", event => {
             if (!game.user.isGM) return;
@@ -287,7 +286,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async performSceneEffect(key, value) {
         const scene = viewedScene();
-        if (["arboreaLighting", "arboreaLightView"].includes(key) && sceneEffects(scene).outerPlane !== "arborea") return;
+        if (["arcadiaLighting", "arcadiaLightView"].includes(key) && sceneEffects(scene).outerPlane !== "arcadia") return;
         if (!canEditScene(scene) || (["mechanus", "beastTransform", "outlandsRing"].includes(key) && !isDnd5e())) return;
         return this.perform(() => setSceneEffect(scene, key, value));
     }
@@ -386,7 +385,7 @@ onComponentSetup("planarEffects", () => {
     }
 
     if (isDnd5e()) {
-        registerArboreaLighting();
+        registerArcadiaLighting();
         registerMechanus();
         registerBloodlust();
         registerOuterPlanes();

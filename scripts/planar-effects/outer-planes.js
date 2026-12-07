@@ -426,7 +426,7 @@ export async function dispelSelected() {
 const resetSceneFlags = {
     outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
-    arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null, arboreaLighting: "legacy",
+    arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null, arcadiaLighting: "legacy",
     hades: "off", ysgardBanner: null
 };
 

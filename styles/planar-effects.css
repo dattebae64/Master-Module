@@ -238,13 +238,13 @@
 .master-planar-effects .pe-timers dt { font-weight: 650; }
 .master-planar-effects .pe-timers dd { margin-inline-start: 0; }
 
-.master-planar-effects .pe-arborea-dial {
+.master-planar-effects .pe-arcadia-dial {
   width: 30px;
   height: 30px;
   border: 1px solid currentColor;
   border-radius: 50%;
   background: linear-gradient(180deg, #efd49a 50%, #303b69 50%);
-  transform: rotate(var(--pe-arborea-angle));
+  transform: rotate(var(--pe-arcadia-angle));
 }
 
 @container pe-content (max-width: 490px) {

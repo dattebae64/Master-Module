@@ -1,17 +1,17 @@
 import {Constants as C} from "../requests/constants.js";
 import {flag, label, report, sceneEffects, viewedScene} from "./state.js";
 
-const regionFlag = "arboreaLight";
+const regionFlag = "arcadiaLight";
 const day = 86400;
 const sides = ["day", "night"];
 let updates = Promise.resolve();
 let modernScene;
 
-export function arboreaPhase(worldTime = game.time?.worldTime ?? 0) {
+export function arcadiaPhase(worldTime = game.time?.worldTime ?? 0) {
     return ((worldTime % day) + day) % day / day;
 }
 
-export function arboreaShapes({x, y, width, height}, phase, wholeScene = false) {
+export function arcadiaShapes({x, y, width, height}, phase, wholeScene = false) {
     const corners = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
     const polygon = points => points.length ? [{type: "polygon", points: points.flat()}] : [];
     if (wholeScene) {
@@ -42,28 +42,30 @@ export function arboreaShapes({x, y, width, height}, phase, wholeScene = false) 
     return {day: polygon(lit), night: polygon(dark)};
 }
 
-function modern(scene) {
+export function modernArcadia(scene) {
     const state = sceneEffects(scene);
-    return state.outerPlane === "arborea" && state.arboreaLighting === "modern";
+    return state.outerPlane === "arcadia" && (state.arcadiaLighting ?? state.arboreaLighting) === "modern";
 }
 
 async function updateRegions(scene, time) {
     if (!scene.regions) return;
+    const old = [...scene.regions.values()].filter(region => sides.includes(region.getFlag(C.ID, "arboreaLight")));
+    if (old.length) await scene.deleteEmbeddedDocuments("Region", old.map(region => region.id));
     const regions = [...scene.regions.values()].filter(region => sides.includes(region.getFlag(C.ID, regionFlag)));
-    if (!modern(scene)) {
+    if (!modernArcadia(scene)) {
         if (regions.length) await scene.deleteEmbeddedDocuments("Region", regions.map(region => region.id));
         return;
     }
     const rect = scene.dimensions?.sceneRect;
     if (!rect?.width || !rect.height) return;
-    const geometries = arboreaShapes(rect, arboreaPhase(time), sceneEffects(scene).arboreaLightView === "whole");
+    const geometries = arcadiaShapes(rect, arcadiaPhase(time), (sceneEffects(scene).arcadiaLightView ?? sceneEffects(scene).arboreaLightView) === "whole");
     const writes = [], creates = [];
     for (const [darkness, side] of sides.entries()) {
         const shapes = geometries[side];
         const existing = regions.find(region => region.getFlag(C.ID, regionFlag) === side);
         if (!existing) creates.push({
-            name: label(`arboreaLight.${side}`), shapes, flags: {[C.ID]: {[regionFlag]: side}},
-            behaviors: [{name: label(`arboreaLight.${side}`), type: "adjustDarknessLevel", system: {mode: 0, modifier: darkness}}]
+            name: label(`arcadiaLight.${side}`), shapes, flags: {[C.ID]: {[regionFlag]: side}},
+            behaviors: [{name: label(`arcadiaLight.${side}`), type: "adjustDarknessLevel", system: {mode: 0, modifier: darkness}}]
         });
         else {
             const previous = [...existing.shapes].map(shape => Array.from(shape.points ?? []));
@@ -89,16 +91,16 @@ function schedule(scenes, time = game.time?.worldTime ?? 0) {
 function refreshLight() {
     const board = globalThis.canvas;
     if (!board?.ready) return;
-    const next = modern(board.scene) ? board.scene.id : undefined;
+    const next = modernArcadia(board.scene) ? board.scene.id : undefined;
     if (modernScene === next) return;
     modernScene = next;
     board.environment.initialize();
     board.perception.update({refreshLighting: true, refreshVision: true});
 }
 
-export function registerArboreaLighting() {
+export function registerArcadiaLighting() {
     Hooks.on("configureCanvasEnvironment", config => {
-        if (!modern(viewedScene())) return;
+        if (!modernArcadia(viewedScene())) return;
         const environment = config.environment ?? {};
         config.environment = {...environment, cycle: true, globalLight: {
             ...environment.globalLight, enabled: true, bright: true, darkness: {min: 0, max: 0.5}
@@ -109,12 +111,12 @@ export function registerArboreaLighting() {
     Hooks.on("updateScene", (scene, changes) => {
         const delta = changes?.flags?.[C.ID]?.[flag];
         if (!delta && !["width", "height", "padding"].some(key => key in changes)) return;
-        if (!delta || ["outerPlane", "arboreaLighting", "arboreaLightView", "resetId"].some(key => key in delta)) {
+        if (!delta || ["outerPlane", "arcadiaLighting", "arcadiaLightView", "resetId"].some(key => key in delta)) {
             schedule([scene]);
             if (viewedScene()?.id === scene.id) refreshLight();
         }
     });
-    Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(modern), time));
+    Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(modernArcadia), time));
     const sync = () => schedule([...game.scenes.values()]);
     Hooks.once("ready", sync);
     Hooks.on("userConnected", sync);

@@ -311,7 +311,7 @@
             "hint": "Choose the active components for this world. The changes take effect after reloading Foundry."
         },
         "planarEffects": {
-            "arboreaLight": {
+            "arcadiaLight": {
                 "title": "Orb of Day and Night",
                 "day": "Orb of Day and Night · day",
                 "night": "Orb of Day and Night · night",
@@ -320,7 +320,7 @@
                 "border": "Moving boundary",
                 "whole": "Whole scene at once",
                 "hint": "The orb completes a revolution every 24 in-game hours. Lighting changes abruptly. In whole-scene mode, daylight lasts from 06:00 to 18:00.",
-                "choosePlane": "Set the current scene’s plane to Arborea to choose its lighting mode."
+                "choosePlane": "Set the current scene’s plane to Arcadia to choose its lighting mode."
             },
             "title": "Planar Effects",
             "noScene": "Open a scene to apply a planar effect.",

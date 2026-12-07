@@ -1,3 +1,4 @@
+import {modernArcadia} from "./arcadia-lighting.js";
 import {sceneEffects, label, viewedScene} from "./state.js";
 
 const cycleMinutes = 24;
@@ -99,7 +100,7 @@ function refreshCanvasEffects() {
     const board = globalThis.canvas;
     const state = sceneEffects();
     refreshHades(board, state.hades);
-    refreshArcadia(board, state.arcadiaStarted);
+    refreshArcadia(board, !modernArcadia(board?.scene) && state.arcadiaStarted);
 }
 
 function refreshLandscape() {
@@ -130,7 +131,7 @@ function announceYsgard(event) {
 export function registerCanvasEffects(flagPath) {
     Hooks.on("configureCanvasEnvironment", config => {
         const {arcadiaStarted, arcadiaOffset} = sceneEffects();
-        if (!arcadiaStarted) return;
+        if (!arcadiaStarted || modernArcadia(viewedScene())) return;
         config.environment = {...config.environment, darknessLevel: arcadiaTime(arcadiaStarted, Date.now(), arcadiaOffset).darkness};
     });
     Hooks.on("canvasReady", refreshCanvasEffects);

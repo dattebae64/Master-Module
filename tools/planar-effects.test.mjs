@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {arboreaPhase, arboreaShapes} from "../scripts/planar-effects/arborea-lighting.js";
+import {arcadiaPhase, arcadiaShapes} from "../scripts/planar-effects/arcadia-lighting.js";
 import {averageTerms, finalizeAverageDamage, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
@@ -85,17 +85,17 @@ test("Mechanus rounds down after summing and keeps that result in the regrouped 
     }
 });
 
-test("Arborea rotates a sharp boundary and switches whole scenes at 06:00 and 18:00", () => {
+test("Arcadia rotates a sharp boundary and switches whole scenes at 06:00 and 18:00", () => {
     const rect = {x: 100, y: 200, width: 400, height: 200};
-    const midnight = arboreaShapes(rect, arboreaPhase(0));
+    const midnight = arcadiaShapes(rect, arcadiaPhase(0));
     assert.deepEqual(midnight.day[0].points, [100, 200, 500, 200, 500, 300, 100, 300]);
     assert.deepEqual(midnight.night[0].points, [500, 300, 500, 400, 100, 400, 100, 300]);
-    const dawn = arboreaShapes(rect, arboreaPhase(21600));
+    const dawn = arcadiaShapes(rect, arcadiaPhase(21600));
     assert.ok(dawn.day[0].points.filter((_, i) => i % 2 === 0).every(x => x >= 300));
-    assert.deepEqual(arboreaShapes(rect, arboreaPhase(86400)), midnight);
-    assert.equal(arboreaPhase(-21600), 0.75);
+    assert.deepEqual(arcadiaShapes(rect, arcadiaPhase(86400)), midnight);
+    assert.equal(arcadiaPhase(-21600), 0.75);
     assert.deepEqual([21599, 21600, 64799, 64800].map(time =>
-        arboreaShapes(rect, arboreaPhase(time), true).day.length), [0, 1, 1, 0]);
+        arcadiaShapes(rect, arcadiaPhase(time), true).day.length), [0, 1, 1, 0]);
 });
 
 test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {

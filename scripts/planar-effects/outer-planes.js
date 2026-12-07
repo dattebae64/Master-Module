@@ -1,9 +1,18 @@
 import {Constants as C, localize} from "../requests/constants.js";
+import {abyssLocation, abyssOutcome, canBeCorrupted, clearAbyss, registerAbyss, trackAbyss} from "./abyss.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
+import {syncArcadiaVitality} from "./arcadia.js";
 import {grantHunter, isBeast, mayRepeatBeastSave, registerBeastlands, repeatBeastSave, restoreBeastForm, startBeastCurse} from "./beastlands.js";
+import {clearDespair, despairOutcome, registerCalmEmotions, replaceDespair} from "./despair.js";
+import {feyMemoryImmune, wishAwayFeywildTime} from "./feywild.js";
+import {hadesFailure, hasLarvaForm, protectHadesRest, registerHades} from "./hades.js";
+import {expireStabilizedArea} from "./limbo.js";
+import {applyPrisonPlane, protectWindExhaustion, registerWindExhaustion} from "./lower-planes.js";
+import {registerSpellInterference} from "./spell-interference.js";
 import {
-    arboreaOutcome, arboreaVisit, commitPlanarUpdates, dispelOuterEffects, effectState, elysiumOutcome, exhaustionIncrease, imposeBytopia,
-    lesserRestoration, planarEffect, startExistingBytopiaTimer, syncCelestiaBless, trackBytopia
+    alignmentPlanes, arboreaOutcome, arboreaVisit, commitPlanarUpdates, dispelOuterEffects, effectState,
+    elysiumOutcome, exhaustionIncrease, imposeBytopia, imposePlanarAlignment,
+    lesserRestoration, planarEffect, startExistingBytopiaTimer, syncCelestiaBless, trackPlanarAlignment
 } from "./outer-effects.js";
 import {flag, format, label, report, sceneEffects, setSceneEffect, viewedScene} from "./state.js";
 
@@ -17,16 +26,32 @@ const tests = {
     elysium: {ability: "wis", eligible: () => true},
     beastTransform: {ability: "cha"},
     beastRecovery: {ability: "cha"},
-    arboreaLonging: {ability: "cha", eligible: () => true}
+    arboreaLonging: {ability: "cha", eligible: () => true},
+    madWind: {ability: "wis"},
+    abyssCorruption: {ability: "cha", eligible: canBeCorrupted},
+    abyssRecovery: {ability: "cha"},
+    abyssControl: {ability: "cha"},
+    hadesTransformation: {ability: "wis"},
+    gehennaInterference: {ability: "cha"},
+    nineHells: {ability: "wis", eligible: canBeCorrupted},
+    mechanusOrder: {ability: "wis", eligible: alignment => Boolean(alignment && alignment !== "ln")},
+    feyMemory: {ability: "wis", eligible: () => true},
+    shadowDespair: {ability: "wis", eligible: () => true},
+    hadesDespair: {ability: "wis", eligible: () => true},
+    despairRecovery: {ability: "wis"}
 };
-const beastSaves = new Set(["beastTransform", "beastRecovery"]);
+const groupSaves = new Set(["bytopia", "elysium", "arboreaLonging", "nineHells", "mechanusOrder", "shadowDespair", "hadesDespair"]);
+const hadesSave = data => data.kind === "hadesTransformation" || (data.kind === "dissonance" && data.onHades);
+const requiresGM = data => data.kind === "beastTransform" || data.kind === "beastRecovery" || hadesSave(data);
+const abyssSaves = new Set(["abyssCorruption", "abyssRecovery", "abyssControl"]);
+const despairSaves = new Set(["shadowDespair", "hadesDespair", "despairRecovery"]);
 const breakEnchantment = new Set(["eBbyE0du7mEJWDbZ", "5nYzFGATnggEH6oq"]);
 const text = key => label(`outer.${key}`);
 const planeOf = scene => scene && sceneEffects(scene).outerPlane;
 const currentWorldTime = () => game.time.worldTime;
 const pendingSaves = new Set();
 const pendingDefeats = new Set();
-let beastResults = Promise.resolve();
+let gmResults = Promise.resolve();
 let maintenance = Promise.resolve();
 
 export function outerPlanesAvailable() {
@@ -38,7 +63,7 @@ export function outerPlaneOptions(scene) {
     return Object.entries(planeGroups).map(([group, ids]) => ({
         label: text(group),
         planes: ids.map(id => ({
-            id, name: localize(`colorPresets.names.${translationKeys[id] ?? id}`),
+            id, name: ["elysium", "pandemonium"].includes(id) ? text(id) : localize(`colorPresets.names.${translationKeys[id] ?? id}`),
             selected: planeOf(scene) === id
         }))
     }));
@@ -85,6 +110,7 @@ function ownerRecipient(actor, users = activePlayers()) {
 async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
     if (!pairs.length) return;
     const {ability} = tests[kind];
+    if (kind === "dissonance" && scene && sceneEffects(scene).hadesTransformation) details.onHades = true;
     const description = format("outer.savePrompt", {ability: game.i18n.localize(CONFIG.DND5E.abilities[ability].label), dc: saveDC(details)});
     const gms = allUsers().filter(user => user.isGM).map(user => user.id);
     await CONFIG.ChatMessage.documentClass.createDocuments(pairs.map(({actor, user}) => ({
@@ -128,8 +154,42 @@ export async function checkDissonance(scene = viewedScene()) {
     ui.notifications.info(format("outer.dissonanceChecked", {checked: actors.length, count: matches.length, unknown}));
 }
 
-export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
-    if (!game.user.isGM || !scene || !["bytopia", "elysium", "arboreaLonging"].includes(kind)) return;
+export async function requestMadWind(scene = viewedScene()) {
+    if (!game.user.isGM || !scene) return;
+    if (sceneEffects(scene).pandemoniumSheltered) return ui.notifications.info(text("pandemoniumShelterNotice"));
+    const actors = selectCreatures();
+    await postSaves("madWind", actors.map(actor => ({actor, user: ownerRecipient(actor)})), scene);
+    if (actors.length) ui.notifications.info(format("outer.savesRequested", {count: actors.length}));
+}
+
+export async function markPrisonPlane() {
+    if (game.user.isGM) await applyPrisonPlane(selectCreatures());
+}
+
+export async function requestGehennaSave(scene = viewedScene()) {
+    if (!game.user.isGM || !scene) return;
+    await postSaves("gehennaInterference", selectCreatures().map(actor => ({actor, user: ownerRecipient(actor)})), scene);
+}
+
+export async function selectedDespair(variant) {
+    if (!game.user.isGM) return;
+    const actors = selectCreatures();
+    await commitPlanarUpdates(actors.flatMap(actor => variant ? replaceDespair(actor, variant) : clearDespair(actor)));
+}
+
+export async function wishForSelected() {
+    if (game.user.isGM) await wishAwayFeywildTime(selectedActors());
+}
+
+export async function removeSelectedAbyssCorruption() {
+    if (!game.user.isGM) return;
+    const actors = selectCreatures();
+    const operations = actors.flatMap(actor => clearAbyss(actor));
+    await commitPlanarUpdates(operations);
+    if (actors.length) ui.notifications.info(format("outer.dispelled", {count: operations.length}));
+}
+
+function playerPairs(kind, scene) {
     const pairs = new Map();
     for (const user of activePlayers()) {
         const actor = user.character;
@@ -137,13 +197,37 @@ export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
             pairs.set(actor.uuid, {actor, user});
         }
     }
-    if (!pairs.size) {
+    return [...pairs.values()];
+}
+
+export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
+    if (!game.user.isGM || !scene || !groupSaves.has(kind)) return;
+    const pairs = playerPairs(kind, scene);
+    if (!pairs.length) {
         ui.notifications.info(text("noRecipients"));
         return 0;
     }
-    await postSaves(kind, [...pairs.values()], scene, details);
-    ui.notifications.info(format("outer.savesRequested", {count: pairs.size}));
-    return pairs.size;
+    await postSaves(kind, pairs, scene, details);
+    ui.notifications.info(format("outer.savesRequested", {count: pairs.length}));
+    return pairs.length;
+}
+
+export async function requestFeyMemory(scene = viewedScene()) {
+    if (!game.user.isGM || !scene) return;
+    const selected = selectedActors();
+    const pairs = selected.length ? selected.map(actor => ({actor, user: ownerRecipient(actor)})) : playerPairs("feyMemory", scene);
+    if (!pairs.length) return ui.notifications.info(text("noRecipients"));
+    const automatic = pairs.filter(({actor}) => feyMemoryImmune(actor));
+    if (automatic.length) {
+        const chat = CONFIG.ChatMessage.documentClass;
+        const gms = allUsers().filter(user => user.isGM).map(user => user.id);
+        await chat.createDocuments(automatic.map(({actor, user}) => ({
+            speaker: chat.getSpeaker({actor}), flavor: text("feyMemory"),
+            whisper: [...new Set([user.id, ...gms])],
+            content: `<p>${text("feyMemoryAutomatic")}</p><p>${text("feyMemoryPassed")}</p>`
+        })));
+    }
+    await postSaves("feyMemory", pairs.filter(({actor}) => !feyMemoryImmune(actor)), scene);
 }
 
 export async function markArborea(scene = viewedScene()) {
@@ -178,6 +262,12 @@ function allowedRoller(user, author, target, kind) {
     return author.isGM || (kind !== "beastTransform" && author.id === target.user.id);
 }
 
+function saveReceipt(result, request, actorUuid, summary) {
+    const update = {_id: result.id, "flags.dnd5e.requestResult": {actorUuid, requestId: request.id}};
+    if (summary) update.flavor = `${request.flavor} · ${summary}`;
+    return {action: "update", documentName: "ChatMessage", updates: [update]};
+}
+
 async function recordRoll(actor, request, data, event) {
     const saved = game.messages.get(data.resultId);
     if (saved) {
@@ -204,10 +294,10 @@ async function resolveSave(actor, request, data, {event} = {}) {
     pendingSaves.add(actor.uuid);
     try {
         const result = await recordRoll(actor, request, data, event);
-        if (beastSaves.has(data.kind)) {
+        if (requiresGM(data)) {
             if (result && !result.getFlag("dnd5e", "requestResult")) {
-                if (game.users.activeGM === game.user) await processBeastResult(result);
-                else if (!game.users.activeGM) ui.notifications.info(text("beastWaitingForGM"));
+                if (game.users.activeGM === game.user) await processGMResult(result);
+                else if (!game.users.activeGM) ui.notifications.info(text(hadesSave(data) ? "hadesWaitingForGM" : "beastWaitingForGM"));
             }
             return;
         }
@@ -217,16 +307,20 @@ async function resolveSave(actor, request, data, {event} = {}) {
         if (result.author?.id !== game.user.id) return;
         const failed = result.rolls[0].total < saveDC(data);
         let updates = [];
+        let summary;
         if (data.kind === "arboreaLonging") updates = arboreaOutcome(actor, failed, {...data, dc: saveDC(data)});
         if (data.kind === "elysium") updates = elysiumOutcome(actor, failed);
         if (data.kind === "bytopia" && failed) updates = await imposeBytopia(actor, data.sceneId);
         if (data.kind === "dissonance" && failed) updates = await exhaustionIncrease(actor);
+        if (data.kind === "madWind" && failed) updates = await exhaustionIncrease(actor, {wind: true});
+        if (abyssSaves.has(data.kind)) updates = await abyssOutcome(actor, failed, data, result);
+        if (despairSaves.has(data.kind)) updates = await despairOutcome(actor, failed, data, result);
+        if (data.kind === "nineHells" && failed) updates = await imposePlanarAlignment(actor, data.kind, data.sceneId, "le");
+        if (data.kind === "mechanusOrder" && failed) updates = await imposePlanarAlignment(actor, data.kind, data.sceneId, "ln");
+        if (data.kind === "gehennaInterference") summary = text(failed ? "gehennaFailed" : "gehennaPassed");
+        if (data.kind === "feyMemory") summary = text(failed ? "feyMemoryFailed" : "feyMemoryPassed");
         if (!updates) return;
-        await commitPlanarUpdates([...updates, {
-            action: "update", documentName: "ChatMessage", updates: [{
-                _id: result.id, "flags.dnd5e.requestResult": {actorUuid: actor.uuid, requestId: request.id}
-            }]
-        }]);
+        await commitPlanarUpdates([...updates, saveReceipt(result, request, actor.uuid, summary)]);
         return result;
     } catch (error) {
         report(error);
@@ -235,27 +329,32 @@ async function resolveSave(actor, request, data, {event} = {}) {
     }
 }
 
-function processBeastResult(result) {
+function processGMResult(result) {
     if (game.users.activeGM !== game.user) return;
     const mark = result.getFlag(C.ID, resultFlag);
     const request = mark && game.messages.get(mark.requestId);
     const data = request?.type === "request" && request.system.handler === requestHandler && request.system.data;
-    if (!data || !beastSaves.has(data.kind) || result.id !== data.resultId) return;
+    if (!data || !requiresGM(data) || result.id !== data.resultId) return;
     const entry = request.system.targets.find(target => target.actor === mark.actorUuid);
     const owner = result.author;
     if (!allowedRoller(owner, request.author, entry, data.kind)) return;
-    beastResults = beastResults.then(async () => {
+    gmResults = gmResults.then(async () => {
         if (game.users.activeGM !== game.user || result.getFlag("dnd5e", "requestResult")) return;
         const total = result.rolls[0]?.total;
         if (!Number.isFinite(total)) return;
         const actor = fromUuidSync(mark.actorUuid, {strict: false});
         if (isCreature(actor) && actor.testUserPermission(owner, "OWNER")) {
+            if (hadesSave(data)) {
+                const updates = total < defaultDC ? await hadesFailure(actor, result.id, data.kind === "hadesTransformation") : [];
+                await commitPlanarUpdates([...updates, saveReceipt(result, request, mark.actorUuid)]);
+                return;
+            }
             if (data.kind === "beastTransform" && total < defaultDC) await startBeastCurse(actor, request, data);
             if (data.kind === "beastRecovery") await repeatBeastSave(actor, request.id, total < defaultDC);
         }
         await result.setFlag("dnd5e", "requestResult", {actorUuid: mark.actorUuid, requestId: request.id});
     }).catch(report);
-    return beastResults;
+    return gmResults;
 }
 
 export async function applyHunter() {
@@ -282,8 +381,8 @@ export async function applyCelestia(scene = viewedScene()) {
     ui.notifications.info(format("outer.blessApplied", {count: matches.length}));
 }
 
-function bytopiaLocation(scene, state) {
-    return planeOf(scene) === "bytopia" || (scene?.id === state.sceneId && planeOf(scene) === undefined);
+function alignmentLocation(scene, state) {
+    return planeOf(scene) === alignmentPlanes[state.kind] || (scene?.id === state.sceneId && planeOf(scene) === undefined);
 }
 
 export async function removeCelestia(scene = viewedScene()) {
@@ -299,13 +398,15 @@ export async function removeCelestia(scene = viewedScene()) {
     }
 }
 
+const dispelPlanarEffects = actor => [...dispelOuterEffects(actor), ...clearAbyss(actor, {restoreAlignment: true})];
+
 export async function dispelSelected() {
     if (!game.user.isGM) return;
     const actors = selectCreatures();
     if (!actors.length) return;
     let count = 0;
     for (const actor of actors) {
-        const updates = dispelOuterEffects(actor);
+        const updates = dispelPlanarEffects(actor);
         if (!updates.length) continue;
         await commitPlanarUpdates(updates);
         count++;
@@ -314,6 +415,7 @@ export async function dispelSelected() {
 }
 
 function restLocation(actor) {
+    if (!actor) return;
     if (actor.token?.parent) return actor.token.parent;
     const scene = viewedScene();
     if (onScene(actor, scene)) return scene;
@@ -329,10 +431,20 @@ async function longRest(actor, config) {
     if (mayRepeatBeastSave(actor)) await postSaves("beastRecovery", pairs, scene);
     const longing = planarEffect(actor, "arborea");
     if (longing) await postSaves("arboreaLonging", pairs, scene, {dc: effectState(longing).dc, effectId: longing.id});
+    const corruption = planarEffect(actor, "abyss");
+    if (corruption) await postSaves("abyssRecovery", pairs, scene, {dc: 15, effectId: corruption.id});
+    const despair = planarEffect(actor, "despair");
+    if (despair) await postSaves("despairRecovery", pairs, scene, {dc: 15, effectId: despair.id});
     if (!scene) return;
+    if (!corruption && sceneEffects(scene).abyssCorruption && eligible("abyssCorruption", actor, scene)) {
+        await postSaves("abyssCorruption", pairs, scene);
+    }
     const plane = planeOf(scene);
+    if (sceneEffects(scene).hadesTransformation && !hasLarvaForm(actor)) await postSaves("hadesTransformation", pairs, scene);
     if (eligible("dissonance", actor, scene)) await postSaves("dissonance", pairs, scene);
     if (plane === "bytopia" && eligible("bytopia", actor, scene)) await postSaves("bytopia", pairs, scene);
+    if (plane === "nine-hells" && eligible("nineHells", actor, scene)) await postSaves("nineHells", pairs, scene);
+    if (plane === "mechanus" && eligible("mechanusOrder", actor, scene)) await postSaves("mechanusOrder", pairs, scene);
     if (plane === "elysium") {
         await commitPlanarUpdates(elysiumOutcome(actor, false));
         await postSaves("elysium", pairs, scene);
@@ -348,16 +460,27 @@ function trackLocation(actor, fallback, active) {
     return game.scenes.get(fallback);
 }
 
-async function maintainActor(actor, active, now, timersOnly) {
-    const bytopia = planarEffect(actor, "bytopia");
-    if (bytopia) {
-        const scene = trackLocation(actor, effectState(bytopia).sceneId, active);
-        const inside = bytopiaLocation(scene, effectState(bytopia));
-        const updates = trackBytopia(actor, bytopia, inside, now);
+async function maintainActor(actor, active, now, timersOnly, updatedScene) {
+    for (const kind of Object.keys(alignmentPlanes)) {
+        const effect = planarEffect(actor, kind);
+        if (!effect) continue;
+        const scene = trackLocation(actor, effectState(effect).sceneId, active);
+        const inside = alignmentLocation(scene, effectState(effect));
+        const updates = trackPlanarAlignment(actor, effect, inside, now);
         if (updates.length) await commitPlanarUpdates(updates);
-        else if (inside) await startExistingBytopiaTimer(bytopia, now);
+        else if (kind === "bytopia" && inside) await startExistingBytopiaTimer(effect, now);
     }
+    const corruption = planarEffect(actor, "abyss");
+    if (corruption) {
+        const scene = trackLocation(actor, effectState(corruption).sceneId, active);
+        await commitPlanarUpdates(trackAbyss(actor, corruption, abyssLocation(scene), now));
+    }
+    await commitPlanarUpdates(expireStabilizedArea(actor, now));
     if (timersOnly) return;
+    const vitality = planarEffect(actor, "arcadiaVitality");
+    const vitalityFallback = onScene(actor, updatedScene) ? updatedScene.id : effectState(vitality)?.sceneId;
+    const vitalityScene = trackLocation(actor, vitalityFallback, active);
+    if (vitality || (vitalityScene && sceneEffects(vitalityScene).arcadiaVitality)) await syncArcadiaVitality(actor, vitalityScene);
     const bless = planarEffect(actor, "celestia");
     const scene = trackLocation(actor, bless && effectState(bless).sceneId, active);
     const inside = planeOf(scene) === "mount-celestia";
@@ -385,7 +508,7 @@ function maintain({actor, scene: updateScene, timersOnly = false} = {}) {
                 && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
                 await syncCelestiaBless(target, updateScene.id, {inside: true});
             }
-            await maintainActor(target, active, now, timersOnly);
+            await maintainActor(target, active, now, timersOnly, updateScene);
         }
     }).catch(report);
     return maintenance;
@@ -393,34 +516,50 @@ function maintain({actor, scene: updateScene, timersOnly = false} = {}) {
 
 async function breakPlanarEnchantment(activity, result) {
     const spell = activity.item?.system.identifier;
-    const removeCurse = spell === "remove-curse" && game.user.isGM;
+    const removeCurse = spell === "remove-curse";
     if (!removeCurse && (spell !== "dispel-evil-and-good" || !breakEnchantment.has(activity.id))) return;
     const targets = result.message?.system.targets ?? result.message?.data?.system?.targets ?? [];
     const actors = uniqueActors([...targets].map(({token, actor}) =>
         (token && fromUuidSync(token, {strict: false})?.actor) || (actor && fromUuidSync(actor, {strict: false}))));
     for (const actor of actors.filter(canUpdate)) {
-        if (removeCurse) await restoreBeastForm(actor);
-        else await commitPlanarUpdates(dispelOuterEffects(actor));
+        if (removeCurse) {
+            await commitPlanarUpdates([...clearAbyss(actor), ...clearDespair(actor)]);
+            if (game.user.isGM) await restoreBeastForm(actor);
+        } else await commitPlanarUpdates(dispelPlanarEffects(actor));
     }
 }
 
 export function registerOuterPlanes() {
+    Hooks.once("ready", () => registerSpellInterference(restLocation));
     if (!outerPlanesAvailable()) return;
     CONFIG.DND5E.requests[requestHandler] = resolveSave;
     registerBeastlands(postBeastDefeat);
+    registerWindExhaustion();
+    registerHades(restLocation);
+    registerCalmEmotions();
+    registerAbyss((actor, scene, effect, possessionId) => postSaves(
+        "abyssControl", [{actor, user: ownerRecipient(actor)}], scene, {dc: 15, effectId: effect.id, possessionId}
+    ));
+    Hooks.on("dnd5e.preRestCompleted", (actor, result, config) => {
+        if (config.type !== "long" || !isCreature(actor)) return;
+        const scene = restLocation(actor);
+        protectWindExhaustion(result, config, scene);
+        protectHadesRest(actor, result, scene);
+    });
     Hooks.on("dnd5e.restCompleted", (actor, _result, config) => { longRest(actor, config).catch(report); });
     Hooks.on("dnd5e.postUseActivity", (activity, _config, result) => { breakPlanarEnchantment(activity, result).catch(report); });
-    Hooks.on("createChatMessage", result => { processBeastResult(result); });
-    const resumeBeastSaves = () => {
-        if (game.users.activeGM === game.user) game.messages.forEach(result => { processBeastResult(result); });
+    Hooks.on("createChatMessage", result => { processGMResult(result); });
+    const resumeGMSaves = () => {
+        if (game.users.activeGM === game.user) game.messages.forEach(result => { processGMResult(result); });
     };
-    Hooks.on("userConnected", resumeBeastSaves);
-    Hooks.once("ready", () => { maintain(); resumeBeastSaves(); });
+    Hooks.on("userConnected", resumeGMSaves);
+    Hooks.once("ready", () => { maintain(); resumeGMSaves(); });
     Hooks.on("updateWorldTime", () => { maintain({timersOnly: true}); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        if ("active" in changes || plane !== undefined
-            || foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.celestiaOff`) !== undefined) maintain({scene});
+        const rulesChanged = ["celestiaOff", "abyssCorruption", "arcadiaVitality"].some(key =>
+            foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
+        if ("active" in changes || plane !== undefined || rulesChanged) maintain({scene});
     });
     for (const hook of ["createToken", "updateToken"]) {
         Hooks.on(hook, token => { if (isCreature(token.actor)) maintain({actor: token.actor, scene: token.parent}); });

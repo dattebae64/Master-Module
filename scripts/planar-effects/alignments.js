@@ -26,7 +26,7 @@ export function writeAlignment(value, key) {
 
 const upper = ["arcadia", "mount-celestia", "bytopia", "elysium", "beastlands", "arborea", "ysgard"];
 const lower = ["acheron", "nine-hells", "gehenna", "hades", "carceri", "abyss", "pandemonium"];
-export const planeGroups = {upper, lower, other: ["mechanus", "limbo", "outlands"]};
+export const planeGroups = {upper, lower, other: ["mechanus", "limbo", "outlands"], echoes: ["feywild", "shadowfell"]};
 export const isGood = alignment => alignment?.endsWith("g") ?? false;
 export const bytopiaEligible = alignment => Boolean(alignment && alignment !== "lg" && alignment !== "ng");
 

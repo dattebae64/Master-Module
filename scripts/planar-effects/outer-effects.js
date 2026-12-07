@@ -2,15 +2,13 @@ import {Constants as C} from "../requests/constants.js";
 import {bytopiaEligible, characterAlignment, isGood, parseAlignment, writeAlignment} from "./alignments.js";
 import {format, label} from "./state.js";
 
-const effectFlag = "outerPlanarEffect";
-const effectPath = `flags.${C.ID}.${effectFlag}`;
-const day = 86400;
+export const effectFlag = "outerPlanarEffect";
+export const effectPath = `flags.${C.ID}.${effectFlag}`;
+export const day = 86400;
 const blessSources = ["Compendium.dnd5e.spells24.Item.phbsplBless00000", "Compendium.dnd5e.spells.Item.8dzaICjGy6mTUaUr"];
 const restorationConditions = ["blinded", "deafened", "paralyzed", "poisoned", "diseased"];
-const images = {
-    bytopia: "icons/svg/upgrade.svg",
-    elysium: "icons/svg/aura.svg"
-};
+export const alignmentPlanes = {bytopia: "bytopia", nineHells: "nine-hells", mechanusOrder: "mechanus"};
+const alignmentNames = {bytopia: "pervasiveGood", nineHells: "nineHells", mechanusOrder: "mechanusOrder"};
 const text = key => label(`outer.${key}`);
 const escape = value => String(value).replace(/[&<>]/g, char => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[char]);
 
@@ -26,39 +24,59 @@ export async function commitPlanarUpdates(operations) {
 export const effectState = effect => effect?.getFlag(C.ID, effectFlag);
 export const planarEffect = (actor, kind) => actor.effects.find(effect => effectState(effect)?.kind === kind);
 
-function alignmentUpdate(actor, value) {
+export function alignmentUpdate(actor, value, changes = {}) {
     return {
         action: "update", documentName: "Actor", parent: actor.parent,
-        updates: [{_id: actor.id, "system.details.alignment": value}]
+        updates: [{_id: actor.id, "system.details.alignment": value, ...changes}]
     };
 }
 
-function createEffect(actor, data, keepId = false) {
+export function createEffect(actor, data, keepId = false) {
     return {action: "create", documentName: "ActiveEffect", parent: actor, data: [data], keepId};
 }
 
-function updateEffect(effect, changes) {
+export function updateEffect(effect, changes) {
     return {
         action: "update", documentName: "ActiveEffect", parent: effect.parent,
         updates: [{_id: effect.id, ...changes}]
     };
 }
 
-function deleteEffect(effect) {
+export function deleteEffect(effect) {
     return {action: "delete", documentName: "ActiveEffect", parent: effect.parent, ids: [effect.id]};
 }
 
-export async function exhaustionIncrease(actor) {
+export function exhaustionEffect(actor) {
+    return actor.effects.get(CONFIG.ActiveEffect.documentClass.ID.EXHAUSTION)
+        ?? actor.effects.find(e => e.statuses.has("exhaustion") && e.type === "condition");
+}
+
+export async function exhaustionIncrease(actor, {wind = false, hades = false} = {}) {
     const cls = CONFIG.ActiveEffect.documentClass;
     const id = cls.ID.EXHAUSTION;
-    const effect = actor.effects.get(id) ?? actor.effects.find(e => e.statuses.has("exhaustion") && e.type === "condition");
+    const effect = exhaustionEffect(actor);
     if (effect) {
         const level = Math.min(effect.system.level + 1, effect.system.maxLevel);
-        return level > effect.system.level ? [updateEffect(effect, {"system.level": level})] : [];
+        if (level <= effect.system.level) return [];
+        const changes = {"system.level": level};
+        if (hades) changes[`flags.${C.ID}.hadesExhaustion`] = (effect.getFlag?.(C.ID, "hadesExhaustion") ?? 0) + 1;
+        const windMadness = wind && level === 6;
+        if (windMadness) changes[`flags.${C.ID}.windExhaustion`] = true;
+        else if (effect.getFlag?.(C.ID, "windExhaustion")) changes[`flags.${C.ID}.-=windExhaustion`] = null;
+        const operations = [updateEffect(effect, changes)];
+        if (windMadness && !planarEffect(actor, "pandemoniumMadness")) {
+            operations.push(createEffect(actor, {
+                name: text("pandemoniumMadness"), img: "icons/svg/daze.svg",
+                description: `<p>${text("pandemoniumMadnessDescription")}</p>`,
+                flags: {[C.ID]: {[effectFlag]: {kind: "pandemoniumMadness"}}}
+            }));
+        }
+        return operations;
     }
     const source = (await cls.fromStatusEffect("exhaustion")).toObject();
     source._id = id;
     source.system.level = 1;
+    if (hades) source.flags = {...source.flags, [C.ID]: {...source.flags?.[C.ID], hadesExhaustion: 1}};
     return [createEffect(actor, source, true)];
 }
 
@@ -78,19 +96,28 @@ export async function imposeBytopia(actor, sceneId) {
     if (choice !== "lg" && choice !== "ng") return null;
     const original = characterAlignment(actor);
     if (planarEffect(actor, "bytopia") || !bytopiaEligible(parseAlignment(original))) return [];
-    const applied = writeAlignment(original, choice);
-    const state = await withBytopiaTimer({kind: "bytopia", original, applied, sceneId}, game.time.worldTime);
+    return imposePlanarAlignment(actor, "bytopia", sceneId, choice);
+}
+
+export async function imposePlanarAlignment(actor, kind, sceneId, alignment) {
+    const original = characterAlignment(actor);
+    const previous = parseAlignment(original);
+    if (!previous || previous === alignment || planarEffect(actor, kind)) return [];
+    if (kind === "nineHells" && previous.endsWith("e")) return [];
+    const applied = writeAlignment(original, alignment);
+    let state = {kind, original, applied, sceneId};
+    if (kind !== "mechanusOrder") state = await withAlignmentTimer(state, game.time.worldTime);
     return [
         alignmentUpdate(actor, applied),
         createEffect(actor, {
-            name: text("pervasiveGood"), img: images.bytopia,
+            name: text(alignmentNames[kind]), img: "icons/svg/upgrade.svg",
             description: `<p>${escape(original)} → ${escape(applied)}</p>`,
             flags: {[C.ID]: {[effectFlag]: state}}
         })
     ];
 }
 
-async function withBytopiaTimer(state, now) {
+async function withAlignmentTimer(state, now) {
     const {total: days} = await new foundry.dice.Roll("1d4").evaluate({allowInteractive: false});
     return {...state, days, deadline: now + days * day};
 }
@@ -98,12 +125,12 @@ async function withBytopiaTimer(state, now) {
 export async function startExistingBytopiaTimer(effect, now) {
     const state = effectState(effect);
     if (!state.days && !state.locked && state.outsideAt == null) {
-        const next = await withBytopiaTimer(state, now);
+        const next = await withAlignmentTimer(state, now);
         await commitPlanarUpdates([updateEffect(effect, {[effectPath]: next})]);
     }
 }
 
-export function bytopiaTransition(state, inside, now) {
+export function alignmentTransition(state, inside, now) {
     if (state.locked) return null;
     if (state.outsideAt != null && now - state.outsideAt >= day) return {restore: true};
     if (state.deadline != null && now >= state.deadline) {
@@ -120,7 +147,7 @@ export function bytopiaTransition(state, inside, now) {
     return null;
 }
 
-function restoreBytopia(actor, effect) {
+function restoreAlignment(actor, effect) {
     const {original, applied} = effectState(effect);
     const operations = [deleteEffect(effect)];
     if (parseAlignment(characterAlignment(actor)) === parseAlignment(applied)) {
@@ -129,12 +156,12 @@ function restoreBytopia(actor, effect) {
     return operations;
 }
 
-export function trackBytopia(actor, effect, inside, now) {
-    const change = bytopiaTransition(effectState(effect), inside, now);
+export function trackPlanarAlignment(actor, effect, inside, now) {
+    const change = alignmentTransition(effectState(effect), inside, now);
     if (!change) return [];
-    if (change.restore) return restoreBytopia(actor, effect);
+    if (change.restore) return restoreAlignment(actor, effect);
     const updates = {[effectPath]: change.state};
-    if (change.state.locked) updates.name = text("pervasiveGoodLocked");
+    if (change.state.locked) updates.name = text(change.state.kind === "nineHells" ? "pervasiveEvilLocked" : "pervasiveGoodLocked");
     return [updateEffect(effect, updates)];
 }
 
@@ -156,7 +183,7 @@ export function elysiumOutcome(actor, failed) {
     const description = `<p>${text(next === 3 ? "joyAbsoluteDescription" : "joyDescription")}</p>`;
     const state = {kind: "elysium", failures: next};
     return [effect ? updateEffect(effect, {name, description, disabled: false, [effectPath]: state})
-        : createEffect(actor, {name, description, img: images.elysium, flags: {[C.ID]: {[effectFlag]: state}}})];
+        : createEffect(actor, {name, description, img: "icons/svg/aura.svg", flags: {[C.ID]: {[effectFlag]: state}}})];
 }
 
 export function arboreaVisit(start, now) {
@@ -177,12 +204,15 @@ export function arboreaOutcome(actor, failed, {dc, effectId}) {
 }
 
 export function dispelOuterEffects(actor) {
-    const bytopia = planarEffect(actor, "bytopia");
+    const alignments = Object.keys(alignmentPlanes).flatMap(kind => {
+        const effect = planarEffect(actor, kind);
+        return effect ? restoreAlignment(actor, effect) : [];
+    });
     const elysium = planarEffect(actor, "elysium");
     const arborea = planarEffect(actor, "arborea");
     return [
         ...(arborea ? [deleteEffect(arborea)] : []),
-        ...(bytopia ? restoreBytopia(actor, bytopia) : []),
+        ...alignments,
         ...(actor.getFlag?.(C.ID, joyHistory) || elysium ? [saveJoyHistory(actor, 0)] : []),
         ...(elysium ? [deleteEffect(elysium)] : [])
     ];

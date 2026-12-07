@@ -1,5 +1,5 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {format, isDnd5e, label, report, sceneEffects} from "./state.js";
+import {format, isDnd5e, label, report, sceneEffects, viewedScene} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
 const pendingDefeats = new WeakMap();
@@ -7,6 +7,17 @@ export const inspirationKey = "planarEffectsAcheronInspiration";
 const macroCommand = `const effects = game.modules.get("${C.ID}")?.api?.planarEffects;
 if (effects) await effects.acheron();
 else ui.notifications.warn(game.i18n.localize("${C.ID}.planarEffects.disabled"));`;
+
+export function bloodlustEnabled(scene) {
+    const state = sceneEffects(scene);
+    return state.bloodlust ?? (state.outerPlane === "acheron");
+}
+
+export function opposingTokens(source, target) {
+    const {FRIENDLY, HOSTILE} = CONST.TOKEN_DISPOSITIONS;
+    return (source?.disposition === FRIENDLY && target?.disposition === HOSTILE)
+        || (source?.disposition === HOSTILE && target?.disposition === FRIENDLY);
+}
 
 export async function grantAcheron() {
     if (!isDnd5e()) return;
@@ -42,12 +53,18 @@ export function registerBloodlust() {
 
         const midi = options.midi;
         const speaker = options.origin?.speaker;
-        const targetToken = midi?.targetUuid ? foundry.utils.fromUuidSync(midi.targetUuid) : target.token;
-        const scene = targetToken?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene));
-        if (!scene || !sceneEffects(scene).bloodlust) return;
+        const targetReference = midi?.targetUuid ?? options.origin?.system?.targets?.find(entry => entry.actor === target.uuid)?.token;
+        const targetToken = (targetReference && foundry.utils.fromUuidSync(targetReference)) || target.token;
+        const scene = targetToken?.parent ?? (speaker?.scene && game.scenes.get(speaker.scene)) ?? viewedScene();
+        if (!scene || !bloodlustEnabled(scene)) return;
         const source = midi?.sourceActorUuid ? foundry.utils.fromUuidSync(midi.sourceActorUuid)
             : speaker && CONFIG.ChatMessage.documentClass.getSpeakerActor(speaker);
         if (!source || source.uuid === target.uuid) return;
+        const sourceToken = (midi?.sourceTokenUuid && foundry.utils.fromUuidSync(midi.sourceTokenUuid))
+            || (speaker?.token && scene.tokens.get(speaker.token)) || source.token
+            || scene.tokens.find(token => token.actor?.uuid === source.uuid);
+        const defeated = targetToken ?? scene.tokens.find(token => token.actor?.uuid === target.uuid);
+        if (!opposingTokens(sourceToken, defeated)) return;
         const targets = pendingDefeats.get(options) ?? new Map();
         targets.set(target.uuid, source);
         pendingDefeats.set(options, targets);

@@ -1,12 +1,16 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
+import {bloodlustEnabled, createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
-import {registerMechanus} from "./mechanus.js";
+import {registerFeywildSettings, registerFeywildTime, rollFeywildTime, undoFeywildTime} from "./feywild.js";
+import {canUseLimbo, limboToolbarOpen, registerLimbo, toggleLimboToolbar} from "./limbo.js";
+import {averageDamageEnabled, registerMechanus} from "./mechanus.js";
+import {isOutlandsRing, outlandsContext} from "./outlands.js";
 import {
     applyCelestia, applyHunter, checkDissonance, removeCelestia, dispelSelected, isOuterPlane, outerPlaneOptions,
-    leaveArborea, markArborea, outerPlanesAvailable, registerOuterPlanes, removeSelectedBeastCurses, requestPlayerSaves
+    leaveArborea, markArborea, markPrisonPlane, outerPlanesAvailable, registerOuterPlanes, removeSelectedAbyssCorruption,
+    removeSelectedBeastCurses, requestFeyMemory, requestGehennaSave, requestMadWind, requestPlayerSaves, selectedDespair, wishForSelected
 } from "./outer-planes.js";
 import {
     canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
@@ -18,14 +22,42 @@ const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const title = `${C.ID}.planarEffects.title`;
 const icon = "fa-solid fa-wand-sparkles";
 const flagPath = `flags.${C.ID}.${flag}`;
+const planeImage = plane => `${ROOT}/assets/planar-portals/icons/${plane}.png`;
+const visualPlanes = new Set(["hades", "arcadia"]);
+const dndPlanes = new Set([...visualPlanes, "ysgard", "mechanus", "acheron", "outlands"]);
+const focusKey = element => element?.dataset.plane ? `plane:${element.dataset.plane}` : element?.dataset.action ?? element?.name;
 const outerCards = [
-    {key: "dissonance", icon: "fa-solid fa-brain", actions: [["dissonance", "checkDissonance"]]},
+    {key: "dissonance", actions: [["dissonance", "checkDissonance"]]},
     {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"], ["removeCelestia", "removeBless"]]},
     {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"]]},
     {key: "elysium", plane: "elysium", actions: [["elysium", "overwhelmingJoy"]]},
     {key: "arborea", plane: "arborea", actions: [["markArborea", "arboreaLonging"], ["leaveArborea", "arboreaLeave"]]},
     {key: "beastlands", plane: "beastlands", actions: [
         ["hunter", "hunter"], ["beastTransform", "beastTransform", "beastTransform"], ["beastCure", "beastCure"]
+    ]},
+    {key: "limbo", plane: "limbo", actions: [["limboToolbar", "limboThought", "limboToolbar"]]},
+    {key: "pandemonium", plane: "pandemonium", actions: [
+        ["madWind", "madWind"], ["windShelter", "windShelter", "pandemoniumSheltered"]
+    ]},
+    {key: "abyss", plane: "abyss", actions: [
+        ["abyssCorruption", "abyssCorruption", "abyssCorruption"], ["abyssCure", "abyssCure"]
+    ]},
+    {key: "carceri", plane: "carceri", actions: [["prisonPlane", "prisonPlane"]]},
+    {key: "hadesRules", plane: "hades", actions: [
+        ["hadesTransformation", "hadesTransformation", "hadesTransformation"], ["hadesDespair", "hadesDespair"]
+    ]},
+    {key: "gehenna", plane: "gehenna", actions: [
+        ["gehennaInterference", "gehennaInterference", "gehennaInterference"], ["gehennaSave", "gehennaSave"]
+    ]},
+    {key: "nineHellsPlan", plane: "nine-hells", actions: [["nineHells", "nineHells"]]},
+    {key: "mechanusRules", plane: "mechanus", actions: [["mechanusOrder", "mechanusOrder"]]},
+    {key: "arcadiaRules", plane: "arcadia", actions: [["arcadiaVitality", "arcadiaVitality", "arcadiaVitality"]]},
+    {key: "feywild", plane: "feywild", actions: [
+        ["feywildTime", "feywildTime"], ["feywildUndo", "feywildUndo"], ["feywildWish", "feywildWish"], ["feyMemory", "feyMemory"]
+    ]},
+    {key: "shadowfell", plane: "shadowfell", actions: [
+        ["shadowDespair", "shadowDespair"], ["despairApathy", "despairVariants.apathy.name"],
+        ["despairDread", "despairVariants.dread.name"], ["despairMadness", "despairVariants.madness.name"], ["despairCure", "despairCure"]
     ]}
 ];
 
@@ -35,14 +67,16 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-module-planar-effects",
         classes: ["master-planar-effects"],
-        position: {width: 620, height: "auto"},
+        position: {width: 750, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
+            browsePlane(_event, button) { return this.browse(button.dataset.plane); },
+            sceneRules() { return this.browse(); },
             heroicRest() { return this.perform(toggleHeroicRest); },
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
-            mechanus() { return this.performSceneEffect("mechanus", !sceneEffects().mechanus); },
+            mechanus() { return this.performSceneEffect("mechanus", !averageDamageEnabled(viewedScene())); },
             acheron() { return this.perform(grantAcheron); },
-            bloodlust() { return this.performSceneEffect("bloodlust", !sceneEffects().bloodlust); },
+            bloodlust() { return this.performSceneEffect("bloodlust", !bloodlustEnabled(viewedScene())); },
             saveAcheron() { return this.perform(createAcheronMacro); },
             arcadia() { return this.toggleArcadia(); },
             dissonance() { return this.perform(checkDissonance); },
@@ -55,17 +89,39 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
             markArborea() { return this.perform(markArborea); },
             leaveArborea() { return this.perform(leaveArborea); },
-            beastCure() { return this.perform(removeSelectedBeastCurses); }
+            beastCure() { return this.perform(removeSelectedBeastCurses); },
+            limboToolbar() { return this.perform(toggleLimboToolbar); },
+            madWind() { return this.perform(requestMadWind); },
+            windShelter() { return this.performSceneEffect("pandemoniumSheltered", !sceneEffects().pandemoniumSheltered); },
+            abyssCorruption() { return this.performSceneEffect("abyssCorruption", !sceneEffects().abyssCorruption); },
+            abyssCure() { return this.perform(removeSelectedAbyssCorruption); },
+            prisonPlane() { return this.perform(markPrisonPlane); },
+            hadesTransformation() { return this.performSceneEffect("hadesTransformation", !sceneEffects().hadesTransformation); },
+            hadesDespair() { return this.perform(() => requestPlayerSaves("hadesDespair")); },
+            gehennaInterference() { return this.performSceneEffect("gehennaInterference", !sceneEffects().gehennaInterference); },
+            gehennaSave() { return this.perform(requestGehennaSave); },
+            nineHells() { return this.perform(() => requestPlayerSaves("nineHells")); },
+            mechanusOrder() { return this.perform(() => requestPlayerSaves("mechanusOrder")); },
+            arcadiaVitality() { return this.performSceneEffect("arcadiaVitality", !sceneEffects().arcadiaVitality); },
+            feywildTime() { return this.perform(rollFeywildTime); },
+            feywildUndo() { return this.perform(undoFeywildTime); },
+            feywildWish() { return this.perform(wishForSelected); },
+            feyMemory() { return this.perform(requestFeyMemory); },
+            shadowDespair() { return this.perform(() => requestPlayerSaves("shadowDespair")); },
+            despairApathy() { return this.perform(() => selectedDespair("apathy")); },
+            despairDread() { return this.perform(() => selectedDespair("dread")); },
+            despairMadness() { return this.perform(() => selectedDespair("madness")); },
+            despairCure() { return this.perform(selectedDespair); }
         }
     };
 
-    static PARTS = {body: {template: `${ROOT}/templates/planar-effects.hbs`, scrollable: [".pe-content"]}};
+    static PARTS = {body: {template: `${ROOT}/templates/planar-effects.hbs`, scrollable: [".pe-content", ".pe-navigation"]}};
 
     busy = false;
     timer;
     pausedSeek = Promise.resolve();
     arcadiaDraft;
-    outerOpen = true;
+    rulePlane;
 
     async render(...args) {
         if (!game.user.isGM && !isDnd5e()) return this;
@@ -84,45 +140,80 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const scene = viewedScene();
         const state = sceneEffects(scene);
-        const outerPlanes = isDnd5e() && game.user.isGM && outerPlanesAvailable();
+        const dnd5e = isDnd5e();
+        const isGM = game.user.isGM;
+        const outerPlanes = dnd5e && isGM && outerPlanesAvailable();
+        const sceneOptions = isGM && outerPlaneOptions(scene);
+        const outlands = dnd5e && outlandsContext(scene);
+        const directory = isGM && [
+            ...(outerPlanes ? [{planes: [{id: "general", name: label("layout.general")}]}] : []),
+            ...sceneOptions.map(group => ({...group, planes: group.planes.filter(({id}) =>
+                outerPlanes || (dnd5e ? dndPlanes : visualPlanes).has(id))})).filter(group => group.planes.length)
+        ];
+        const entries = directory ? directory.flatMap(group => group.planes) : [];
+        const current = entries.find(entry => entry.selected);
+        const plane = entries.find(entry => entry.id === this.rulePlane) ?? current ?? entries[0];
+        if (plane) plane.open = true;
+        const card = outerPlanes && outerCards.find(entry => (entry.plane ?? "general") === plane?.id);
+        const actions = (card?.actions ?? []).map(([id, name, toggle]) => ({
+            id, label: label(`outer.${name}`), toggle,
+            pressed: toggle === "limboToolbar" ? limboToolbarOpen() : Boolean(state[toggle])
+        }));
         const minute = (this.arcadiaDraft?.sceneId === scene?.id ? this.arcadiaDraft?.minute : undefined) ?? (state.arcadiaStarted
             ? arcadiaTime(state.arcadiaStarted, Date.now(), state.arcadiaOffset).minuteOfDay
             : state.arcadiaPausedMinute ?? 360);
         return {
-            isGM: game.user.isGM, dnd5e: isDnd5e(), sceneName: scene?.name, canEditScene: canEditScene(scene),
-            heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(state.mechanus),
+            isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
+            heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(averageDamageEnabled(scene)),
             hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
             arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
             inspiration: game.settings.get(C.ID, inspirationKey),
-            bloodlust: Boolean(state.bloodlust),
-            outerPlanes,
-            outerOpen: this.outerOpen,
-            outerPlaneOptions: outerPlanes && outerPlaneOptions(scene),
-            outerCards: outerPlanes && outerCards.map(({key, icon, plane, actions}) => ({
-                title: label(`outer.${key}`), hint: label(`outer.${key}Hint`), icon,
-                image: plane && `${ROOT}/assets/planar-portals/icons/${plane}.png`,
-                actions: actions.map(([id, name, toggle]) => ({
-                    id, label: label(`outer.${name}`), toggle, pressed: Boolean(state[toggle])
-                }))
-            })),
-            icons: Object.fromEntries(["ysgard", "mechanus", "acheron", "hades", "arcadia"]
-                .map(id => [id, `${ROOT}/assets/planar-portals/icons/${id}.png`]))
+            bloodlust: Boolean(bloodlustEnabled(scene)),
+            outerPlanes, sceneOptions, directory, outlands,
+            returnToScene: current && current !== plane,
+            pane: plane && {
+                name: plane.name, onScene: plane === current,
+                image: plane.id !== "general" && planeImage(plane.id),
+                topic: plane.id === "general" && label("outer.dissonance"),
+                hint: card && label(`outer.${card.key}Hint`), actions,
+                rules: actions.length || ["ysgard", "mechanus", "acheron"].includes(plane.id),
+                ysgard: plane.id === "ysgard", mechanus: plane.id === "mechanus", acheron: plane.id === "acheron",
+                hades: plane.id === "hades", arcadia: plane.id === "arcadia", outlands: plane.id === "outlands"
+            },
+            limboPlayer: !isGM && canUseLimbo(scene),
+            limboOpen: limboToolbarOpen(),
+            acheronImage: planeImage("acheron")
         };
     }
 
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        const nav = this.element.querySelector(".pe-navigation");
+        const current = nav?.querySelector('[aria-current="true"]');
+        if (nav?.clientHeight && current) {
+            const viewport = nav.getBoundingClientRect();
+            const row = current.getBoundingClientRect();
+            if (row.top < viewport.top || row.bottom > viewport.bottom) {
+                nav.scrollTop += row.top - viewport.top - (nav.clientHeight - row.height) / 2;
+            }
+        }
         this.element.querySelector("select[name='hades']")?.addEventListener("change", event => {
             const mode = event.target.value;
             if (hadesModes.includes(mode)) this.performSceneEffect("hades", mode).catch(report);
         });
         this.element.querySelector("select[name='outerPlane']")?.addEventListener("change", event => {
             const plane = event.target.value;
-            if (isOuterPlane(plane)) this.performSceneEffect("outerPlane", plane).catch(report);
+            if (isOuterPlane(plane)) this.performSceneEffect("outerPlane", plane, {followScene: true}).catch(report);
         });
-        this.element.querySelector(".pe-outer")?.addEventListener("toggle", event => {
-            this.outerOpen = event.currentTarget.open;
+        this.element.querySelector("select[name='rulePlane']")?.addEventListener("change", event => {
+            this.browse(event.target.value).catch(report);
+        });
+        this.element.querySelector("select[name='outlandsRing']")?.addEventListener("change", event => {
+            const ring = event.target.value;
+            if (isOutlandsRing(ring) && sceneEffects().outerPlane === "outlands") {
+                this.performSceneEffect("outlandsRing", ring).catch(report);
+            }
         });
         this.element.querySelector('[name="acheronInspiration"]')?.addEventListener("change", event => {
             if (!game.user.isGM) return;
@@ -154,10 +245,18 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         super._onClose(options);
     }
 
-    async performSceneEffect(key, value) {
+    async browse(plane) {
+        if (!game.user.isGM || (plane !== undefined && plane !== "general" && !isOuterPlane(plane))) return;
+        return this.perform(() => { this.rulePlane = plane; });
+    }
+
+    async performSceneEffect(key, value, {followScene = false} = {}) {
         const scene = viewedScene();
-        if (!canEditScene(scene) || (["mechanus", "outerPlane", "beastTransform"].includes(key) && !isDnd5e())) return;
-        return this.perform(() => setSceneEffect(scene, key, value));
+        if (!canEditScene(scene) || (["mechanus", "outerPlane", "beastTransform", "outlandsRing"].includes(key) && !isDnd5e())) return;
+        return this.perform(async () => {
+            await setSceneEffect(scene, key, value);
+            if (followScene) this.rulePlane = undefined;
+        });
     }
 
     async seekArcadia(minute) {
@@ -202,7 +301,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.busy = true;
         const root = this.element;
         const focus = root.ownerDocument.activeElement;
-        const control = focus?.dataset.action ?? focus?.name;
+        const control = focusKey(focus);
         const elements = [...root.querySelectorAll(".pe-content :is(button, select, input):not(:disabled)")];
         for (const element of elements) element.disabled = true;
         try {
@@ -215,8 +314,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             if (this.rendered) {
                 await this.render();
                 if (control && !focus.isConnected && root.ownerDocument.activeElement === root.ownerDocument.body) {
-                    [...this.element.querySelectorAll(".pe-content :is(button[data-action], select[name], input[name])")]
-                        .find(element => (element.dataset.action ?? element.name) === control)?.focus();
+                    const target = [...this.element.querySelectorAll(".pe-content :is(button[data-action], select[name], input[name])")]
+                        .find(element => focusKey(element) === control);
+                    (target ?? this.element.querySelector("#pe-plane-heading"))?.focus();
                 }
             }
         }
@@ -226,6 +326,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 Hooks.once("init", () => {
     game.settings.register(C.ID, restBeforeKey, {scope: "world", config: false, type: String, default: ""});
     game.settings.register(C.ID, inspirationKey, {scope: "world", config: false, type: Boolean, default: false});
+    registerFeywildSettings();
 });
 
 onComponentSetup("planarEffects", () => {
@@ -248,6 +349,8 @@ onComponentSetup("planarEffects", () => {
         registerMechanus();
         registerBloodlust();
         registerOuterPlanes();
+        registerFeywildTime();
+        registerLimbo(() => PlanarEffectsApp.refresh());
         const module = game.modules.get(C.ID);
         module.api ??= {};
         module.api.planarEffects = {acheron: grantAcheron};

@@ -1,119 +1,214 @@
 <section class="pe-content">
     {{#if isGM}}
         <header class="pe-scene">
-            <i class="fa-solid fa-map" aria-hidden="true"></i>
-            {{#if sceneName}}<strong>{{sceneName}}</strong>{{else}}{{localize "master-module.planarEffects.noScene"}}{{/if}}
-        </header>
-    {{/if}}
-    {{#if outerPlanes}}
-        <details class="pe-outer" {{#if outerOpen}}open{{/if}}>
-            <summary><i class="fa-solid fa-compass" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.title"}}</summary>
-            <label class="pe-outer-plane">
-                <span>{{localize "master-module.planarEffects.outer.scenePlane"}}</span>
-                <select name="outerPlane" {{#unless canEditScene}}disabled{{/unless}}>
-                    <option value="">{{localize "master-module.planarEffects.outer.noPlane"}}</option>
-                    {{#each outerPlaneOptions}}
-                        <optgroup label="{{label}}">
-                            {{#each planes}}
-                                <option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>
-                            {{/each}}
-                        </optgroup>
-                    {{/each}}
-                </select>
-                <small>{{localize "master-module.planarEffects.outer.sceneHint"}}</small>
-            </label>
-            <div class="pe-grid">
-                {{#each outerCards}}
-                    <article class="pe-card">
-                        <h2>{{#if image}}<img src="{{image}}" alt="">{{else}}<i class="{{icon}}" aria-hidden="true"></i>{{/if}} {{title}}</h2>
-                        <p>{{hint}}</p>
-                        <div class="pe-actions">
-                            {{#each actions}}
-                                <button type="button" data-action="{{id}}" {{#if toggle}}aria-pressed="{{pressed}}"{{/if}}
-                                        {{#unless @root.canEditScene}}disabled{{/unless}}>{{label}}</button>
-                            {{/each}}
-                        </div>
-                    </article>
-                {{/each}}
-            </div>
-            <button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>
-                <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.dispel"}}
-            </button>
-        </details>
-    {{/if}}
-    <div class="pe-grid">
-        {{#if dnd5e}}
-            {{#if isGM}}
-                <article class="pe-card pe-ysgard">
-                    <h2><img src="{{icons.ysgard}}" alt=""> {{localize "master-module.planarEffects.ysgard"}}</h2>
-                    <div class="pe-actions">
-                        <button type="button" data-action="heroicRest" aria-pressed="{{heroicRest}}" {{#unless hasRestVariants}}disabled{{/unless}}>
-                            <i class="fa-solid fa-campground" aria-hidden="true"></i> {{localize "master-module.planarEffects.heroicRest"}}
-                        </button>
-                        <button type="button" data-action="ysgard" {{#unless canEditScene}}disabled{{/unless}}>
-                            <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> {{localize "master-module.planarEffects.ysgardCry"}}
-                        </button>
-                    </div>
-                    <p>{{localize "master-module.planarEffects.ysgardHint"}}</p>
-                </article>
-                <article class="pe-card">
-                    <h2><img src="{{icons.mechanus}}" alt=""> {{localize "master-module.planarEffects.mechanus"}}</h2>
-                    <button type="button" data-action="mechanus" aria-pressed="{{mechanus}}" {{#unless canEditScene}}disabled{{/unless}}>
-                        <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> {{localize "master-module.planarEffects.averageDamage"}}
-                    </button>
-                    <p>{{localize "master-module.planarEffects.mechanusHint"}}</p>
-                </article>
-            {{/if}}
-            <article class="pe-card">
-                <h2><img src="{{icons.acheron}}" alt=""> {{localize "master-module.planarEffects.acheron"}}</h2>
-                <div class="pe-actions">
-                    <button type="button" data-action="acheron">
-                        <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> {{localize "master-module.planarEffects.grantAcheron"}}
-                    </button>
-                    {{#if isGM}}
-                        <button type="button" data-action="saveAcheron" title="{{localize 'master-module.planarEffects.saveAcheron'}}"
-                                aria-label="{{localize 'master-module.planarEffects.saveAcheron'}}">
-                            <i class="fa-solid fa-scroll" aria-hidden="true"></i> {{localize "master-module.planarEffects.macro"}}
-                        </button>
-                    {{/if}}
+            <div class="pe-scene-name">
+                <i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
+                <div>
+                    <span>{{localize "master-module.planarEffects.layout.scene"}}</span>
+                    <strong>{{#if sceneName}}{{sceneName}}{{else}}{{localize "master-module.planarEffects.noScene"}}{{/if}}</strong>
                 </div>
-                {{#if isGM}}
-                    <button type="button" data-action="bloodlust" aria-pressed="{{bloodlust}}" {{#unless canEditScene}}disabled{{/unless}}>
-                        {{localize "master-module.planarEffects.bloodlustAuto"}}
-                    </button>
-                    <label class="pe-checkbox">
-                        <input type="checkbox" name="acheronInspiration" {{#if inspiration}}checked{{/if}}>
-                        {{localize "master-module.planarEffects.acheronInspiration"}}
-                    </label>
-                {{/if}}
-                <p>{{localize "master-module.planarEffects.acheronHint"}}</p>
-            </article>
-        {{/if}}
-        {{#if isGM}}
-            <article class="pe-card">
-                <h2><img src="{{icons.hades}}" alt=""> {{localize "master-module.planarEffects.hades"}}</h2>
-                <label>
-                    <span>{{localize "master-module.planarEffects.greyscale"}}</span>
-                    <select name="hades" {{#unless canEditScene}}disabled{{/unless}}>
-                        {{#each hades}}
-                            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+            </div>
+            {{#if dnd5e}}
+                <div class="pe-location">
+                    <label for="pe-scene-plane">{{localize "master-module.planarEffects.outer.scenePlane"}}</label>
+                    <select id="pe-scene-plane" name="outerPlane" {{#unless canEditScene}}disabled{{/unless}}>
+                        <option value="">{{localize "master-module.planarEffects.outer.noPlane"}}</option>
+                        {{#each sceneOptions}}
+                            <optgroup label="{{label}}">
+                                {{#each planes}}
+                                    <option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+                                {{/each}}
+                            </optgroup>
                         {{/each}}
                     </select>
-                </label>
-            </article>
-            <article class="pe-card">
-                <h2><img src="{{icons.arcadia}}" alt=""> {{localize "master-module.planarEffects.arcadia"}}</h2>
-                <div class="pe-actions">
-                    <button type="button" data-action="arcadia" aria-pressed="{{arcadia}}" {{#unless canEditScene}}disabled{{/unless}}>
-                        <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i> {{localize "master-module.planarEffects.dayCycle"}}
-                    </button>
                 </div>
-                <label>
-                    <span>{{localize "master-module.planarEffects.arcadiaTime"}} <output class="pe-clock" aria-live="off">{{clock}}</output></span>
-                    <input type="range" name="arcadiaTime" min="0" max="1439" step="1" value="{{minute}}" {{#unless canEditScene}}disabled{{/unless}}>
-                </label>
-                <p>{{localize "master-module.planarEffects.arcadiaHint"}}</p>
-            </article>
+            {{/if}}
+        </header>
+        <div class="pe-workspace">
+            <nav class="pe-navigation" aria-label="{{localize 'master-module.planarEffects.layout.browse'}}">
+                {{#each directory}}
+                    {{#if label}}<h3>{{label}}</h3>{{/if}}
+                    <ul>
+                        {{#each planes}}
+                            <li>
+                                <button type="button" class="pe-nav-button" data-action="browsePlane" data-plane="{{id}}"
+                                        {{#if open}}aria-current="true"{{/if}}>{{name}}</button>
+                            </li>
+                        {{/each}}
+                    </ul>
+                {{/each}}
+            </nav>
+            <div class="pe-mobile-nav">
+                <label for="pe-rule-plane">{{localize "master-module.planarEffects.layout.browse"}}</label>
+                <select id="pe-rule-plane" name="rulePlane">
+                    {{#each directory}}
+                        {{#if label}}
+                            <optgroup label="{{label}}">
+                                {{#each planes}}
+                                    <option value="{{id}}" {{#if open}}selected{{/if}}>{{name}}</option>
+                                {{/each}}
+                            </optgroup>
+                        {{else}}
+                            {{#each planes}}<option value="{{id}}" {{#if open}}selected{{/if}}>{{name}}</option>{{/each}}
+                        {{/if}}
+                    {{/each}}
+                </select>
+            </div>
+            <section class="pe-pane" aria-labelledby="pe-plane-heading">
+                <header class="pe-pane-header">
+                    {{#if pane.image}}<img class="pe-plane-icon" src="{{pane.image}}" alt="">{{else}}
+                        <i class="fa-solid fa-compass pe-plane-icon" aria-hidden="true"></i>
+                    {{/if}}
+                    <h2 id="pe-plane-heading" tabindex="-1">{{pane.name}}</h2>
+                    {{#if pane.onScene}}
+                        <span class="pe-on-scene"><i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+                            {{localize "master-module.planarEffects.layout.onScene"}}</span>
+                    {{else if returnToScene}}
+                        <button type="button" class="pe-scene-link" data-action="sceneRules">
+                            <i class="fa-solid fa-arrow-turn-up" aria-hidden="true"></i> {{localize "master-module.planarEffects.layout.backToScene"}}
+                        </button>
+                    {{/if}}
+                </header>
+                {{#if pane.rules}}
+                    <section class="pe-section">
+                        <h3>{{localize "master-module.planarEffects.layout.activeRules"}}</h3>
+                        {{#if pane.topic}}<h4>{{pane.topic}}</h4>{{/if}}
+                        {{#if pane.hint}}<p>{{pane.hint}}</p>{{/if}}
+                        {{#if pane.actions.length}}
+                            <div class="pe-actions">
+                                {{#each pane.actions}}
+                                    <button type="button" data-action="{{id}}" {{#if toggle}}aria-pressed="{{pressed}}"{{/if}}
+                                            {{#unless @root.canEditScene}}disabled{{/unless}}>{{label}}</button>
+                                {{/each}}
+                            </div>
+                        {{/if}}
+                        {{#if pane.ysgard}}
+                            <p>{{localize "master-module.planarEffects.ysgardHint"}}</p>
+                            <div class="pe-actions">
+                                <button type="button" data-action="heroicRest" aria-pressed="{{heroicRest}}" {{#unless hasRestVariants}}disabled{{/unless}}>
+                                    <i class="fa-solid fa-campground" aria-hidden="true"></i> {{localize "master-module.planarEffects.heroicRest"}}
+                                </button>
+                                <button type="button" data-action="ysgard" {{#unless canEditScene}}disabled{{/unless}}>
+                                    <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> {{localize "master-module.planarEffects.ysgardCry"}}
+                                </button>
+                            </div>
+                        {{/if}}
+                        {{#if pane.mechanus}}
+                            <div class="pe-rule">
+                                <p>{{localize "master-module.planarEffects.mechanusHint"}}</p>
+                                <button type="button" data-action="mechanus" aria-pressed="{{mechanus}}" {{#unless canEditScene}}disabled{{/unless}}>
+                                    <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> {{localize "master-module.planarEffects.averageDamage"}}
+                                </button>
+                            </div>
+                        {{/if}}
+                        {{#if pane.acheron}}
+                            <h4>{{localize "master-module.planarEffects.acheron"}}</h4>
+                            <p>{{localize "master-module.planarEffects.acheronHint"}}</p>
+                            <div class="pe-actions">
+                                <button type="button" data-action="bloodlust" aria-pressed="{{bloodlust}}" {{#unless canEditScene}}disabled{{/unless}}>
+                                    {{localize "master-module.planarEffects.bloodlustAuto"}}
+                                </button>
+                                <button type="button" data-action="acheron">
+                                    <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> {{localize "master-module.planarEffects.grantAcheron"}}
+                                </button>
+                                <button type="button" data-action="saveAcheron" title="{{localize 'master-module.planarEffects.saveAcheron'}}"
+                                        aria-label="{{localize 'master-module.planarEffects.saveAcheron'}}">
+                                    <i class="fa-solid fa-scroll" aria-hidden="true"></i> {{localize "master-module.planarEffects.macro"}}
+                                </button>
+                            </div>
+                            <label class="pe-checkbox">
+                                <input type="checkbox" name="acheronInspiration" {{#if inspiration}}checked{{/if}}>
+                                {{localize "master-module.planarEffects.acheronInspiration"}}
+                            </label>
+                        {{/if}}
+                    </section>
+                {{/if}}
+                {{#if pane.outlands}}
+                    <section class="pe-section pe-outlands">
+                        <h3>{{localize "master-module.planarEffects.layout.passiveRules"}}</h3>
+                        <h4><i class="fa-solid fa-ring" aria-hidden="true"></i> {{localize "master-module.planarEffects.outlands.title"}}</h4>
+                        {{#if outlands.active}}
+                            <div class="pe-ring-field">
+                                <label for="pe-outlands-ring">{{localize "master-module.planarEffects.outlands.currentRing"}}</label>
+                                <select id="pe-outlands-ring" name="outlandsRing" {{#unless canEditScene}}disabled{{/unless}}>
+                                    {{#each outlands.options}}
+                                        <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+                                    {{/each}}
+                                </select>
+                            </div>
+                            <p class="pe-ring-summary" role="status">{{outlands.summary}}</p>
+                            <ul class="pe-spell-levels" aria-label="{{localize 'master-module.planarEffects.outlands.spellCircles'}}">
+                                {{#each outlands.circles}}
+                                    <li title="{{summary}}" class="{{#if blocked}}is-blocked{{/if}}">
+                                        <i class="fa-solid {{#if blocked}}fa-lock{{else}}fa-check{{/if}}" aria-hidden="true"></i>
+                                        <span aria-hidden="true">{{level}}</span>
+                                        <span class="pe-visually-hidden">{{summary}}</span>
+                                    </li>
+                                {{/each}}
+                            </ul>
+                            <p>{{localize "master-module.planarEffects.outlands.hint"}}</p>
+                        {{else}}
+                            <p>{{localize "master-module.planarEffects.outlands.choosePlane"}}</p>
+                        {{/if}}
+                    </section>
+                {{/if}}
+                {{#if pane.hades}}
+                    <section class="pe-section">
+                        <h3>{{localize "master-module.planarEffects.layout.passiveRules"}}</h3>
+                        <label class="pe-field">
+                            <span>{{localize "master-module.planarEffects.greyscale"}}</span>
+                            <select name="hades" {{#unless canEditScene}}disabled{{/unless}}>
+                                {{#each hades}}
+                                    <option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>
+                                {{/each}}
+                            </select>
+                        </label>
+                    </section>
+                {{/if}}
+                {{#if pane.arcadia}}
+                    <section class="pe-section">
+                        <h3>{{localize "master-module.planarEffects.layout.passiveRules"}}</h3>
+                        <button type="button" data-action="arcadia" aria-pressed="{{arcadia}}" {{#unless canEditScene}}disabled{{/unless}}>
+                            <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i> {{localize "master-module.planarEffects.dayCycle"}}
+                        </button>
+                        <label class="pe-field">
+                            <span>{{localize "master-module.planarEffects.arcadiaTime"}} <output class="pe-clock" aria-live="off">{{clock}}</output></span>
+                            <input type="range" name="arcadiaTime" min="0" max="1439" step="1" value="{{minute}}" {{#unless canEditScene}}disabled{{/unless}}>
+                        </label>
+                        <p>{{localize "master-module.planarEffects.arcadiaHint"}}</p>
+                    </section>
+                {{/if}}
+            </section>
+        </div>
+        {{#if outerPlanes}}
+            <footer class="pe-footer">
+                <button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>
+                    <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.dispel"}}
+                </button>
+            </footer>
         {{/if}}
-    </div>
+    {{else if dnd5e}}
+        {{#if outlands.active}}
+            <section class="pe-section pe-outlands">
+                <h3>{{localize "master-module.planarEffects.outlands.title"}}</h3>
+                <h4>{{outlands.name}}</h4>
+                <p>{{outlands.summary}}</p>
+            </section>
+        {{/if}}
+        {{#if limboPlayer}}
+            <section class="pe-section">
+                <h3>{{localize "master-module.planarEffects.outer.limbo"}}</h3>
+                <button type="button" data-action="limboToolbar" aria-pressed="{{limboOpen}}">
+                    {{localize "master-module.planarEffects.outer.limboThought"}}
+                </button>
+            </section>
+        {{/if}}
+        <section class="pe-section">
+            <h3><img class="pe-plane-icon" src="{{acheronImage}}" alt=""> {{localize "master-module.planarEffects.acheron"}}</h3>
+            <p>{{localize "master-module.planarEffects.acheronHint"}}</p>
+            <button type="button" data-action="acheron">
+                <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> {{localize "master-module.planarEffects.grantAcheron"}}
+            </button>
+        </section>
+    {{/if}}
 </section>

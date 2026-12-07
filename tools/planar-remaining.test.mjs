@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+import {opposingTokens} from "../scripts/planar-effects/acheron.js";
+import {despairVariant, replaceDespair} from "../scripts/planar-effects/despair.js";
+import {feyMemoryImmune, timeWarpRatio, timeWarpSeconds} from "../scripts/planar-effects/feywild.js";
+import {isBeneficialSpell, registerSpellInterference} from "../scripts/planar-effects/spell-interference.js";
+import {larvaData, protectHadesRest} from "../scripts/planar-effects/hades.js";
+import {outlandsContext, outlandsSuppression} from "../scripts/planar-effects/outlands.js";
+import {imposePlanarAlignment, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
+
+const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
+const getProperty = (object, path) => path.split(".").reduce((value, key) => value?.[key], object);
+const localize = key => getProperty(translations, key);
+globalThis.game = {
+    i18n: {localize, format: (key, values) => localize(key).replace(/{(\w+)}/g, (_, field) => values[field])}
+};
+
+test("Acheron rewards opposing friendly and hostile tokens only", () => {
+    globalThis.CONST = {TOKEN_DISPOSITIONS: {FRIENDLY: 1, HOSTILE: -1}};
+    const token = disposition => ({disposition});
+    assert.equal(opposingTokens(token(1), token(-1)), true);
+    assert.equal(opposingTokens(token(-1), token(1)), true);
+    assert.equal(opposingTokens(token(1), token(1)), false);
+    assert.equal(opposingTokens(token(1), token(0)), false);
+    assert.equal(opposingTokens(token(1), undefined), false);
+});
+
+test("Hades protects its own exhaustion and produces a Larva stat block at the transformation", () => {
+    globalThis.CONFIG = {ActiveEffect: {documentClass: {ID: {EXHAUSTION: "exhaustion"}}}};
+    globalThis.foundry = {utils: {getProperty}};
+    const origin = {name: "Герой", uuid: "Actor.hero", ownership: {default: 0, player: 3}, effects: new Map()};
+    origin.effects.set("exhaustion", {getFlag: () => 2});
+    const result = {updateData: {"system.attributes.exhaustion": 1, "system.attributes.hp.value": 9}};
+    protectHadesRest(origin, result, {getFlag: () => ({outerPlane: "hades"})});
+    assert.deepEqual(result.updateData, {"system.attributes.exhaustion": 2, "system.attributes.hp.value": 9});
+
+    const data = larvaData(origin, "larva-id");
+    assert.equal(data.type, "npc");
+    assert.deepEqual(data.ownership, origin.ownership);
+    assert.deepEqual(data.system.attributes.hp, {value: 9, max: 9, formula: "2d8"});
+    assert.equal(data.system.attributes.exhaustion, 0);
+    assert.equal(data.system.details.type.value, "fiend");
+    assert.equal(data.system.abilities.int.value, 6);
+    assert.equal(data.items[0].system.damage.base.denomination, 4);
+    assert.equal(data.flags["master-module"].hadesLarva.original, origin.uuid);
+});
+
+test("Gehenna spends resources on a failed restorative spell and stops before its effect", async () => {
+    const scene = {getFlag: () => ({gehennaInterference: true})};
+    let remaining = 3;
+    let dialedSavingThrows = 0;
+    let effects = 0;
+    class Activity {
+        constructor(actor, kind) {
+            this.actor = actor;
+            this.type = "heal";
+            this.item = {type: kind, system: {identifier: "healing-word"}};
+        }
+        async consume() {
+            remaining--;
+            return {};
+        }
+        async use() {
+            if (await this.consume({}, {}) === false) return;
+            effects++;
+        }
+    }
+    globalThis.CONFIG = {
+        DND5E: {activityTypes: {heal: {documentClass: Activity}}, healingTypes: {healing: {}}},
+        ChatMessage: {documentClass: {getSpeaker: () => ({})}},
+        Dice: {D20Roll: {toMessage: async () => {}}}
+    };
+    game.user = {isGM: true};
+    game.modules = new Map();
+    globalThis.Hooks = {on() {}};
+    registerSpellInterference(() => scene);
+
+    let total = 9;
+    const actor = {
+        canUserModify: () => true,
+        async rollSavingThrow(config) {
+            assert.deepEqual(config, {ability: "cha", target: 10});
+            dialedSavingThrows++;
+            return [{total}];
+        }
+    };
+    await new Activity(actor, "spell").use();
+    assert.deepEqual([remaining, effects, dialedSavingThrows], [2, 0, 1]);
+    total = 10;
+    await new Activity(actor, "spell").use();
+    await new Activity(actor, "consumable").use();
+    assert.deepEqual([remaining, effects, dialedSavingThrows], [0, 2, 2]);
+    assert.ok(isBeneficialSpell({type: "damage", item: {type: "spell", system: {}}, damage: {parts: [{types: new Set(["healing"])}]}}));
+});
+
+test("Outlands rings suppress the corresponding spell levels on the caster's scene", () => {
+    const state = {outerPlane: "outlands", outlandsRing: "spire"};
+    const scene = {getFlag: () => state};
+    game.scenes = {viewed: {getFlag: () => ({})}};
+    const spell = {actor: {token: {parent: scene}}, item: {type: "spell", system: {level: 0}}};
+    assert.equal(outlandsContext(scene).options.length, 11);
+    assert.equal(outlandsSuppression(spell, {scaling: 3}), 0);
+    for (let ring = 1; ring <= 10; ring++) {
+        state.outlandsRing = String(ring);
+        const circles = outlandsContext(scene).circles;
+        assert.deepEqual(circles.filter(circle => circle.blocked).map(circle => circle.level),
+            Array.from({length: 10 - ring}, (_, index) => ring + index));
+        for (let level = 0; level <= 9; level++) {
+            spell.item.system.level = level;
+            assert.equal(outlandsSuppression(spell, {}), level >= ring ? level : undefined);
+        }
+    }
+    state.outlandsRing = "spire";
+    state.outerPlane = "mechanus";
+    assert.equal(outlandsSuppression(spell, {}), undefined);
+    state.outerPlane = "outlands";
+    spell.item.type = "weapon";
+    assert.equal(outlandsSuppression(spell, {}), undefined);
+});
+
+test("Outlands evaluates the actual spell level for pact slots, upcasts, and spells cast from items", () => {
+    game.scenes = {viewed: {getFlag: () => ({outerPlane: "outlands", outlandsRing: "3"})}};
+    const activity = {
+        actor: {system: {spells: {pact: {level: 3}}}},
+        item: {type: "spell", system: {level: 1}}
+    };
+    assert.equal(outlandsSuppression(activity, {spell: {slot: "ritual"}}), undefined);
+    assert.equal(outlandsSuppression(activity, {spell: {slot: "pact"}}), 3);
+    assert.equal(outlandsSuppression(activity, {scaling: 4}), 5);
+    activity.getLinkedActivity = () => ({spell: {level: 4}});
+    assert.equal(outlandsSuppression(activity, {}), 4);
+    activity.getLinkedActivity = undefined;
+    activity.item.getFlag = () => ({base: 1, value: 3});
+    assert.equal(outlandsSuppression(activity, {}), 3);
+});
+
+test("an Outlands failure consumes the attempted slot and never rolls or starts a spell effect", async () => {
+    const state = {outerPlane: "outlands", outlandsRing: "3", gehennaInterference: true};
+    const scene = {getFlag: () => state};
+    const listeners = new Map();
+    const messages = [];
+    let remaining = 2;
+    let proceeded = 0;
+    class Activity {
+        item = {type: "spell", name: "<Healing Word>", system: {identifier: "healing-word", level: 1}};
+        type = "heal";
+        actor = {
+            token: {parent: scene}, canUserModify: () => true,
+            rollSavingThrow: () => assert.fail("Outlands must suppress the spell before Gehenna requests a save")
+        };
+        async consume(usage, message) {
+            remaining--;
+            return listeners.get("dnd5e.postActivityConsumption")(this, usage, message) ?? {};
+        }
+        async use(scaling) {
+            if (await this.consume({scaling}, {rollMode: "gmroll"}) === false) return;
+            proceeded++;
+        }
+    }
+    globalThis.Hooks = {on: (name, callback) => listeners.set(name, callback)};
+    globalThis.CONFIG = {
+        DND5E: {activityTypes: {heal: {documentClass: Activity}}},
+        ChatMessage: {documentClass: {
+            getSpeaker: () => ({}), applyMode: (data, mode) => { data.mode = mode; },
+            async create(data) { messages.push(data); }
+        }}
+    };
+    foundry.utils.escapeHTML = text => text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    registerSpellInterference(() => scene);
+    const activity = new Activity();
+    await activity.use(2);
+    assert.deepEqual([remaining, proceeded, messages.length], [1, 0, 1]);
+    assert.match(messages[0].content, /&lt;Healing Word&gt;.*3-й круг.*автоматически срывается/);
+    assert.equal(messages[0].mode, "gmroll");
+    assert.equal(messages[0].rolls, undefined);
+
+    state.gehennaInterference = false;
+    await activity.use(1);
+    assert.deepEqual([remaining, proceeded, messages.length], [0, 1, 1]);
+});
+
+test("Imposed alignments share the return rule while only Pervasive Evil can become permanent", async () => {
+    const stateOf = operation => operation.data[0].flags["master-module"].outerPlanarEffect;
+    const actor = {id: "actor", effects: [], system: {details: {alignment: "НД"}}};
+    game.time = {worldTime: 123};
+    foundry.dice = {Roll: class {async evaluate() { return {total: 2}; }}};
+    const [order, orderEffect] = await imposePlanarAlignment(actor, "mechanusOrder", "clockwork", "ln");
+    const [evil, evilEffect] = await imposePlanarAlignment(actor, "nineHells", "hell", "le");
+    assert.equal(order.updates[0]["system.details.alignment"], "ЗН");
+    assert.equal(stateOf(orderEffect).deadline, undefined);
+    assert.equal(evil.updates[0]["system.details.alignment"], "ЗЗ");
+    const state = stateOf(evilEffect);
+    const effect = {id: "evil", parent: actor, getFlag: () => state};
+    assert.equal(trackPlanarAlignment(actor, effect, true, 123 + 2 * 86400)[0].updates[0].name, "Закреплённое Вездесущее зло");
+    actor.system.details.alignment = "ХЗ";
+    assert.deepEqual(await imposePlanarAlignment(actor, "nineHells", "hell", "le"), []);
+});
+
+test("Despair's d6 outcomes replace the old effect with the matching disadvantage fields", () => {
+    const actor = {effects: [{id: "old", getFlag: () => ({kind: "despair"})}]};
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map(despairVariant), ["apathy", "apathy", "apathy", "dread", "dread", "madness"]);
+    for (const [variant, count] of [["apathy", 2], ["dread", 1], ["madness", 6]]) {
+        const [remove, apply] = replaceDespair(actor, variant);
+        assert.deepEqual(remove.ids, ["old"]);
+        assert.equal(apply.data[0].system.changes.length, count);
+        assert.ok(apply.data[0].system.changes.every(change => change.value === "-1" && change.type === "add"));
+    }
+});
+
+test("Feywild time ratios and memory exceptions use the published table boundaries", () => {
+    const ratios = [1, 2, 3, 6, 7, 13, 14, 17, 18, 19, 20].map(timeWarpRatio);
+    assert.deepEqual(ratios, ["minute", "minute", "hour", "hour", "day", "day", "week", "week", "month", "month", "year"]);
+    assert.equal(timeWarpSeconds(2, "week"), 14 * 86400);
+    assert.equal(timeWarpSeconds(0, "day"), undefined);
+    assert.equal(timeWarpSeconds(1, "__proto__"), undefined);
+    assert.ok(feyMemoryImmune({system: {details: {type: {value: "fey"}}}}));
+    assert.ok(feyMemoryImmune({system: {}, items: [{name: "Fey Ancestry", system: {identifier: "fey-ancestry"}}]}));
+    assert.equal(feyMemoryImmune({system: {}, items: []}), false);
+});

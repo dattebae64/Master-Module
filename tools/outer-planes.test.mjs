@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
+import {abyssOutcome, canBeCorrupted, clearAbyss, corruptionVariant, hasNaturalOne, trackAbyss} from "../scripts/planar-effects/abyss.js";
 import {bytopiaEligible, hasDissonance, parseAlignment, planeGroups, writeAlignment} from "../scripts/planar-effects/alignments.js";
 import {curseDescription, grantHunter, isBeast, mayRepeatBeastSave} from "../scripts/planar-effects/beastlands.js";
-import {arboreaOutcome, arboreaVisit, bytopiaTransition, dispelOuterEffects, elysiumOutcome, trackBytopia} from "../scripts/planar-effects/outer-effects.js";
+import {expireStabilizedArea, limboDC, limboMoveDistance} from "../scripts/planar-effects/limbo.js";
+import {protectWindExhaustion} from "../scripts/planar-effects/lower-planes.js";
+import {arboreaOutcome, arboreaVisit, alignmentTransition, dispelOuterEffects, elysiumOutcome, exhaustionIncrease, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
 
 const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
 const localize = key => key.split(".").reduce((bundle, part) => bundle?.[part], translations);
@@ -52,25 +55,25 @@ test("Psychic Dissonance checks good and evil across the whole ring and ignores 
 test("Bytopia counts time on the plane, restores after a full day away, and keeps a consolidated change", () => {
     const day = 86400;
     const effect = {kind: "bytopia", original: "ХЗ", applied: "НД", deadline: 3 * day, days: 3};
-    assert.equal(bytopiaTransition(effect, true, 3 * day - 1), null);
-    const {state: away} = bytopiaTransition(effect, false, day);
+    assert.equal(alignmentTransition(effect, true, 3 * day - 1), null);
+    const {state: away} = alignmentTransition(effect, false, day);
     assert.equal(away.remaining, 2 * day);
     assert.equal(away.deadline, null);
-    assert.equal(bytopiaTransition(away, false, 2 * day - 1), null);
-    assert.deepEqual(bytopiaTransition(away, false, 2 * day), {restore: true});
-    const {state: returned} = bytopiaTransition(away, true, day + 100);
+    assert.equal(alignmentTransition(away, false, 2 * day - 1), null);
+    assert.deepEqual(alignmentTransition(away, false, 2 * day), {restore: true});
+    const {state: returned} = alignmentTransition(away, true, day + 100);
     assert.equal(returned.deadline, 3 * day + 100);
-    const {state: locked} = bytopiaTransition(returned, true, returned.deadline);
+    const {state: locked} = alignmentTransition(returned, true, returned.deadline);
     assert.equal(locked.locked, true);
-    assert.equal(bytopiaTransition(locked, false, 30 * day), null);
-    const unstarted = bytopiaTransition({kind: "bytopia"}, false, 0).state;
-    assert.deepEqual(bytopiaTransition(unstarted, true, day), {restore: true});
+    assert.equal(alignmentTransition(locked, false, 30 * day), null);
+    const unstarted = alignmentTransition({kind: "bytopia"}, false, 0).state;
+    assert.deepEqual(alignmentTransition(unstarted, true, day), {restore: true});
 });
 
 test("Bytopia renames a consolidated effect and Dispel restores the exact previous alignment", () => {
     const state = {kind: "bytopia", original: "хаотично-злой", applied: "Нейтрально-Добрый", days: 1, deadline: 86400};
     const {actor, effect} = actorWithEffect(state, "нейтрально добрый");
-    assert.equal(trackBytopia(actor, effect, true, 86400)[0].updates[0].name, "Закрепленное Вездесущее добро");
+    assert.equal(trackPlanarAlignment(actor, effect, true, 86400)[0].updates[0].name, "Закрепленное Вездесущее добро");
     const [restore, remove] = dispelOuterEffects(actor);
     assert.equal(restore.updates[0]["system.details.alignment"], "хаотично-злой");
     assert.deepEqual(remove.ids, [effect.id]);
@@ -140,4 +143,70 @@ test("Arborea counts complete days and applies disadvantage only to ability chec
     assert.deepEqual(arboreaOutcome(actor, false, {effectId: "older-effect"}), []);
     assert.deepEqual(arboreaOutcome(actor, false, {effectId: effect.id})[0].ids, [effect.id]);
     assert.deepEqual(dispelOuterEffects(actor)[0].ids, [effect.id]);
+});
+
+test("Limbo maps size and radius to DC, calculates movement, and expires a sphere after 24 hours", () => {
+    const sizes = ["tiny", "small", "medium", "large", "huge"];
+    assert.deepEqual(sizes.map(size => limboDC("move", size)), [5, 10, 15, 20, 25]);
+    assert.deepEqual(sizes.map(size => limboDC("transform", size)), [10, 15, 20, 25, 25]);
+    assert.equal(limboDC("stabilize", 10), 5);
+    assert.equal(limboDC("stabilize", 40), 20);
+    assert.equal(limboDC("stabilize", 15), undefined);
+    assert.deepEqual([14, 15, 19].map(total => limboMoveDistance(total, 15)), [0, 5, 9]);
+    const {actor, effect} = actorWithEffect({kind: "limboStability", endsAt: 86400});
+    assert.deepEqual(expireStabilizedArea(actor, 86399), []);
+    assert.deepEqual(expireStabilizedArea(actor, 86400)[0].ids, [effect.id]);
+});
+
+test("Pandemonium marks exhaustion VI and prevents only the wind-exposed rest's exhaustion recovery", async () => {
+    globalThis.CONFIG = {ActiveEffect: {documentClass: {ID: {EXHAUSTION: "exhaustion"}}}};
+    const actor = {effects: []};
+    actor.effects.get = () => ({id: "exhaustion", parent: actor, system: {level: 5, maxLevel: 6}});
+    const [exhaustion, madness] = await exhaustionIncrease(actor, {wind: true});
+    assert.deepEqual(exhaustion.updates[0], {_id: "exhaustion", "system.level": 6, "flags.master-module.windExhaustion": true});
+    assert.equal(madness.data[0].name, "Бессрочное безумие Пандемониума");
+    const ordinary = await exhaustionIncrease(actor);
+    assert.equal(ordinary.length, 1);
+    assert.deepEqual(ordinary[0].updates[0], {_id: "exhaustion", "system.level": 6});
+    const ownRest = () => ({updateData: {"system.attributes.exhaustion": 5, "system.attributes.hp.value": 10}});
+    const plane = {outerPlane: "pandemonium"};
+    const scene = {getFlag: () => plane};
+    const exposed = ownRest();
+    protectWindExhaustion(exposed, {type: "long"}, scene);
+    assert.deepEqual(exposed.updateData, {"system.attributes.hp.value": 10});
+    plane.pandemoniumSheltered = true;
+    const sheltered = ownRest();
+    protectWindExhaustion(sheltered, {type: "long"}, scene);
+    assert.deepEqual(sheltered, ownRest());
+});
+
+test("Abyssal corruption uses the four d10 outcomes and changes alignment only after an uninterrupted stay", () => {
+    assert.deepEqual(Array.from({length: 10}, (_, index) => corruptionVariant(index + 1)), [
+        "betrayal", "betrayal", "betrayal", "betrayal", "bloodlust", "bloodlust", "bloodlust", "ambition", "ambition", "demon"
+    ]);
+    assert.deepEqual(["ng", "tn", "ce", undefined].map(canBeCorrupted), [true, true, false, false]);
+    const {actor, effect} = actorWithEffect({kind: "abyss", deadline: 86400}, "Истинно-Нейтральный");
+    assert.deepEqual(trackAbyss(actor, effect, true, 86399), []);
+    assert.equal(trackAbyss(actor, effect, false, 86400).length, 1);
+    const [alignment, timer] = trackAbyss(actor, effect, true, 86400);
+    assert.equal(alignment.updates[0]["system.details.alignment"], "Хаотично-Злой");
+    assert.equal(timer.updates[0]["flags.master-module.outerPlanarEffect.deadline"], null);
+    actor.getFlag = (_scope, key) => alignment.updates[0][`flags.master-module.${key}`];
+    actor.system.details.alignment = "Хаотично-Злой";
+    assert.deepEqual(clearAbyss(actor).map(op => op.action), ["delete"]);
+    assert.equal(clearAbyss(actor, {restoreAlignment: true})[0].updates[0]["system.details.alignment"], "Истинно-Нейтральный");
+});
+
+test("Demonic possession responds to a kept natural one and an up-to-date recovery save", async () => {
+    const roll = {d20: {results: [{active: false, result: 1}, {active: true, result: 12}]}};
+    assert.equal(hasNaturalOne([roll]), false);
+    roll.d20.results[0].active = true;
+    assert.equal(hasNaturalOne([roll]), true);
+    const {actor, effect} = actorWithEffect({kind: "abyss", variant: "demon", possessionId: "attack"});
+    const stale = {kind: "abyssControl", effectId: effect.id, possessionId: "old-attack"};
+    const current = {...stale, possessionId: "attack"};
+    assert.deepEqual(await abyssOutcome(actor, false, stale), []);
+    assert.deepEqual(await abyssOutcome(actor, true, current), []);
+    const [recovery] = await abyssOutcome(actor, false, current);
+    assert.equal(recovery.updates[0]["flags.master-module.outerPlanarEffect.possessionId"], null);
 });

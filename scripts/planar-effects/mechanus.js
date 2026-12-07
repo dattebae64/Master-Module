@@ -55,6 +55,11 @@ function damageScene(config, message) {
     return config.subject?.actor?.token?.parent ?? (id ? game.scenes.get(id) : undefined) ?? viewedScene();
 }
 
+export function averageDamageEnabled(scene) {
+    const state = sceneEffects(scene);
+    return state.mechanus ?? (state.outerPlane === "mechanus");
+}
+
 function isHealing(message, config) {
     return message?.data?.type === "healing" || message?.["data.type"] === "healing" || config.subject?.type === "heal";
 }
@@ -62,7 +67,7 @@ function isHealing(message, config) {
 function applyAverage(roll) {
     const context = rollContexts.get(roll);
     const scene = context?.scene ?? viewedScene();
-    if (sceneEffects(scene).mechanus && !context?.healing && roll.options.rollType !== "healing"
+    if (averageDamageEnabled(scene) && !context?.healing && roll.options.rollType !== "healing"
         && !Object.hasOwn(CONFIG.DND5E.healingTypes, roll.options.type)
         && !roll._evaluated && !roll.isDeterministic) {
         const dice = [];
@@ -98,9 +103,12 @@ function averageDamage(wrapped, ...args) {
     const showDice = Boolean(this.options.masterModuleAverageDice?.length);
     const result = wrapped(...args);
     if (!showDice) return result;
-    return result instanceof Promise
-        ? result.then(roll => restoreAverageDice(roll, foundry.dice.terms))
-        : restoreAverageDice(result, foundry.dice.terms);
+    const finish = roll => {
+        // Round the damage total once, after adding the dice together and applying flat bonuses.
+        if (Number.isFinite(roll._total)) roll._total = Math.floor(roll._total);
+        return restoreAverageDice(roll, foundry.dice.terms);
+    };
+    return result instanceof Promise ? result.then(finish) : finish(result);
 }
 
 function renderAverageDice(message, html) {
@@ -141,7 +149,7 @@ function renderAverageDice(message, html) {
 export function registerMechanus() {
     Hooks.on("renderChatMessageHTML", renderAverageDice);
     Hooks.on("dnd5e.preRollDamageV2", (config, _dialog, message) => {
-        if (!sceneEffects(damageScene(config, message)).mechanus || isHealing(message, config)) return;
+        if (!averageDamageEnabled(damageScene(config, message)) || isHealing(message, config)) return;
         if (config.critical) config.critical.powerfulCritical = false;
         for (const roll of config.rolls ?? []) {
             if (roll.options?.critical) roll.options.critical.powerfulCritical = false;

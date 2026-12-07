@@ -79,7 +79,7 @@ export async function imposeBytopia(actor, sceneId) {
     const original = characterAlignment(actor);
     if (planarEffect(actor, "bytopia") || !bytopiaEligible(parseAlignment(original))) return [];
     const applied = writeAlignment(original, choice);
-    const state = {kind: "bytopia", original, applied, sceneId};
+    const state = await withBytopiaTimer({kind: "bytopia", original, applied, sceneId}, game.time.worldTime);
     return [
         alignmentUpdate(actor, applied),
         createEffect(actor, {
@@ -90,14 +90,17 @@ export async function imposeBytopia(actor, sceneId) {
     ];
 }
 
-export async function startBytopiaTimer(actor, now) {
-    const effect = planarEffect(actor, "bytopia");
-    if (!effect || effectState(effect).days || effectState(effect).outsideAt != null) return false;
+async function withBytopiaTimer(state, now) {
     const {total: days} = await new foundry.dice.Roll("1d4").evaluate({allowInteractive: false});
+    return {...state, days, deadline: now + days * day};
+}
+
+export async function startExistingBytopiaTimer(effect, now) {
     const state = effectState(effect);
-    if (state.days || state.outsideAt != null) return false;
-    await commitPlanarUpdates([updateEffect(effect, {[effectPath]: {...state, days, deadline: now + days * day}})]);
-    return true;
+    if (!state.days && !state.locked && state.outsideAt == null) {
+        const next = await withBytopiaTimer(state, now);
+        await commitPlanarUpdates([updateEffect(effect, {[effectPath]: next})]);
+    }
 }
 
 export function bytopiaTransition(state, inside, now) {
@@ -135,11 +138,18 @@ export function trackBytopia(actor, effect, inside, now) {
     return [updateEffect(effect, updates)];
 }
 
+const joyHistory = "elysiumFailures";
+
+function saveJoyHistory(actor, failures) {
+    return {action: "update", documentName: "Actor", parent: actor.parent,
+        updates: [{_id: actor.id, [`flags.${C.ID}.${joyHistory}`]: failures}]};
+}
+
 export function elysiumOutcome(actor, failed) {
     const effect = planarEffect(actor, "elysium");
-    const failures = effect ? effectState(effect).failures : 0;
+    const failures = effect ? effectState(effect).failures : actor.getFlag?.(C.ID, joyHistory) ?? 0;
     if (failures >= 3) return [];
-    if (!failed) return effect && !effect.disabled ? [updateEffect(effect, {disabled: true})] : [];
+    if (!failed) return effect ? [saveJoyHistory(actor, failures), deleteEffect(effect)] : [];
     const next = failures + 1;
     const name = next === 3 ? text("overwhelmingJoyAbsolute")
         : format("outer.joyStage", {stage: next === 1 ? "I" : "II"});
@@ -149,11 +159,31 @@ export function elysiumOutcome(actor, failed) {
         : createEffect(actor, {name, description, img: images.elysium, flags: {[C.ID]: {[effectFlag]: state}}})];
 }
 
+export function arboreaVisit(start, now) {
+    const days = Math.max(0, Math.floor((now - start) / day));
+    return {days, dc: 5 + days};
+}
+
+export function arboreaOutcome(actor, failed, {dc, effectId}) {
+    const effect = planarEffect(actor, "arborea");
+    if (effectId) return !failed && effect?.id === effectId ? [deleteEffect(effect)] : [];
+    if (!failed || effect) return [];
+    return [createEffect(actor, {
+        name: text("arboreaLonging"), img: "icons/svg/daze.svg",
+        description: `<p>${text("arboreaDescription")}</p>`,
+        system: {changes: [{key: "system.rolls.ability.check.mode", type: "add", value: "-1"}]},
+        flags: {[C.ID]: {[effectFlag]: {kind: "arborea", dc}}}
+    })];
+}
+
 export function dispelOuterEffects(actor) {
     const bytopia = planarEffect(actor, "bytopia");
     const elysium = planarEffect(actor, "elysium");
+    const arborea = planarEffect(actor, "arborea");
     return [
+        ...(arborea ? [deleteEffect(arborea)] : []),
         ...(bytopia ? restoreBytopia(actor, bytopia) : []),
+        ...(actor.getFlag?.(C.ID, joyHistory) || elysium ? [saveJoyHistory(actor, 0)] : []),
         ...(elysium ? [deleteEffect(elysium)] : [])
     ];
 }
@@ -214,10 +244,10 @@ function isBless(effect) {
     });
 }
 
-export async function syncCelestiaBless(actor, sceneId, {inside, manual = false}) {
+export async function syncCelestiaBless(actor, sceneId, {inside, manual = false, off = false}) {
     const ownBless = planarEffect(actor, "celestia");
     const good = isGood(parseAlignment(characterAlignment(actor)));
-    if (!good || (!inside && !effectState(ownBless)?.manual)) {
+    if (off || !good || (!inside && !effectState(ownBless)?.manual)) {
         if (ownBless) await commitPlanarUpdates([deleteEffect(ownBless)]);
         return false;
     }

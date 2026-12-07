@@ -5,8 +5,8 @@ import {createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} fro
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerMechanus} from "./mechanus.js";
 import {
-    applyCelestia, applyHunter, checkDissonance, consolidateBytopia, dispelSelected, isOuterPlane, outerPlaneOptions,
-    outerPlanesAvailable, registerOuterPlanes, removeSelectedBeastCurses, requestPlayerSaves
+    applyCelestia, applyHunter, checkDissonance, removeCelestia, dispelSelected, isOuterPlane, outerPlaneOptions,
+    leaveArborea, markArborea, outerPlanesAvailable, registerOuterPlanes, removeSelectedBeastCurses, requestPlayerSaves
 } from "./outer-planes.js";
 import {
     canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
@@ -20,9 +20,10 @@ const icon = "fa-solid fa-wand-sparkles";
 const flagPath = `flags.${C.ID}.${flag}`;
 const outerCards = [
     {key: "dissonance", icon: "fa-solid fa-brain", actions: [["dissonance", "checkDissonance"]]},
-    {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"]]},
-    {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"], ["consolidate", "consolidateGood"]]},
+    {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"], ["removeCelestia", "removeBless"]]},
+    {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"]]},
     {key: "elysium", plane: "elysium", actions: [["elysium", "overwhelmingJoy"]]},
+    {key: "arborea", plane: "arborea", actions: [["markArborea", "arboreaLonging"], ["leaveArborea", "arboreaLeave"]]},
     {key: "beastlands", plane: "beastlands", actions: [
         ["hunter", "hunter"], ["beastTransform", "beastTransform", "beastTransform"], ["beastCure", "beastCure"]
     ]}
@@ -48,10 +49,12 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             celestia() { return this.perform(applyCelestia); },
             bytopia() { return this.perform(() => requestPlayerSaves("bytopia")); },
             elysium() { return this.perform(() => requestPlayerSaves("elysium")); },
-            consolidate() { return this.perform(consolidateBytopia); },
+            removeCelestia() { return this.perform(removeCelestia); },
             dispelOuter() { return this.perform(dispelSelected); },
             hunter() { return this.perform(applyHunter); },
             beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
+            markArborea() { return this.perform(markArborea); },
+            leaveArborea() { return this.perform(leaveArborea); },
             beastCure() { return this.perform(removeSelectedBeastCurses); }
         }
     };

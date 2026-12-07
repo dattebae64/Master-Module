@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {bytopiaEligible, hasDissonance, parseAlignment, planeGroups, writeAlignment} from "../scripts/planar-effects/alignments.js";
 import {curseDescription, grantHunter, isBeast, mayRepeatBeastSave} from "../scripts/planar-effects/beastlands.js";
-import {bytopiaTransition, dispelOuterEffects, elysiumOutcome, trackBytopia} from "../scripts/planar-effects/outer-effects.js";
+import {arboreaOutcome, arboreaVisit, bytopiaTransition, dispelOuterEffects, elysiumOutcome, trackBytopia} from "../scripts/planar-effects/outer-effects.js";
 
 const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
 const localize = key => key.split(".").reduce((bundle, part) => bundle?.[part], translations);
@@ -81,18 +81,20 @@ test("Bytopia renames a consolidated effect and Dispel restores the exact previo
 test("Elysium removes temporary compulsion on another rest while preserving prior failures", () => {
     assert.equal(elysiumOutcome({effects: []}, true)[0].data[0].name, "Подавляющая радость I");
     const {actor, effect} = actorWithEffect({kind: "elysium", failures: 1});
-    assert.deepEqual(elysiumOutcome(actor, false)[0].updates[0], {_id: effect.id, disabled: true});
-    effect.disabled = true;
-    const second = elysiumOutcome(actor, true)[0].updates[0];
+    const [history, removal] = elysiumOutcome(actor, false);
+    assert.equal(history.updates[0]["flags.master-module.elysiumFailures"], 1);
+    assert.deepEqual(removal.ids, [effect.id]);
+    actor.effects = [];
+    actor.getFlag = (_scope, key) => history.updates[0][`flags.master-module.${key}`];
+    const second = elysiumOutcome(actor, true)[0].data[0];
     assert.equal(second.name, "Подавляющая радость II");
-    assert.equal(second.disabled, false);
     const atTwo = actorWithEffect({kind: "elysium", failures: 2}).actor;
     const third = elysiumOutcome(atTwo, true)[0].updates[0];
     assert.equal(third.name, "Абсолютная подавляющая радость");
     assert.match(third.description, /Вы не хотите покидать Элизиум! Здесь ведь так классно!/);
     const atThree = actorWithEffect({kind: "elysium", failures: 3}).actor;
     assert.deepEqual(elysiumOutcome(atThree, false), []);
-    assert.equal(dispelOuterEffects(atThree)[0].action, "delete");
+    assert.equal(dispelOuterEffects(atThree).at(-1).action, "delete");
 });
 
 test("Beastlands recognizes Beast and Animal NPCs and stops recovery saves at the third failure", () => {
@@ -125,4 +127,17 @@ test("Hunter's Paradise grants the three matching skill advantages without dupli
     assert.deepEqual(effects[0].system.changes, ["prc", "sur", "ani"].map(skill => ({
         key: `system.skills.${skill}.roll.mode`, type: "add", value: "1"
     })));
+});
+
+test("Arborea counts complete days and applies disadvantage only to ability checks", () => {
+    assert.deepEqual(arboreaVisit(0, 0), {days: 0, dc: 5});
+    assert.deepEqual(arboreaVisit(100, 100 + 3 * 86400 - 1), {days: 2, dc: 7});
+    const {actor, effect} = actorWithEffect({kind: "arborea", dc: 7});
+    const change = arboreaOutcome({effects: []}, true, {dc: 7})[0].data[0];
+    assert.match(change.description, /Вы остро тоскуете по Арборее/);
+    assert.deepEqual(change.system.changes, [{key: "system.rolls.ability.check.mode", type: "add", value: "-1"}]);
+    assert.deepEqual(arboreaOutcome(actor, true, {effectId: effect.id}), []);
+    assert.deepEqual(arboreaOutcome(actor, false, {effectId: "older-effect"}), []);
+    assert.deepEqual(arboreaOutcome(actor, false, {effectId: effect.id})[0].ids, [effect.id]);
+    assert.deepEqual(dispelOuterEffects(actor)[0].ids, [effect.id]);
 });

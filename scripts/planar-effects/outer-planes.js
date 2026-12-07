@@ -2,20 +2,22 @@ import {Constants as C, localize} from "../requests/constants.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
 import {grantHunter, isBeast, mayRepeatBeastSave, registerBeastlands, repeatBeastSave, restoreBeastForm, startBeastCurse} from "./beastlands.js";
 import {
-    commitPlanarUpdates, dispelOuterEffects, effectState, elysiumOutcome, exhaustionIncrease, imposeBytopia,
-    lesserRestoration, planarEffect, startBytopiaTimer, syncCelestiaBless, trackBytopia
+    arboreaOutcome, arboreaVisit, commitPlanarUpdates, dispelOuterEffects, effectState, elysiumOutcome, exhaustionIncrease, imposeBytopia,
+    lesserRestoration, planarEffect, startExistingBytopiaTimer, syncCelestiaBless, trackBytopia
 } from "./outer-effects.js";
-import {flag, format, label, report, sceneEffects, viewedScene} from "./state.js";
+import {flag, format, label, report, sceneEffects, setSceneEffect, viewedScene} from "./state.js";
 
 const requestHandler = `${C.ID}.outerPlanes`;
 const resultFlag = "outerPlanarResult";
-const dc = 10;
+const defaultDC = 10;
+const saveDC = data => data.dc ?? defaultDC;
 const tests = {
     dissonance: {ability: "con", eligible: hasDissonance},
     bytopia: {ability: "wis", eligible: bytopiaEligible},
     elysium: {ability: "wis", eligible: () => true},
     beastTransform: {ability: "cha"},
-    beastRecovery: {ability: "cha"}
+    beastRecovery: {ability: "cha"},
+    arboreaLonging: {ability: "cha", eligible: () => true}
 };
 const beastSaves = new Set(["beastTransform", "beastRecovery"]);
 const breakEnchantment = new Set(["eBbyE0du7mEJWDbZ", "5nYzFGATnggEH6oq"]);
@@ -83,7 +85,7 @@ function ownerRecipient(actor, users = activePlayers()) {
 async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
     if (!pairs.length) return;
     const {ability} = tests[kind];
-    const description = format("outer.savePrompt", {ability: game.i18n.localize(CONFIG.DND5E.abilities[ability].label), dc});
+    const description = format("outer.savePrompt", {ability: game.i18n.localize(CONFIG.DND5E.abilities[ability].label), dc: saveDC(details)});
     const gms = allUsers().filter(user => user.isGM).map(user => user.id);
     await CONFIG.ChatMessage.documentClass.createDocuments(pairs.map(({actor, user}) => ({
         ...(requestId ? {_id: requestId} : {}),
@@ -126,8 +128,8 @@ export async function checkDissonance(scene = viewedScene()) {
     ui.notifications.info(format("outer.dissonanceChecked", {checked: actors.length, count: matches.length, unknown}));
 }
 
-export async function requestPlayerSaves(kind, scene = viewedScene()) {
-    if (!game.user.isGM || !scene || !["bytopia", "elysium"].includes(kind)) return;
+export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
+    if (!game.user.isGM || !scene || !["bytopia", "elysium", "arboreaLonging"].includes(kind)) return;
     const pairs = new Map();
     for (const user of activePlayers()) {
         const actor = user.character;
@@ -135,9 +137,31 @@ export async function requestPlayerSaves(kind, scene = viewedScene()) {
             pairs.set(actor.uuid, {actor, user});
         }
     }
-    if (!pairs.size) return ui.notifications.info(text("noRecipients"));
-    await postSaves(kind, [...pairs.values()], scene);
+    if (!pairs.size) {
+        ui.notifications.info(text("noRecipients"));
+        return 0;
+    }
+    await postSaves(kind, [...pairs.values()], scene, details);
     ui.notifications.info(format("outer.savesRequested", {count: pairs.size}));
+    return pairs.size;
+}
+
+export async function markArborea(scene = viewedScene()) {
+    if (!game.user.isGM || !scene) return;
+    const start = sceneEffects(scene).arboreaStarted;
+    const now = currentWorldTime();
+    if (typeof start !== "number") await setSceneEffect(scene, "arboreaStarted", now);
+    ui.notifications.info(format("outer.arboreaVisit", arboreaVisit(start ?? now, now)));
+}
+
+export async function leaveArborea(scene = viewedScene()) {
+    if (!game.user.isGM || !scene) return;
+    const start = sceneEffects(scene).arboreaStarted;
+    if (typeof start !== "number") return ui.notifications.warn(text("arboreaStartFirst"));
+    const {dc} = arboreaVisit(start, currentWorldTime());
+    if (await requestPlayerSaves("arboreaLonging", scene, {dc})) {
+        await setSceneEffect(scene, "arboreaStarted", null);
+    }
 }
 
 function verifyRecipient(actor, request, data) {
@@ -162,7 +186,7 @@ async function recordRoll(actor, request, data, event) {
     const {ability} = tests[data.kind];
     const speaker = CONFIG.ChatMessage.documentClass.getSpeaker({actor});
     const rollMode = "gmroll";
-    const [roll] = await actor.rollSavingThrow({ability, target: dc, event}, {}, {create: false, rollMode}) ?? [];
+    const [roll] = await actor.rollSavingThrow({ability, target: saveDC(data), event}, {}, {create: false, rollMode}) ?? [];
     if (!Number.isFinite(roll?.total)) return;
     const message = await CONFIG.Dice.D20Roll.toMessage([roll], {
         speaker, flavor: request.flavor, type: "save", system: {ability},
@@ -184,8 +208,9 @@ async function resolveSave(actor, request, data, {event} = {}) {
             return;
         }
         if (!result || result.getFlag("dnd5e", "requestResult")) return result;
-        const failed = result.rolls[0].total < dc;
+        const failed = result.rolls[0].total < saveDC(data);
         let updates = [];
+        if (data.kind === "arboreaLonging") updates = arboreaOutcome(actor, failed, {...data, dc: saveDC(data)});
         if (data.kind === "elysium") updates = elysiumOutcome(actor, failed);
         if (data.kind === "bytopia" && failed) updates = await imposeBytopia(actor, data.sceneId);
         if (data.kind === "dissonance" && failed) updates = await exhaustionIncrease(actor);
@@ -219,8 +244,8 @@ function processBeastResult(result) {
         if (!Number.isFinite(total)) return;
         const actor = fromUuidSync(mark.actorUuid, {strict: false});
         if (isCreature(actor) && actor.testUserPermission(owner, "OWNER")) {
-            if (data.kind === "beastTransform" && total < dc) await startBeastCurse(actor, request, data);
-            if (data.kind === "beastRecovery") await repeatBeastSave(actor, request.id, total < dc);
+            if (data.kind === "beastTransform" && total < defaultDC) await startBeastCurse(actor, request, data);
+            if (data.kind === "beastRecovery") await repeatBeastSave(actor, request.id, total < defaultDC);
         }
         await result.setFlag("dnd5e", "requestResult", {actorUuid: mark.actorUuid, requestId: request.id});
     }).catch(report);
@@ -245,6 +270,7 @@ export async function applyCelestia(scene = viewedScene()) {
     if (!game.user.isGM || !scene) return;
     const actors = selectCreatures();
     if (!actors.length) return;
+    if (sceneEffects(scene).celestiaOff) await setSceneEffect(scene, "celestiaOff", false);
     const matches = actors.filter(actor => isGood(parseAlignment(characterAlignment(actor))));
     for (const actor of matches) await syncCelestiaBless(actor, scene.id, {inside: true, manual: planeOf(scene) !== "mount-celestia"});
     ui.notifications.info(format("outer.blessApplied", {count: matches.length}));
@@ -254,16 +280,17 @@ function bytopiaLocation(scene, state) {
     return planeOf(scene) === "bytopia" || (scene?.id === state.sceneId && planeOf(scene) === undefined);
 }
 
-export async function consolidateBytopia(scene = viewedScene()) {
+export async function removeCelestia(scene = viewedScene()) {
     if (!game.user.isGM || !scene) return;
-    const actors = selectCreatures();
-    if (!actors.length) return;
-    let count = 0;
-    for (const actor of actors) {
-        const effect = planarEffect(actor, "bytopia");
-        if (effect && bytopiaLocation(scene, effectState(effect)) && await startBytopiaTimer(actor, currentWorldTime())) count++;
+    await setSceneEffect(scene, "celestiaOff", true);
+    await maintenance;
+    for (const actor of worldCreatures()) {
+        const effect = planarEffect(actor, "celestia");
+        if (effect && (effectState(effect).sceneId === scene.id || onScene(actor, scene)
+            || (scene === game.scenes.active && partyActor(actor)))) {
+            await syncCelestiaBless(actor, scene.id, {inside: false, off: true});
+        }
     }
-    ui.notifications.info(format("outer.timersStarted", {count}));
 }
 
 export async function dispelSelected() {
@@ -294,6 +321,8 @@ async function longRest(actor, config) {
     const recipient = game.user.isGM ? ownerRecipient(actor) : game.user;
     const pairs = [{actor, user: recipient}];
     if (mayRepeatBeastSave(actor)) await postSaves("beastRecovery", pairs, scene);
+    const longing = planarEffect(actor, "arborea");
+    if (longing) await postSaves("arboreaLonging", pairs, scene, {dc: effectState(longing).dc, effectId: longing.id});
     if (!scene) return;
     const plane = planeOf(scene);
     if (eligible("dissonance", actor, scene)) await postSaves("dissonance", pairs, scene);
@@ -317,13 +346,25 @@ async function maintainActor(actor, active, now, timersOnly) {
     const bytopia = planarEffect(actor, "bytopia");
     if (bytopia) {
         const scene = trackLocation(actor, effectState(bytopia).sceneId, active);
-        await commitPlanarUpdates(trackBytopia(actor, bytopia, bytopiaLocation(scene, effectState(bytopia)), now));
+        const inside = bytopiaLocation(scene, effectState(bytopia));
+        const updates = trackBytopia(actor, bytopia, inside, now);
+        if (updates.length) await commitPlanarUpdates(updates);
+        else if (inside) await startExistingBytopiaTimer(bytopia, now);
     }
     if (timersOnly) return;
     const bless = planarEffect(actor, "celestia");
     const scene = trackLocation(actor, bless && effectState(bless).sceneId, active);
     const inside = planeOf(scene) === "mount-celestia";
-    if (bless || inside) await syncCelestiaBless(actor, scene?.id, {inside});
+    const origin = bless && game.scenes.get(effectState(bless).sceneId);
+    const off = (scene && sceneEffects(scene).celestiaOff) || (origin && effectState(bless)?.manual && sceneEffects(origin).celestiaOff);
+    if (bless || (inside && !off)) await syncCelestiaBless(actor, scene?.id, {inside, off});
+}
+
+function worldCreatures() {
+    return uniqueActors([
+        ...game.actors.values(),
+        ...[...game.scenes.values()].flatMap(scene => scene.tokens.filter(token => !token.actorLink).map(token => token.actor))
+    ]);
 }
 
 function maintain({actor, scene: updateScene, timersOnly = false} = {}) {
@@ -332,13 +373,10 @@ function maintain({actor, scene: updateScene, timersOnly = false} = {}) {
     const active = game.scenes.active;
     maintenance = maintenance.then(async () => {
         if (game.users.activeGM !== game.user) return;
-        const actors = actor ? uniqueActors([actor]) : uniqueActors([
-            ...game.actors.values(),
-            ...[...game.scenes.values()].flatMap(scene => scene.tokens.filter(token => !token.actorLink).map(token => token.actor))
-        ]);
+        const actors = actor ? uniqueActors([actor]) : worldCreatures();
         for (const target of actors) {
             if (updateScene && updateScene !== active && planeOf(updateScene) === "mount-celestia"
-                && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
+                && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
                 await syncCelestiaBless(target, updateScene.id, {inside: true});
             }
             await maintainActor(target, active, now, timersOnly);
@@ -375,7 +413,8 @@ export function registerOuterPlanes() {
     Hooks.on("updateWorldTime", () => { maintain({timersOnly: true}); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        if ("active" in changes || plane !== undefined) maintain({scene});
+        if ("active" in changes || plane !== undefined
+            || foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.celestiaOff`) !== undefined) maintain({scene});
     });
     for (const hook of ["createToken", "updateToken"]) {
         Hooks.on(hook, token => { if (isCreature(token.actor)) maintain({actor: token.actor, scene: token.parent}); });

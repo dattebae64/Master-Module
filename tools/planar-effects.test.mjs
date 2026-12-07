@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {averageTerms, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
+import {arboreaPhase, arboreaShapes} from "../scripts/planar-effects/arborea-lighting.js";
+import {averageTerms, finalizeAverageDamage, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
 class NumericTerm {
@@ -64,6 +65,37 @@ test("Mechanus restores evaluated dice for the damage card while keeping the bon
     assert.equal(roll.terms[1], bonus);
     assert.equal(roll.terms[0].total + bonus.total, roll.total);
     assert.equal(roll.options.masterModuleAverageDice, undefined);
+});
+
+test("Mechanus rounds down after summing and keeps that result in the regrouped damage terms", () => {
+    class OperatorTerm { constructor(data) { Object.assign(this, data); } }
+    for (const [count, unrounded, expected] of [[1, 10.5, 10], [2, 16, 16]]) {
+        const terms = averageTerms([new DiceTerm(count, 10, [], "fire"), new NumericTerm({number: 5})], api);
+        const roll = {terms, _total: unrounded, get total() { return this._total; }, options: {}, resetFormula() {}};
+        const termClasses = {Die, NumericTerm, OperatorTerm};
+        finalizeAverageDamage(roll, termClasses);
+        finalizeAverageDamage(roll, termClasses);
+        assert.equal(roll.total, expected);
+        assert.equal(roll.terms[0].results[0].result, 5.5);
+        const regrouped = roll.terms.reduce((total, term, index) => {
+            if (term instanceof OperatorTerm) return total;
+            return total + (roll.terms[index - 1]?.operator === "-" ? -term.total : term.total);
+        }, 0);
+        assert.equal(regrouped, expected);
+    }
+});
+
+test("Arborea rotates a sharp boundary and switches whole scenes at 06:00 and 18:00", () => {
+    const rect = {x: 100, y: 200, width: 400, height: 200};
+    const midnight = arboreaShapes(rect, arboreaPhase(0));
+    assert.deepEqual(midnight.day[0].points, [100, 200, 500, 200, 500, 300, 100, 300]);
+    assert.deepEqual(midnight.night[0].points, [500, 300, 500, 400, 100, 400, 100, 300]);
+    const dawn = arboreaShapes(rect, arboreaPhase(21600));
+    assert.ok(dawn.day[0].points.filter((_, i) => i % 2 === 0).every(x => x >= 300));
+    assert.deepEqual(arboreaShapes(rect, arboreaPhase(86400)), midnight);
+    assert.equal(arboreaPhase(-21600), 0.75);
+    assert.deepEqual([21599, 21600, 64799, 64800].map(time =>
+        arboreaShapes(rect, arboreaPhase(time), true).day.length), [0, 1, 1, 0]);
 });
 
 test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {

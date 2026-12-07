@@ -133,6 +133,33 @@
                         {{/if}}
                     </section>
                 {{/if}}
+                {{#if pane.arborea}}
+                    <section class="pe-section">
+                        <h3>{{localize "master-module.planarEffects.arboreaLight.title"}}</h3>
+                        {{#if pane.onScene}}
+                            <div class="pe-actions">
+                                <button type="button" data-action="arboreaLegacy" aria-pressed="{{#if pane.arboreaModern}}false{{else}}true{{/if}}">Legacy</button>
+                                <button type="button" data-action="arboreaModern" aria-pressed="{{pane.arboreaModern}}">Modern</button>
+                            </div>
+                            {{#if pane.arboreaModern}}
+                                <div class="pe-actions">
+                                    <span class="pe-arborea-dial" style="--pe-arborea-angle: {{pane.arboreaAngle}}deg" aria-hidden="true"></span>
+                                    <span>{{localize "master-module.planarEffects.arboreaLight.clock"}} {{pane.arboreaClock}}</span>
+                                </div>
+                                <label class="pe-field">
+                                    <span>{{localize "master-module.planarEffects.arboreaLight.view"}}</span>
+                                    <select name="arboreaLightView">
+                                        <option value="border">{{localize "master-module.planarEffects.arboreaLight.border"}}</option>
+                                        <option value="whole" {{#if pane.arboreaWhole}}selected{{/if}}>{{localize "master-module.planarEffects.arboreaLight.whole"}}</option>
+                                    </select>
+                                </label>
+                                <p>{{localize "master-module.planarEffects.arboreaLight.hint"}}</p>
+                            {{/if}}
+                        {{else}}
+                            <p>{{localize "master-module.planarEffects.arboreaLight.choosePlane"}}</p>
+                        {{/if}}
+                    </section>
+                {{/if}}
                 {{#if pane.outlands}}
                     <section class="pe-section pe-outlands">
                         <h3>{{localize "master-module.planarEffects.layout.passiveRules"}}</h3>

@@ -103,12 +103,24 @@ function averageDamage(wrapped, ...args) {
     const showDice = Boolean(this.options.masterModuleAverageDice?.length);
     const result = wrapped(...args);
     if (!showDice) return result;
-    const finish = roll => {
-        // Round the damage total once, after adding the dice together and applying flat bonuses.
-        if (Number.isFinite(roll._total)) roll._total = Math.floor(roll._total);
-        return restoreAverageDice(roll, foundry.dice.terms);
-    };
+    const finish = roll => finalizeAverageDamage(roll, foundry.dice.terms);
     return result instanceof Promise ? result.then(finish) : finish(result);
+}
+
+export function finalizeAverageDamage(roll, terms) {
+    const total = roll.total;
+    restoreAverageDice(roll, terms);
+    if (!Number.isFinite(total)) return roll;
+    const rounded = Math.floor(total);
+    if (rounded !== total) {
+        // D&D and Midi rebuild damage rolls from their terms, ignoring the cached total.
+        const flavor = roll.terms.findLast(term => term.options?.flavor)?.options.flavor;
+        roll.terms.push(new terms.OperatorTerm({operator: "-"}),
+            new terms.NumericTerm({number: total - rounded, options: flavor ? {flavor} : {}}));
+        roll.resetFormula();
+    }
+    roll._total = rounded;
+    return roll;
 }
 
 function renderAverageDice(message, html) {

@@ -1,0 +1,70 @@
+<section class="master-settings-body">
+    <details>
+        <summary>Why Not Working</summary>
+        <p>{{localize "master-module.troubleshooter.moduleHint"}}</p>
+    </details>
+    <section class="cat-id-fixer">
+        <h2>CAT ID Fixer</h2>
+        {{#if legacy}}
+            <p>{{localize "master-module.troubleshooter.hint"}}</p>
+            {{#unless canLookup}}
+                <p>{{#if catActive}}{{localize "master-module.troubleshooter.catUnavailable"}}{{else}}{{localize "master-module.troubleshooter.catOff"}}{{/if}}</p>
+            {{/unless}}
+            <label>
+                {{localize "master-module.troubleshooter.actor"}}
+                <select name="actor">
+                    <option value="">{{localize "master-module.troubleshooter.chooseActor"}}</option>
+                    {{#each actors}}
+                        <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+                    {{/each}}
+                </select>
+            </label>
+            <button type="button" data-action="scan" {{#unless canScan}}disabled{{/unless}}>
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                {{localize "master-module.troubleshooter.scan"}}
+            </button>
+            {{#if scanned}}
+                {{#if incomplete}}<p role="status">{{localize "master-module.troubleshooter.catalogIncomplete"}}</p>{{/if}}
+                {{#if rows}}
+                    <div class="cat-id-results" tabindex="0" role="region" aria-label="CAT ID Fixer">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">{{localize "master-module.troubleshooter.select"}}</th>
+                                    <th scope="col">{{localize "master-module.troubleshooter.item"}}</th>
+                                    <th scope="col">{{localize "master-module.troubleshooter.current"}}</th>
+                                    <th scope="col">{{localize "master-module.troubleshooter.proposed"}}</th>
+                                    <th scope="col">{{localize "master-module.troubleshooter.status"}}</th>
+                                    {{#if canLookup}}<th scope="col">{{localize "master-module.troubleshooter.automations"}}</th>{{/if}}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {{#each rows}}
+                                    <tr>
+                                        <td>
+                                            {{#if selectable}}
+                                                <input type="checkbox" name="item" value="{{id}}" aria-label="{{localize 'master-module.troubleshooter.select'}} {{name}}">
+                                            {{else}}—{{/if}}
+                                        </td>
+                                        <th scope="row">{{name}}</th>
+                                        <td><code>{{#if current}}{{current}}{{else}}—{{/if}}</code></td>
+                                        <td><code>{{#if proposed}}{{proposed}}{{else}}—{{/if}}</code></td>
+                                        <td>{{statusText}}{{#if source}}<small>{{source}}</small>{{/if}}</td>
+                                        {{#if ../canLookup}}<td>{{#if showCount}}{{automations}}{{else}}—{{/if}}</td>{{/if}}
+                                    </tr>
+                                {{/each}}
+                            </tbody>
+                        </table>
+                    </div>
+                    <button type="button" data-action="apply" disabled>
+                        {{localize "master-module.troubleshooter.apply"}}
+                    </button>
+                {{else}}
+                    <p role="status">{{localize "master-module.troubleshooter.empty"}}</p>
+                {{/if}}
+            {{/if}}
+        {{else}}
+            <p>{{localize "master-module.troubleshooter.legacyOnly"}}</p>
+        {{/if}}
+    </section>
+</section>

@@ -1,0 +1,155 @@
+import {onComponentSetup} from "../module-selector.js";
+import {Constants as C, ROOT, localize} from "../requests/constants.js";
+import {placeSettingsWindow} from "../window-position.js";
+import {confirmIdentifierUpdates, readLegacyCatalog, scanActor} from "./cat-id-fixer.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
+const title = `${C.ID}.troubleshooter.title`;
+const icon = "fa-solid fa-stethoscope";
+const label = key => localize(`troubleshooter.${key}`);
+const isLegacy = () => game.system.id === "dnd5e" && game.settings.get("dnd5e", "rulesVersion") === "legacy";
+const canEdit = actor => game.user.isGM && isLegacy() && (!actor || actor.canUserModify(game.user, "update"));
+const isCharacter = actor => ["character", "npc"].includes(actor?.type);
+
+function actorChoices() {
+    const world = [...game.actors.values()].filter(isCharacter).map(actor => ({uuid: actor.uuid, name: actor.name}));
+    world.sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
+    const tokens = (globalThis.canvas?.tokens?.controlled ?? []).filter(token => isCharacter(token.actor))
+        .map(token => ({uuid: token.actor.uuid, name: token.name, preferred: true}));
+    return [...new Map([...world, ...tokens].map(choice => [choice.uuid, choice])).values()];
+}
+
+function catLookup() {
+    if (!game.modules.get("cat")?.active) return undefined;
+    const automation = globalThis.cat?.utils?.automationUtils;
+    if (typeof automation?.getAvailableAutomations !== "function") return undefined;
+    return item => automation.getAvailableAutomations(item);
+}
+
+export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+        id: "master-module-troubleshooter",
+        classes: ["master-settings-menu", "master-troubleshooter"],
+        position: {width: 750, height: "auto"},
+        window: {title, icon, resizable: true},
+        actions: {
+            scan() { return this.scan(); },
+            apply() { return this.apply(); }
+        }
+    };
+
+    static PARTS = {body: {template: `${ROOT}/templates/troubleshooter.hbs`, scrollable: [".cat-id-results"]}};
+
+    actorUuid;
+    preview;
+    busy = false;
+
+    async render(...args) {
+        if (!game.user.isGM) return this;
+        return super.render(...args);
+    }
+
+    async _prepareContext() {
+        const legacy = isLegacy();
+        const actors = legacy ? actorChoices() : [];
+        this.actorUuid ??= actors.find(choice => choice.preferred)?.uuid ?? "";
+        const preview = this.preview?.actorUuid === this.actorUuid ? this.preview : undefined;
+        return {
+            legacy, catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
+            actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
+            canScan: legacy && actors.some(actor => actor.uuid === this.actorUuid),
+            scanned: Boolean(preview), incomplete: preview?.incomplete,
+            rows: preview?.rows.map(row => ({
+                ...row, selectable: row.status === "match", statusText: label(`statuses.${row.status}`),
+                showCount: row.automations !== null
+            }))
+        };
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        placeSettingsWindow(this);
+        const root = this.element;
+        root.querySelector('[name="actor"]')?.addEventListener("change", event => {
+            if (this.busy) return;
+            this.actorUuid = event.target.value;
+            this.preview = undefined;
+            this.render().catch(error => this.report(error));
+        });
+        const apply = root.querySelector('[data-action="apply"]');
+        for (const input of root.querySelectorAll('[name="item"]')) {
+            input.addEventListener("change", () => {
+                apply.disabled = !root.querySelector('[name="item"]:checked');
+            });
+        }
+    }
+
+    async load(actorUuid) {
+        const actor = await foundry.utils.fromUuid(actorUuid);
+        if (!isCharacter(actor) || !canEdit(actor)) return {};
+        const catalog = await readLegacyCatalog(game.packs.values());
+        return {actor, actorUuid, incomplete: catalog.incomplete, rows: scanActor(actor, catalog, catLookup())};
+    }
+
+    async scan() {
+        if (this.busy || !canEdit() || !this.actorUuid) return;
+        const actorUuid = this.actorUuid;
+        return this.run(async () => {
+            this.preview = undefined;
+            const preview = await this.load(actorUuid);
+            if (!preview.actor) ui.notifications.warn(label("stale"));
+            else this.preview = preview;
+        });
+    }
+
+    async apply() {
+        if (this.busy || !canEdit() || !this.preview || this.preview.actorUuid !== this.actorUuid) return;
+        const {actorUuid, rows} = this.preview;
+        const selected = new Set([...this.element.querySelectorAll('[name="item"]:checked')].map(input => input.value));
+        return this.run(async () => {
+            const result = await confirmIdentifierUpdates({
+                preview: rows, selected, reload: () => this.load(actorUuid), canEdit,
+                confirm: count => DialogV2.confirm({
+                    window: {title: label("confirmTitle")},
+                    content: game.i18n.format(`${C.ID}.troubleshooter.confirmBody`, {count}),
+                    modal: true,
+                    rejectClose: false
+                })
+            });
+            if (result === "cancelled") return false;
+            if (result === "updated") ui.notifications.info(label("updated"));
+            else ui.notifications.warn(label("stale"));
+            this.preview = undefined;
+            const preview = await this.load(actorUuid);
+            if (preview.actor) this.preview = preview;
+        });
+    }
+
+    async run(action) {
+        this.busy = true;
+        const controls = [...this.element.querySelectorAll(".cat-id-fixer :is(select, button, input):enabled")];
+        for (const control of controls) control.disabled = true;
+        let refresh = true;
+        try {
+            refresh = await action() !== false;
+        } catch (error) {
+            this.report(error);
+            this.preview = undefined;
+        } finally {
+            this.busy = false;
+            for (const control of controls) control.disabled = false;
+            if (refresh && this.rendered) await this.render();
+        }
+    }
+
+    report(error) {
+        console.error(`${C.ID} | Troubleshooter`, error);
+        ui.notifications.error(label("failed"));
+    }
+}
+
+onComponentSetup("whyNotWorking", () => {
+    game.settings.registerMenu(C.ID, "troubleshooter", {
+        name: title, label: `${C.ID}.menus.open`, icon, type: TroubleshooterApp, restricted: true
+    });
+});

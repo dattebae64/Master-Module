@@ -14,3 +14,16 @@
   overflow-y: auto;
   padding-inline-end: 4px;
 }
+
+.master-troubleshooter .cat-id-fixer {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.master-troubleshooter .cat-id-fixer :is(h2, p) { margin: 0; }
+.master-troubleshooter .cat-id-fixer select { width: 100%; }
+.master-troubleshooter .cat-id-results { max-height: 50vh; overflow: auto; }
+.master-troubleshooter .cat-id-results th[scope="row"] { font-weight: 600; }
+.master-troubleshooter .cat-id-results td { vertical-align: top; }
+.master-troubleshooter .cat-id-results small { display: block; overflow-wrap: anywhere; }

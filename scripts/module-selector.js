@@ -14,7 +14,7 @@ const components = {
     planarPortals: "planarPortals.title",
     planarEffects: "planarEffects.title",
     tokenFlip: "tokenFlip.title",
-    whyNotWorking: "whyNotWorking.title"
+    whyNotWorking: "troubleshooter.title"
 };
 
 function preferences() {

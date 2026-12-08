@@ -295,6 +295,37 @@
             "conflict": "The saved appearances have changed. Reopen Token Flip to load the latest settings.",
             "failed": "Could not save appearances or flip the token."
         },
+        "troubleshooter": {
+            "title": "Troubleshooter",
+            "moduleHint": "In Manage Modules, hover over a disabled module to see what is blocking activation.",
+            "hint": "Scan embedded items against D&D 5e and CPR compendiums for the 2014 rules. The scan reads the sheet. Only selected identifiers can be changed after confirmation.",
+            "legacyOnly": "CAT ID Fixer is available in D&D 5e worlds using the Legacy (2014) rules.",
+            "catOff": "CAT is inactive or absent. Compendium matching is available. CAT automation detection is unavailable.",
+            "catUnavailable": "This version of CAT does not expose the automation lookup, or CAT has not finished starting.",
+            "actor": "Character",
+            "chooseActor": "Choose a character",
+            "scan": "Scan sheet",
+            "select": "Select",
+            "item": "Sheet entry",
+            "current": "Current ID",
+            "proposed": "Proposed ID",
+            "status": "Match status",
+            "automations": "CAT matches",
+            "empty": "This sheet has no supported entries with an identifier field.",
+            "catalogIncomplete": "Some compendium indexes could not be read. Name-based fixes require a complete search.",
+            "apply": "Apply selected IDs",
+            "confirmTitle": "Confirm identifier changes",
+            "confirmBody": "<p>Change <code>system.identifier</code> on the {count} selected sheet entries?</p>",
+            "updated": "Selected identifiers updated. The sheet was scanned again.",
+            "stale": "The character or match data changed. Review the scan before applying changes.",
+            "failed": "The scan or update could not be completed. See the Foundry console for details.",
+            "statuses": {
+                "match": "Verified match · 2014", "correct": "Already correct",
+                "ambiguous": "Ambiguous match", "unknown": "No match",
+                "edition": "Different rules edition", "unverifiedEdition": "Entry edition unverified",
+                "unverified": "Insufficient matching evidence", "incomplete": "Incomplete compendium search"
+            }
+        },
         "whyNotWorking": {
             "title": "Why Not Working",
             "missingModule": "“{title}” requires the {dependency} module. It is missing.",

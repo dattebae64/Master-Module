@@ -9,3 +9,4 @@ import "./planar-portals/app.js";
 import "./planar-effects/app.js";
 import "./token-flip/app.js";
 import "./why-not-working.js";
+import "./troubleshooter/app.js";

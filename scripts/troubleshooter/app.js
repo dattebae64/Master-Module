@@ -13,12 +13,12 @@ const canEdit = actor => game.user.isGM && isLegacy() && (!actor || actor.canUse
 const cprVersion = () => game.modules.get("chris-premades")?.version;
 const isCharacter = actor => ["character", "npc"].includes(actor?.type);
 
-function actorChoices() {
+function actorChoices(sheetActor) {
     const world = [...game.actors.values()].filter(isCharacter).map(actor => ({uuid: actor.uuid, name: actor.name}));
     world.sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
     const tokens = (globalThis.canvas?.tokens?.controlled ?? []).filter(token => isCharacter(token.actor))
         .map(token => ({uuid: token.actor.uuid, name: token.name, preferred: true}));
-    return [...new Map([...world, ...tokens].map(choice => [choice.uuid, choice])).values()];
+    return [...new Map([...world, ...tokens, ...(sheetActor ? [{uuid: sheetActor.uuid, name: sheetActor.name}] : [])].map(choice => [choice.uuid, choice])).values()];
 }
 
 function catLookup() {
@@ -53,6 +53,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
     static PARTS = {body: {template: `${ROOT}/templates/troubleshooter.hbs`, scrollable: [".cat-id-results"]}};
 
     actorUuid;
+    sheetActor;
     preview;
     busy = false;
 
@@ -63,7 +64,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
 
     async _prepareContext() {
         const legacy = isLegacy();
-        const actors = legacy ? actorChoices() : [];
+        const actors = legacy ? actorChoices(this.sheetActor) : [];
         this.actorUuid ??= actors.find(choice => choice.preferred)?.uuid ?? "";
         const preview = this.preview?.actorUuid === this.actorUuid ? this.preview : undefined;
         return {
@@ -174,7 +175,35 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
     }
 }
 
+const sheetApps = new WeakMap();
+
+function addActorSheetControl(sheet, controls) {
+    const actor = sheet.actor ?? sheet.document;
+    if (!isCharacter(actor) || !canEdit(actor) || actor.pack) return;
+    controls.push({
+        action: "masterModuleCatIdFixer",
+        icon: "fa-solid fa-magnifying-glass",
+        label: "CAT ID Fixer",
+        onClick: async () => {
+            if (!canEdit(actor)) return;
+            let app = sheetApps.get(actor);
+            if (!app) {
+                app = new TroubleshooterApp({id: `master-module-id-fixer-${actor.uuid.replaceAll(".", "-")}`});
+                app.sheetActor = actor;
+                sheetApps.set(actor, app);
+            }
+            if (app.busy) return;
+            app.actorUuid = actor.uuid;
+            app.preview = undefined;
+            await app.render({force: true});
+            app.bringToFront();
+            await app.scan();
+        }
+    });
+}
+
 onComponentSetup("whyNotWorking", () => {
+    Hooks.on("getHeaderControlsActorSheetV2", addActorSheetControl);
     game.settings.registerMenu(C.ID, "troubleshooter", {
         name: title, label: `${C.ID}.menus.open`, icon, type: TroubleshooterApp, restricted: true
     });

@@ -1,6 +1,6 @@
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {commitPlanarUpdates, createEffect, day, deleteEffect, effectFlag, effectState, planarEffect, updateEffect} from "./outer-effects.js";
-import {flag, format, isDnd5e, label, report, sceneEffects, viewedScene} from "./state.js";
+import {flag, format, isDnd5e, label, report, rollMode, rulesChanged, sceneEffects, viewedScene, worldScope} from "./state.js";
 
 const icon = `${ROOT}/assets/planar-portals/icons/limbo.png`;
 const sizes = ["tiny", "small", "medium", "large", "huge"];
@@ -24,7 +24,7 @@ export const limboMoveDistance = (total, dc) => total < dc ? 0 : 5 + total - dc;
 
 export function canUseLimbo(scene = viewedScene()) {
     return Boolean(scene && isDnd5e() && foundry.documents?.modifyBatch
-        && (game.user.isGM || sceneEffects(scene).outerPlane === "limbo"));
+        && ((game.user.isGM && !worldScope()) || sceneEffects(scene).outerPlane === "limbo"));
 }
 
 export const limboToolbarOpen = () => Boolean(toolbar?.isConnected);
@@ -283,7 +283,7 @@ async function useThought(action, event) {
         const dc = limboDC(action, choice.radius ?? choice.size);
         if (dc === undefined || (stabilize && !validAnimation(choice.animation))) return ui.notifications.warn(text("radiusInvalid"));
         const ability = "int";
-        const [roll] = await actor.rollAbilityCheck({ability, target: dc, event}, {configure: false}, {create: false}) ?? [];
+        const [roll] = await actor.rollAbilityCheck({ability, target: dc, event}, {configure: rollMode("limbo") !== "automatic"}, {create: false}) ?? [];
         if (!Number.isFinite(roll?.total) || resetId !== sceneEffects(scene).resetId || viewedScene()?.id !== scene.id
             || (stabilize && !token.object?.center)) return;
         const success = roll.total >= dc;
@@ -306,10 +306,20 @@ async function useThought(action, event) {
 
 export function registerLimbo(refresh) {
     Hooks.on("canvasTearDown", closeToolbar);
+    Hooks.on(rulesChanged, () => {
+        if (limboToolbarOpen() && sceneEffects().outerPlane !== "limbo") closeToolbar();
+        refresh();
+    });
     Hooks.on("updateScene", (scene, changes) => {
         const {resetId, outerPlane} = changes?.flags?.[C.ID]?.[flag] ?? {};
         if (scene.id === viewedScene()?.id && limboToolbarOpen()
             && (resetId || (outerPlane !== undefined && outerPlane !== "limbo") || !canUseLimbo(scene))) {
+            closeToolbar();
+            refresh();
+        }
+    });
+    Hooks.on("updateScene", (_scene, changes) => {
+        if (worldScope() && "active" in changes && limboToolbarOpen() && !canUseLimbo()) {
             closeToolbar();
             refresh();
         }

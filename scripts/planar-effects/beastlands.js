@@ -82,6 +82,17 @@ async function linkForm(from, to, {reverting = false} = {}) {
     await commitPlanarUpdates(operations);
 }
 
+export function healthyBeastData(animal) {
+    const source = animal.toObject();
+    const hp = source.system.attributes.hp;
+    const maximum = Number(hp.max) || Number(animal.system.attributes.hp.max);
+    if (!Number.isFinite(maximum) || maximum <= 0) throw new Error("The beast has no valid maximum HP");
+    source.system.attributes.hp = {...hp, max: maximum, value: maximum, temp: 0, tempmax: 0};
+    if (source.system.attributes.death) source.system.attributes.death = {success: 0, failure: 0};
+    source.effects = [];
+    return source;
+}
+
 export async function startBeastCurse(actor, request, data) {
     const priorForm = !actor.isToken && linkedForm(actor, request.id);
     if (priorForm) return linkForm(actor, priorForm);
@@ -100,14 +111,13 @@ export async function startBeastCurse(actor, request, data) {
         ?? (data.baseUuid && fromUuidSync(data.baseUuid, {strict: false}));
     if (!isBeast(animal)) throw new Error("The beast for this transformation is no longer available");
 
-    const source = animal.toObject();
-    // An encounter's wounds and conditions never become part of the beast form.
-    source.effects = [];
-    const beast = new CONFIG.Actor.documentClass(source);
+    const beast = new CONFIG.Actor.documentClass(healthyBeastData(animal));
     const state = {kind: curse, name: animal.name, failures: 1, lastRequest: request.id};
     const preset = CONFIG.DND5E.transformation.presets.polymorph.settings;
     const settings = new dnd5e.dataModels.settings.TransformationSetting({
-        ...preset, effects: [...preset.effects], keep: [...preset.keep, "mental", "languages"], transformTokens: false
+        ...preset, effects: [...preset.effects],
+        keep: [...preset.keep].filter(key => key !== "hp" && key !== "type").concat("mental", "languages"),
+        tempFormula: "", transformTokens: false
     });
     const wasToken = actor.isToken;
     if (wasToken) await token.setFlag(C.ID, pendingFlag, state);
@@ -149,7 +159,7 @@ export async function repeatBeastSave(actor, requestId, failed) {
 }
 
 function detectBeastDefeat(target, amount, changes, options) {
-    if (!options || !amount || !isBeast(target) || !(target.system.attributes.hp.value > 0) || changedHP(changes) !== 0) return;
+    if (!options || options.midiUndo || !amount || !isBeast(target) || !(target.system.attributes.hp.value > 0) || changedHP(changes) !== 0) return;
     const {scene, source, targetToken: token} = damageSource(target, options);
     if (!scene || !sceneEffects(scene).beastTransform) return;
     if (!source || !["character", "npc"].includes(source.type) || source.uuid === target.uuid
@@ -187,7 +197,7 @@ export function registerBeastlands(onDefeat) {
     function attachDefeat(target, changes, options) {
         if (!target) return;
         const defeat = pending.get(target.uuid);
-        if (defeat && (changes["system.attributes.hp.value"] ?? foundry.utils.getProperty(changes, "system.attributes.hp.value")) === 0) {
+        if (defeat && changedHP(changes) === 0) {
             options.masterModuleBeastDefeat = defeat;
             pending.delete(target.uuid);
         }
@@ -199,7 +209,7 @@ export function registerBeastlands(onDefeat) {
     }
     Hooks.on("preUpdateActor", attachDefeat);
     Hooks.on("preUpdateToken", (token, changes, options) => {
-        if (!token.actorLink && changes.delta) attachDefeat(token.actor, changes.delta, options);
+        if (!token.actorLink) attachDefeat(token.actor, changes, options);
     });
     Hooks.on("updateActor", (target, _changes, options) => finishDefeat(target, options));
     Hooks.on("updateToken", (token, _changes, options) => finishDefeat(token.actor, options));

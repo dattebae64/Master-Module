@@ -36,11 +36,11 @@ test("Mechanus uses base dice averages, preserves damage types and flat bonuses,
     const bonus = new NumericTerm({number: 3, options: {}});
     const dice = [];
     const [damage, flat] = averageTerms([new DiceTerm(2, 6, ["r<3", "min6"], "fire"), bonus], api, dice);
-    assert.deepEqual(dice, [{count: 2, faces: 6, mean: 3.5}]);
+    assert.deepEqual(dice, [{count: 2, faces: 6, total: 7}]);
     assert.equal(damage.number, 7);
     assert.equal(damage.options.flavor, "fire");
     assert.equal(flat, bonus);
-    assert.equal(averageTerms([new DiceTerm(2, 8, ["kh1"], "slashing")], api)[0].number, 4.5);
+    assert.equal(averageTerms([new DiceTerm(2, 8, ["kh1"], "slashing")], api)[0].number, 4);
 });
 
 test("Mechanus averages repeated trials without turning keep-highest into additional damage", () => {
@@ -50,7 +50,7 @@ test("Mechanus averages repeated trials without turning keep-highest into additi
     const [averaged] = averageTerms([outer], api);
     assert.equal(averaged.options.flavor, "slashing");
     assert.deepEqual(averaged.roll.terms[0].modifiers, ["kh1"]);
-    assert.deepEqual(averaged.roll.terms[0].rolls.map(roll => roll.terms[0].number), [4.5, 4.5]);
+    assert.deepEqual(averaged.roll.terms[0].rolls.map(roll => roll.terms[0].number), [4, 4]);
 });
 
 test("Mechanus restores evaluated dice for the damage card while keeping the bonus and total", () => {
@@ -61,7 +61,7 @@ test("Mechanus restores evaluated dice for the damage card while keeping the bon
     assert.ok(roll.terms[0] instanceof Die);
     assert.equal(roll.terms[0].evaluated, true);
     assert.equal(roll.terms[0].options.flavor, "slashing");
-    assert.deepEqual(roll.terms[0].results, [{result: 3.5, active: true}, {result: 3.5, active: true}]);
+    assert.deepEqual(roll.terms[0].results, [{result: 3, active: true}, {result: 4, active: true}]);
     assert.equal(roll.terms[1], bonus);
     assert.equal(roll.terms[0].total + bonus.total, roll.total);
     assert.equal(roll.options.masterModuleAverageDice, undefined);
@@ -69,19 +69,21 @@ test("Mechanus restores evaluated dice for the damage card while keeping the bon
 
 test("Mechanus rounds down after summing and keeps that result in the regrouped damage terms", () => {
     class OperatorTerm { constructor(data) { Object.assign(this, data); } }
-    for (const [count, unrounded, expected] of [[1, 10.5, 10], [2, 16, 16]]) {
+    for (const [count, expected] of [[1, 10], [2, 16], [4, 27]]) {
         const terms = averageTerms([new DiceTerm(count, 10, [], "fire"), new NumericTerm({number: 5})], api);
-        const roll = {terms, _total: unrounded, get total() { return this._total; }, options: {}, resetFormula() {}};
+        const roll = {terms, _total: expected, get total() { return this._total; }, options: {}, resetFormula() {}};
         const termClasses = {Die, NumericTerm, OperatorTerm};
         finalizeAverageDamage(roll, termClasses);
         finalizeAverageDamage(roll, termClasses);
         assert.equal(roll.total, expected);
-        assert.equal(roll.terms[0].results[0].result, 5.5);
+        assert.equal(roll.terms[0].results[0].result, 5);
         const regrouped = roll.terms.reduce((total, term, index) => {
             if (term instanceof OperatorTerm) return total;
             return total + (roll.terms[index - 1]?.operator === "-" ? -term.total : term.total);
         }, 0);
         assert.equal(regrouped, expected);
+        assert.equal(roll.terms.length, 2);
+        assert.ok(roll.terms[0].results.every(({result}) => Number.isInteger(result)));
     }
 });
 

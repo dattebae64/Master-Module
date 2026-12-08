@@ -1,5 +1,5 @@
 import {modernArcadia} from "./arcadia-lighting.js";
-import {sceneEffects, label, viewedScene} from "./state.js";
+import {sceneEffects, label, rulesChanged, viewedScene, worldScope} from "./state.js";
 
 const cycleMinutes = 24;
 const interval = 3_000;
@@ -14,6 +14,7 @@ let cycleTimer;
 let cycleSceneId;
 let banner;
 let bannerTimer;
+let bannerId;
 
 export function arcadiaTime(started, now = Date.now(), offset = 360) {
     const elapsed = started == null ? 0 : Math.max(0, now - started);
@@ -100,7 +101,13 @@ function refreshCanvasEffects() {
     const board = globalThis.canvas;
     const state = sceneEffects();
     refreshHades(board, state.hades);
-    refreshArcadia(board, !modernArcadia(board?.scene) && state.arcadiaStarted);
+    const modern = modernArcadia(board?.scene);
+    refreshArcadia(board, !modern && state.arcadiaStarted);
+    if (worldScope() && board?.ready && !modern && state.outerPlane === "arcadia"
+        && !state.arcadiaStarted && Number.isInteger(state.arcadiaPausedMinute)) {
+        cycleSceneId = board.scene.id;
+        setDarkness(board, arcadiaTime(null, Date.now(), state.arcadiaPausedMinute).darkness);
+    }
 }
 
 function refreshLandscape() {
@@ -118,7 +125,8 @@ function removeBanner() {
 }
 
 function announceYsgard(event) {
-    if (!event?.id || Date.now() - event.at > 10_000) return;
+    if (!event?.id || event.id === bannerId || Date.now() - event.at > 10_000) return;
+    bannerId = event.id;
     removeBanner();
     banner = document.createElement("div");
     banner.className = "mm-planar-ysgard-banner";
@@ -147,7 +155,12 @@ export function registerCanvasEffects(flagPath) {
     for (const hook of ["drawTile", "drawDrawing", "deleteTile", "deleteDrawing", "updateLevel"]) {
         Hooks.on(hook, refreshLandscape);
     }
+    Hooks.on(rulesChanged, () => {
+        refreshCanvasEffects();
+        if (worldScope()) announceYsgard(sceneEffects().ysgardBanner);
+    });
     Hooks.on("updateScene", (scene, changes) => {
+        if (worldScope() && "active" in changes) refreshCanvasEffects();
         if (scene.id !== viewedScene()?.id) return;
         const delta = foundry.utils.getProperty(changes, flagPath);
         if (!delta) return;

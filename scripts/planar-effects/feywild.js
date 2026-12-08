@@ -21,6 +21,20 @@ export function timeWarpSeconds(days, ratio) {
     return Number.isSafeInteger(days) && days >= 1 && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
 }
 
+function formatDate(time) {
+    return game.time.calendar?.format?.(time, "timestamp") ?? format("feywild.calendarFallback", {
+        day: Math.floor(time / day) + 1,
+        time: [24, 60].map((size, i) =>
+            String(((Math.floor(time / (i ? 60 : 3600)) % size) + size) % size).padStart(2, "0")).join(":")
+    });
+}
+
+function datesText(before, after, applied) {
+    return format(applied ? "feywild.datesApplied" : "feywild.datesPreview", {
+        before: formatDate(before), after: formatDate(after)
+    });
+}
+
 export function feyMemoryImmune(actor) {
     return actor.system.details?.type?.value === "fey" || actor.system.details?.type === "fey"
         || actor.items?.some(item => item.system.identifier === "fey-ancestry"
@@ -61,10 +75,11 @@ function changeClock(message, action) {
         if (current?.cancelled || (apply && current?.applied)) return;
 
         const delta = apply ? seconds : current?.applied ? -seconds : 0;
-        const next = game.time.worldTime + delta;
+        const before = game.time.worldTime;
+        const next = before + delta;
         if (!Number.isSafeInteger(next)) throw new Error("Feywild time is outside the world clock's range");
         const sequence = Object.values(entries).reduce((max, entry) => Math.max(max, entry.sequence), 0) + 1;
-        const history = {...entries, [id]: {applied: apply, cancelled: wish, seconds, sequence}};
+        const history = {...entries, [id]: {applied: apply, cancelled: wish, seconds, sequence, ...(apply ? {before, after: next} : {})}};
         // Keep the receipt and world clock in one write so either can be recovered after chat deletion.
         const operations = delta ? [settingChange("core.time", next)] : [];
         await commitPlanarUpdates([...operations, settingChange(`${C.ID}.${ledgerKey}`, history)]);
@@ -119,10 +134,17 @@ export async function rollFeywildTime() {
     if (!choice || !canChangeClock()) return;
     const die = choice.ratio === "roll" ? await new foundry.dice.Roll("1d20").evaluate({allowInteractive: false}) : undefined;
     const ratio = die ? timeWarpRatio(die.total) : choice.ratio;
-    if (!timeWarpSeconds(choice.days, ratio)) return ui.notifications.warn(text("invalidDays"));
+    const seconds = timeWarpSeconds(choice.days, ratio);
+    const before = game.time.worldTime;
+    if (!seconds || !Number.isSafeInteger(before + seconds)) return ui.notifications.warn(text("invalidDays"));
+    const elapsed = new Intl.NumberFormat(game.i18n.lang, {style: "unit", unit: ratio, unitDisplay: "long"}).format(choice.days);
+    const escape = foundry.utils.escapeHTML;
     const data = {
         flavor: text("title"),
-        content: `<p>${format("feywild.result", {days: choice.days, ratio: text(`ratios.${ratio}`)})}</p>`,
+        content: `<p>${escape(format("feywild.result", {days: choice.days, ratio: text(`ratios.${ratio}`)}))}</p>`
+            + `<p>${escape(format("feywild.elapsed", {elapsed}))}</p>`
+            + `<p class="mm-feywild-dates" data-preview="${escape(datesText(before, before + seconds, false))}">`
+            + `${escape(datesText(before, before + seconds, false))}</p>`,
         flags: {[C.ID]: {[messageFlag]: {days: choice.days, ratio}}}
     };
     if (die) await die.toMessage(data);
@@ -131,6 +153,12 @@ export async function rollFeywildTime() {
 
 export function registerFeywildSettings() {
     game.settings.register(C.ID, ledgerKey, {scope: "world", config: false, type: Object, default: {}});
+}
+
+function refreshTimeDates(messageId, dates) {
+    const entry = ledger()[messageId];
+    if (dates) dates.textContent = entry?.applied && Number.isFinite(entry.before) && Number.isFinite(entry.after)
+        ? datesText(entry.before, entry.after, true) : dates.dataset.preview;
 }
 
 function refreshTimeActions(actions) {
@@ -145,13 +173,21 @@ export function registerFeywildTime() {
         Hooks.on(event, setting => {
             if (setting.key !== `${C.ID}.${ledgerKey}`) return;
             document.querySelectorAll(".mm-feywild-time").forEach(refreshTimeActions);
+            document.querySelectorAll(".mm-feywild-dates[data-message-id]").forEach(dates =>
+                refreshTimeDates(dates.dataset.messageId, dates));
         });
     }
     Hooks.on("renderChatMessageHTML", (message, html) => {
         const result = resultOf(message);
-        if (!canChangeClock() || !result || !timeWarpSeconds(result.days, result.ratio)) return;
+        if (!result || !timeWarpSeconds(result.days, result.ratio)) return;
         const content = html.querySelector(".message-content");
-        if (!content || content.querySelector(".mm-feywild-time")) return;
+        if (!content) return;
+        const dates = content.querySelector(".mm-feywild-dates");
+        if (dates) {
+            dates.dataset.messageId = message.id;
+            refreshTimeDates(message.id, dates);
+        }
+        if (!canChangeClock() || content.querySelector(".mm-feywild-time")) return;
         const actions = html.ownerDocument.createElement("div");
         actions.className = "mm-feywild-time";
         actions.dataset.messageId = message.id;

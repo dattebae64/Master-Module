@@ -4,7 +4,8 @@ import {format, isDnd5e, label, report, sceneEffects} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
 const pendingDefeats = new WeakMap();
-const pendingAuthority = new Map();
+const pendingUpdates = new Map();
+const handled = new Set();
 const defeatOption = "masterModuleAcheronDefeat";
 const hpRewards = new Map();
 export const inspirationKey = "planarEffectsAcheronInspiration";
@@ -57,56 +58,62 @@ function enqueueReward(actor) {
 }
 
 function forwardDefeat(target, changes, options) {
-    const defeat = pendingAuthority.get(target?.uuid);
+    const defeat = pendingUpdates.get(target?.uuid);
     if (!defeat || changedHP(changes) !== 0) return;
-    pendingAuthority.delete(target.uuid);
+    pendingUpdates.delete(target.uuid);
     options[defeatOption] = defeat;
 }
 
-function finishForwardedDefeat(target, changes, options) {
-    const defeat = options?.[defeatOption];
-    if (!defeat || game.users.activeGM !== game.user || changedHP(changes) !== 0
-        || target?.uuid !== defeat.target || target.system.attributes.hp.value !== 0) return;
-    const message = game.messages.get(defeat.messageId);
-    if (!message) return;
-    const {scene, source, sourceToken, targetToken} = damageSource(target, {originatingMessage: message});
-    if (scene?.id === defeat.sceneId && source?.uuid === defeat.source && bloodlustEnabled(scene)
-        && opposingTokens(sourceToken, targetToken)) enqueueReward(source);
+function finishDefeat(target, defeat) {
+    if (!defeat || handled.has(defeat.id) || target?.uuid !== defeat.target || target.system.attributes.hp.value !== 0) return;
+    const message = defeat.messageId && game.messages.get(defeat.messageId);
+    const {scene, source, sourceToken, targetToken} = damageSource(target, {originatingMessage: message, midi: defeat.midi});
+    if (scene?.id !== defeat.sceneId || source?.uuid !== defeat.source || !bloodlustEnabled(scene)
+        || !opposingTokens(sourceToken, targetToken) || !source.canUserModify(game.user, "update")) return;
+    handled.add(defeat.id);
+    setTimeout(() => handled.delete(defeat.id), 10_000);
+    enqueueReward(source);
 }
 
 export function registerBloodlust() {
-    Hooks.on("dnd5e.preApplyDamage", (target, amount, updates, options) => {
-        if (!options || !Number.isFinite(amount) || !amount) return;
+    Hooks.on("dnd5e.preApplyDamage", (target, _amount, updates, options) => {
+        if (!options || options.midiUndo) return;
         pendingDefeats.get(options)?.delete(target.uuid);
-        pendingAuthority.delete(target.uuid);
+        pendingUpdates.delete(target.uuid);
         if (!(target.system.attributes?.hp?.value > 0) || changedHP(updates) !== 0) return;
         const {scene, message, source, sourceToken, targetToken} = damageSource(target, options);
         if (!scene || !bloodlustEnabled(scene) || !source || source.uuid === target.uuid
             || !opposingTokens(sourceToken, targetToken)) return;
-        if (!source.canUserModify(game.user, "update")) {
-            if (!game.users.activeGM || !message?.id) return;
-            const defeat = {sceneId: scene.id, target: target.uuid, source: source.uuid, messageId: message.id};
-            pendingAuthority.set(target.uuid, defeat);
-            setTimeout(() => { if (pendingAuthority.get(target.uuid) === defeat) pendingAuthority.delete(target.uuid); }, 2000);
-            return;
-        }
+        const authority = source.canUserModify(game.user, "update") ? game.user : game.users.activeGM;
+        if (!authority) return;
+        const defeat = {
+            id: foundry.utils.randomID(), sceneId: scene.id, target: target.uuid, source: source.uuid,
+            messageId: message?.id, userId: authority.id,
+            midi: {sourceActorUuid: source.uuid, sourceTokenUuid: sourceToken.uuid, targetUuid: targetToken.uuid}
+        };
         const targets = pendingDefeats.get(options) ?? new Map();
-        targets.set(target.uuid, source);
+        targets.set(target.uuid, defeat);
         pendingDefeats.set(options, targets);
+        pendingUpdates.set(target.uuid, defeat);
+        setTimeout(() => { if (pendingUpdates.get(target.uuid) === defeat) pendingUpdates.delete(target.uuid); }, 2000);
     });
     Hooks.on("dnd5e.applyDamage", (target, _amount, options) => {
         const targets = pendingDefeats.get(options);
-        const source = targets?.get(target.uuid);
+        const defeat = targets?.get(target.uuid);
         targets?.delete(target.uuid);
-        if (source && target.system.attributes?.hp?.value === 0) enqueueReward(source);
+        if (defeat?.userId === game.user.id) finishDefeat(target, defeat);
     });
+    const updated = (target, changes, options) => {
+        const defeat = options?.[defeatOption];
+        if (defeat?.userId === game.user.id && changedHP(changes) === 0) finishDefeat(target, defeat);
+    };
     Hooks.on("preUpdateActor", forwardDefeat);
-    Hooks.on("updateActor", finishForwardedDefeat);
+    Hooks.on("updateActor", updated);
     Hooks.on("preUpdateToken", (token, changes, options) => {
-        if (!token.actorLink && changes.delta) forwardDefeat(token.actor, changes.delta, options);
+        if (!token.actorLink) forwardDefeat(token.actor, changes, options);
     });
     Hooks.on("updateToken", (token, changes, options) => {
-        if (!token.actorLink && changes.delta) finishForwardedDefeat(token.actor, changes.delta, options);
+        if (!token.actorLink) updated(token.actor, changes, options);
     });
 }
 

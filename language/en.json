@@ -344,6 +344,15 @@
             "hint": "Choose the active components for this world. The changes take effect after reloading Foundry."
         },
         "planarEffects": {
+            "scope": {
+                "title": "Apply rules to",
+                "scene": "Scene",
+                "world": "World",
+                "worldHint": "The chosen world plane follows the active scene. Other scenes keep their saved settings for Scene mode.",
+                "rollMode": "Checks and saving throws",
+                "manual": "Manual · ask to roll",
+                "automatic": "Automatic · roll immediately"
+            },
             "arcadiaLight": {
                 "title": "Orb of Day and Night",
                 "day": "Orb of Day and Night · day",
@@ -391,7 +400,7 @@
                 "arcadiaRules": "Planar Vitality grants immunity to fear, the Poisoned condition, disease, and poison damage while the rule is on for the scene.\n\nDay and Night cycles the map’s darkness over 24 minutes. Use the slider to set the current time. Turning the cycle off restores the scene’s saved darkness.",
                 "arcadia": "Day and Night cycles map darkness over 24 minutes. Use the slider to set the current time. Turning the cycle off restores the scene’s saved darkness.",
                 "outlands": "All spell levels work on Ring 10. Closer to the Spire, the ring number sets the first suppressed spell level. At the Spire, even cantrips are suppressed. The effective casting level counts, including upcasting.\n\nSuppression automatically stops a spell before attack rolls, saving throws, and effects. The selected resources are still spent.",
-                "feywild": "After at least a day in the Feywild, the GM can choose a ratio or roll a d20. Each day becomes a minute on 1–2, an hour on 3–6, a day on 7–13, a week on 14–17, a month on 18–19, or a year on 20. The chat can advance or undo time. The panel can undo it after clearing chat. Wish cancels the last distortion for up to 10 creatures.\n\nWhen leaving, a DC 10 Wisdom save preserves hazy memories. Failure erases them. Fey and creatures with Fey Ancestry automatically succeed.",
+                "feywild": "After at least a day in the Feywild, the GM can choose a ratio or roll a d20. Each day becomes a minute on 1–2, an hour on 3–6, a day on 7–13, a week on 14–17, a month on 18–19, or a year on 20. The chat can advance or undo time. The panel can undo it after clearing chat. Wish cancels the last distortion for up to 10 creatures.\n\nWhen leaving the Feywild, each visitor makes a DC 10 Wisdom saving throw. Fey and creatures with Fey Ancestry automatically succeed. On a success, visitors remember the people they met, the places they visited, and what they did, though the details seem hazy. On a failure, they lose their memories of the entire visit. The events still happened: items, agreements, and effects carry over. A spell that ends a curse can restore the missing memories.",
                 "shadowfell": "At the GM’s discretion, visitors make a DC 10 Wisdom save. On a failure, roll a d6. 1–3 gives Apathy and disadvantage on initiative and death saves. 4–5 gives Dread and disadvantage on all saves. On a 6, Madness gives disadvantage on Intelligence, Wisdom, and Charisma checks and saves.\n\nThe new effect replaces the previous one. After a long rest, a DC 15 Wisdom save ends it. Calm Emotions and Remove Curse also help. The GM can apply any of the three outcomes manually."
             },
             "outlands": {
@@ -428,7 +437,7 @@
             "averageDamage": "Law of Averages",
             "bloodlustAuto": "Automatically on reducing a target to 0 HP",
             "mechanusDice": "Average dice values",
-            "mechanusHint": "Damage dice use their average even when rerolled. Damage types and bonuses still apply.",
+            "mechanusHint": "Damage dice use fixed whole-number results based on their average. The sum of the dice is rounded down, and flat bonuses are added in full.",
             "acheron": "Bloodlust",
             "grantAcheron": "Gain Temporary HP",
             "saveAcheron": "Create or open the Bloodlust macro",
@@ -502,6 +511,10 @@
                 "roll": "Roll d20",
                 "resolve": "Determine Time",
                 "invalidDays": "Enter at least one full day.",
+                "calendarFallback": "Day {day}, {time}",
+                "datesApplied": "World date before applying: {before}. World date after applying: {after}.",
+                "datesPreview": "Departure: {before}. World date if applied: {after}.",
+                "elapsed": "Elapsed outside the Feywild: {elapsed}.",
                 "result": "Days in the Feywild: {days}. Each day there equals {ratio} outside.",
                 "ratios": {
                     "minute": "one minute",
@@ -658,6 +671,7 @@
                 "gehennaFailed": "The spell fails. The spell slot and action are spent.",
                 "gehennaPassed": "The beneficial spell takes effect normally.",
                 "gehennaCast": "Cruel Hindrance · {outcome}",
+                "gehennaPrompt": "{actor} · {spell} · Charisma save DC {target}. A failed save spends the spell resources and prevents the effect.",
                 "nineHellsPlan": "Nine Hells",
                 "nineHellsPlanHint": "Non-evil visitors make a DC 10 Wisdom save. On a failure they become lawful evil, which becomes permanent after 1d4 days on the plane.",
                 "nineHells": "Pervasive Evil",
@@ -676,8 +690,8 @@
                 "feywildWish": "Wish",
                 "feyMemory": "Memory Loss",
                 "feyMemoryAutomatic": "Fey creatures and creatures with Fey Ancestry succeed automatically.",
-                "feyMemoryPassed": "You retain your memories of the Feywild, although they are hazy.",
-                "feyMemoryFailed": "Your memories of the time spent in the Feywild disappear.",
+                "feyMemoryPassed": "You remember the people, places, and events of your visit, though the details are hazy.",
+                "feyMemoryFailed": "You lose your memories of the entire visit to the Feywild: people, places, and events. A spell that ends a curse can restore them.",
                 "shadowfell": "Shadowfell",
                 "shadowfellHint": "Request DC 10 Wisdom saves for active players or apply a specific effect to selected tokens.",
                 "shadowDespair": "Shadowfell Despair",

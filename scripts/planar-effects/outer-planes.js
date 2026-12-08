@@ -15,7 +15,7 @@ import {
     lesserRestoration, migrateArboreaLonging, planarEffect, removePlanarExhaustion, startExistingBytopiaTimer,
     syncCelestiaBless, trackExhaustionRecovery, trackPlanarAlignment
 } from "./outer-effects.js";
-import {canEditScene, flag, format, heroicRest, isDnd5e, label, report, restBeforeKey, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene} from "./state.js";
+import {canEditScene, flag, format, heroicRest, isDnd5e, label, report, restBeforeKey, rollMode, rollsKey, rulesChanged, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene, worldRulesKey, worldScope} from "./state.js";
 
 const requestHandler = `${C.ID}.outerPlanes`;
 export const resetWorldKey = "planarEffectsReset";
@@ -41,6 +41,13 @@ const tests = {
     shadowDespair: {ability: "wis", eligible: () => true},
     hadesDespair: {ability: "wis", eligible: () => true},
     despairRecovery: {ability: "wis"}
+};
+const savePlanes = {
+    dissonance: "general", bytopia: "bytopia", elysium: "elysium", beastTransform: "beastlands",
+    beastRecovery: "beastlands", arboreaLonging: "arborea", madWind: "pandemonium",
+    abyssCorruption: "abyss", abyssRecovery: "abyss", abyssControl: "abyss", hadesTransformation: "hades",
+    gehennaInterference: "gehenna", nineHells: "nine-hells", mechanusOrder: "mechanus",
+    feyMemory: "feywild", shadowDespair: "shadowfell", hadesDespair: "hades"
 };
 const groupSaves = new Set(["bytopia", "elysium", "arboreaLonging", "nineHells", "mechanusOrder", "shadowDespair", "hadesDespair"]);
 const hadesSave = data => data.kind === "hadesTransformation" || (data.kind === "dissonance" && data.onHades);
@@ -95,7 +102,8 @@ function partyActor(actor) {
 }
 
 function selectedActors() {
-    return uniqueActors((globalThis.canvas?.tokens?.controlled ?? []).map(token => token.actor)).filter(canUpdate);
+    return uniqueActors((globalThis.canvas?.tokens?.controlled ?? []).map(token => token.actor))
+        .filter(actor => canUpdate(actor) && (!worldScope() || onScene(actor, game.scenes.active)));
 }
 
 function selectCreatures() {
@@ -115,7 +123,7 @@ async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
     if (kind === "dissonance" && scene && sceneEffects(scene).hadesTransformation) details.onHades = true;
     const description = format("outer.savePrompt", {ability: game.i18n.localize(CONFIG.DND5E.abilities[ability].label), dc: saveDC(details)});
     const gms = allUsers().filter(user => user.isGM).map(user => user.id);
-    await CONFIG.ChatMessage.documentClass.createDocuments(pairs.map(({actor, user}) => ({
+    const requests = await CONFIG.ChatMessage.documentClass.createDocuments(pairs.map(({actor, user}) => ({
         ...(requestId ? {_id: requestId} : {}),
         type: "request",
         flavor: text(kind),
@@ -125,10 +133,15 @@ async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
             handler: requestHandler,
             button: {icon: "fa-solid fa-dice-d20", label: `${C.ID}.planarEffects.outer.rollSave`},
             data: {kind, sceneId: scene?.id, resetId: scene && sceneEffects(scene).resetId,
-                worldResetId: game.settings.get(C.ID, resetWorldKey), resultId: foundry.utils.randomID(), ...details},
+                worldResetId: game.settings.get(C.ID, resetWorldKey), worldScope: worldScope(), resultId: foundry.utils.randomID(), ...details},
             targets: [{actor: actor.uuid, user: user.id}]
         }
     })), requestId ? {keepId: true} : {});
+    for (const [index, request] of (requests ?? []).entries()) {
+        const {actor} = pairs[index];
+        const plane = savePlanes[kind] ?? effectState(planarEffect(actor, "despair"))?.plane ?? planeOf(scene) ?? "shadowfell";
+        if (rollMode(plane) === "automatic") await resolveSave(actor, request, request.system.data, {automatic: true});
+    }
 }
 
 async function postBeastDefeat(target, {id, sceneId, sourceUuid, beastUuid, baseUuid}) {
@@ -193,10 +206,11 @@ export async function removeSelectedAbyssCorruption() {
 }
 
 function playerPairs(kind, scene) {
+    if (worldScope() && scene?.id !== game.scenes.active?.id) return [];
     const pairs = new Map();
     for (const user of activePlayers()) {
         const actor = user.character;
-        if (eligible(kind, actor, scene) && actor.testUserPermission(user, "OWNER") && !pairs.has(actor.uuid)) {
+        if ((!worldScope() || onScene(actor, scene)) && eligible(kind, actor, scene) && actor.testUserPermission(user, "OWNER") && !pairs.has(actor.uuid)) {
             pairs.set(actor.uuid, {actor, user});
         }
     }
@@ -254,6 +268,8 @@ export async function leaveArborea(scene = viewedScene()) {
 export function currentPlanarRequest(data) {
     if ((data.worldResetId ?? "") !== game.settings.get(C.ID, resetWorldKey)) return false;
     if (!data.sceneId) return true;
+    if (data.worldScope !== undefined && data.worldScope !== worldScope()) return false;
+    if (worldScope() && data.sceneId !== game.scenes.active?.id) return false;
     const scene = game.scenes.get(data.sceneId);
     return Boolean(scene && (data.resetId ?? null) === (sceneEffects(scene).resetId ?? null));
 }
@@ -278,7 +294,7 @@ function saveReceipt(result, request, actorUuid, summary) {
     return {action: "update", documentName: "ChatMessage", updates: [update]};
 }
 
-async function recordRoll(actor, request, data, event) {
+async function recordRoll(actor, request, data, event, automatic) {
     const saved = game.messages.get(data.resultId);
     if (saved) {
         const flag = saved.getFlag(C.ID, resultFlag);
@@ -288,7 +304,7 @@ async function recordRoll(actor, request, data, event) {
     const {ability} = tests[data.kind];
     const speaker = CONFIG.ChatMessage.documentClass.getSpeaker({actor});
     const rollMode = "gmroll";
-    const [roll] = await actor.rollSavingThrow({ability, target: saveDC(data), event}, {}, {create: false, rollMode}) ?? [];
+    const [roll] = await actor.rollSavingThrow({ability, target: saveDC(data), event}, automatic ? {configure: false} : {}, {create: false, rollMode}) ?? [];
     if (!Number.isFinite(roll?.total)) return;
     const message = await CONFIG.Dice.D20Roll.toMessage([roll], {
         speaker, flavor: request.flavor, type: "save", system: {ability},
@@ -299,12 +315,12 @@ async function recordRoll(actor, request, data, event) {
     return CONFIG.ChatMessage.documentClass.create({...message, whisper, _id: data.resultId}, {keepId: true});
 }
 
-async function resolveSave(actor, request, data, {event} = {}) {
+async function resolveSave(actor, request, data, {event, automatic = false} = {}) {
     if (!verifyRecipient(actor, request, data) || pendingSaves.has(actor.uuid)) return;
     if (!currentPlanarRequest(data)) return ui.notifications.info(text("planarRequestCancelled"));
     pendingSaves.add(actor.uuid);
     try {
-        const result = await recordRoll(actor, request, data, event);
+        const result = await recordRoll(actor, request, data, event, automatic);
         if (!currentPlanarRequest(data)) return;
         if (requiresGM(data)) {
             if (result && !result.getFlag("dnd5e", "requestResult")) {
@@ -461,6 +477,9 @@ export async function resetPlanarInfluences(scene = viewedScene()) {
     const world = choice === "world";
     const scenes = world ? [...game.scenes.values()] : [scene];
     if (world) await game.settings.set(C.ID, resetWorldKey, foundry.utils.randomID());
+    if (world || (worldScope() && scene?.id === game.scenes.active?.id)) {
+        await game.settings.set(C.ID, worldRulesKey, {});
+    }
     const path = `flags.${C.ID}.${flag}`;
     const updates = scenes.map(entry => ({_id: entry.id, ...Object.fromEntries(
         Object.entries({...resetSceneFlags, resetId: foundry.utils.randomID()}).map(([key, value]) => [`${path}.${key}`, value])
@@ -490,6 +509,10 @@ export async function resetPlanarInfluences(scene = viewedScene()) {
 
 function restLocation(actor) {
     if (!actor) return;
+    if (worldScope()) {
+        const scene = game.scenes.active;
+        return onScene(actor, scene) ? scene : undefined;
+    }
     if (actor.token?.parent) return actor.token.parent;
     const scene = viewedScene();
     if (onScene(actor, scene)) return scene;
@@ -529,12 +552,14 @@ async function longRest(actor, config) {
 }
 
 function trackLocation(actor, fallback, active) {
+    if (worldScope()) return onScene(actor, active) ? active : undefined;
     if (actor.token?.parent) return actor.token.parent;
     if (active && (partyActor(actor) || onScene(actor, active))) return active;
     return game.scenes.get(fallback);
 }
 
 function visitorScene(actor, state, active) {
+    if (worldScope()) return trackLocation(actor, state.sceneId, active);
     // A GM can start a visit in their viewed scene while the active scene still belongs to another group.
     if (!actor.token?.parent && state.originActive && state.originActive === active?.id) {
         return game.scenes.get(state.sceneId) ?? active;
@@ -589,6 +614,7 @@ export function planarVisitTimers(plane) {
 }
 
 function hunterScene(actor, active, updatedScene) {
+    if (worldScope()) return onScene(actor, active) ? active : undefined;
     if (actor.token?.parent) return actor.token.parent;
     if (onScene(actor, updatedScene) && hunterEnabled(updatedScene)) return updatedScene;
     if (onScene(actor, active) || partyActor(actor)) return active;
@@ -686,6 +712,15 @@ export function registerOuterPlanes() {
     registerAbyss((actor, scene, effect, possessionId) => postSaves(
         "abyssControl", [{actor, user: ownerRecipient(actor)}], scene, {dc: 15, effectId: effect.id, possessionId}
     ));
+    for (const [type, event] of [["short", "preShortRest"], ["long", "preLongRest"]]) {
+        Hooks.on(`dnd5e.${event}`, (actor, config) => {
+            if (!worldScope()) return;
+            const state = sceneEffects(restLocation(actor) ?? null);
+            if (state.outerPlane !== "ysgard" || !state.heroicRest) return;
+            const duration = CONFIG.DND5E.restTypes?.[type]?.duration?.epic;
+            if (Number.isFinite(duration)) config.duration = duration;
+        });
+    }
     Hooks.on("dnd5e.preRestCompleted", (actor, result, config) => {
         if (config.type !== "long" || !isCreature(actor)) return;
         const scene = restLocation(actor);
@@ -706,6 +741,7 @@ export function registerOuterPlanes() {
     Hooks.on("userConnected", resume);
     Hooks.once("ready", resume);
     Hooks.on("updateWorldTime", now => { maintain({timersOnly: true, now}); });
+    Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
         const rulesChanged = ["celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>

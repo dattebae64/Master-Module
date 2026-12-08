@@ -13,7 +13,11 @@ function sizeValue(number, formula, api) {
 
 export function averageTerms(terms, api, dice = []) {
     const {DiceTerm, FunctionTerm, NumericTerm, ParentheticalTerm, PoolTerm} = api.terms;
+    const additive = terms.every(term => !term.operator || term.operator === "+" || term.operator === "-");
+    let sign = 1;
+    let runningMean = 0;
     return terms.map(term => {
+        if (term.operator === "+" || term.operator === "-") sign = term.operator === "-" ? -1 : 1;
         if (term instanceof DiceTerm) {
             const count = sizeValue(term.number, term._number, api);
             const faces = sizeValue(term.faces, term._faces, api);
@@ -27,12 +31,20 @@ export function averageTerms(terms, api, dice = []) {
             }
             const min = Number.isFinite(term.minValue) ? term.minValue : 1;
             const mean = faces > 0 ? min + (faces - 1) / 2 : 0;
-            if (used > 0) dice.push({count: used, faces, mean});
+            let total = Math.floor(used * mean);
+            if (additive) {
+                // Carry the fractional remainder between additive dice groups, ignoring flat modifiers.
+                const direction = sign * Math.sign(count);
+                const next = runningMean + direction * used * mean;
+                total = direction * (Math.floor(next) - Math.floor(runningMean));
+                runningMean = next;
+            }
+            if (used > 0) dice.push({count: used, faces, total});
             const options = {...term.options};
             if (count > 0 && used > 0 && used <= 999 && Number.isInteger(faces) && faces >= 2 && min === 1) {
-                options[averageDie] = {count: used, faces, mean};
+                options[averageDie] = {count: used, faces, total};
             }
-            return new NumericTerm({number: Math.sign(count) * used * mean, options});
+            return new NumericTerm({number: Math.sign(count) * total, options});
         }
         if (term instanceof ParentheticalTerm) {
             const roll = term.roll ?? api.Roll.create(term.term);
@@ -77,15 +89,18 @@ function applyAverage(roll) {
     }
 }
 
+const averageResult = (total, count, index) =>
+    Math.floor((index + 1) * total / count) - Math.floor(index * total / count);
+
 export function restoreAverageDice(roll, {Die, NumericTerm}) {
     let restored = false;
     roll.terms = roll.terms.map(term => {
         if (!(term instanceof NumericTerm) || !term.options?.[averageDie]) return term;
-        const {[averageDie]: {count, faces, mean}, ...options} = term.options;
+        const {[averageDie]: {count, faces, total}, ...options} = term.options;
         // Serialize an evaluated core Die so D&D and Midi's damage breakdown see real dice.
         const die = Die.fromData({
             class: "Die", evaluated: true, number: count, faces, options,
-            results: Array.from({length: count}, () => ({result: mean, active: true}))
+            results: Array.from({length: count}, (_, i) => ({result: averageResult(total, count, i), active: true}))
         });
         if (die.total !== term.total) return term;
         restored = true;
@@ -112,13 +127,6 @@ export function finalizeAverageDamage(roll, terms) {
     restoreAverageDice(roll, terms);
     if (!Number.isFinite(total)) return roll;
     const rounded = Math.floor(total);
-    if (rounded !== total) {
-        // D&D and Midi rebuild damage rolls from their terms, ignoring the cached total.
-        const flavor = roll.terms.findLast(term => term.options?.flavor)?.options.flavor;
-        roll.terms.push(new terms.OperatorTerm({operator: "-"}),
-            new terms.NumericTerm({number: total - rounded, options: flavor ? {flavor} : {}}));
-        roll.resetFormula();
-    }
     roll._total = rounded;
     return roll;
 }
@@ -135,8 +143,9 @@ function renderAverageDice(message, html) {
     const heading = create("summary");
     heading.textContent = label("mechanusDice");
     details.append(heading);
-    for (const {count, faces, mean} of dice) {
-        if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(faces) || !Number.isFinite(mean)) continue;
+    for (const {count, faces, total, mean} of dice) {
+        const value = total ?? Math.floor(count * mean);
+        if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(faces) || !Number.isFinite(value)) continue;
         const group = create("div");
         group.append(`${count}d${faces}`);
         const results = create("ol");
@@ -144,7 +153,7 @@ function renderAverageDice(message, html) {
         for (let i = 0; i < Math.min(count, 24); i++) {
             const die = create("li");
             die.className = "roll";
-            die.textContent = mean.toLocaleString(game.i18n.lang);
+            die.textContent = averageResult(value, count, i).toLocaleString(game.i18n.lang);
             results.append(die);
         }
         if (count > 24) {

@@ -18,7 +18,7 @@ import {
 } from "./outer-planes.js";
 import {
     activatePlane, canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
-    restBeforeKey, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene
+    registerPlanarSettings, restBeforeKey, rollMode, rollsKey, rulesChanged, sceneEffects, scopeKey, setSceneEffect, setSceneEffects, toggleHeroicRest, viewedScene, worldScope
 } from "./state.js";
 import {reviveYsgard} from "./ysgard.js";
 
@@ -77,7 +77,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         actions: {
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
             sceneRules() { return this.browse(); },
-            heroicRest() { return this.perform(toggleHeroicRest); },
+            heroicRest() { return worldScope() ? this.performSceneEffect("heroicRest", !sceneEffects().heroicRest) : this.perform(toggleHeroicRest); },
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
             mechanus() { return this.performSceneEffect("mechanus", !averageDamageEnabled(viewedScene())); },
             acheron() { return this.perform(grantAcheron); },
@@ -179,7 +179,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const phase = modernArcadiaPhase(state);
         return {
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
-            heroicRest: heroicRest(), hasRestVariants: hasRestVariants(), mechanus: Boolean(averageDamageEnabled(scene)),
+            worldScope: worldScope(), heroicRest: worldScope() ? Boolean(state.heroicRest) : heroicRest(),
+            hasRestVariants: hasRestVariants() && (!worldScope() || canEditScene(scene)), mechanus: Boolean(averageDamageEnabled(scene)),
             hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
             arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
             inspiration: game.settings.get(C.ID, inspirationKey),
@@ -188,6 +189,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             returnToScene: current && current !== plane,
             pane: plane && {
                 id: plane.id, name: plane.name, onScene: plane === current,
+                automaticRolls: rollMode(plane.id) === "automatic",
                 image: plane.id !== "general" && planeImage(plane.id),
                 topic: plane.id === "general" && label("outer.dissonance"),
                 hint: card && label(`outer.${card.key}Hint`), actions,
@@ -239,6 +241,25 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.arcadiaDraft = undefined;
                 this.rulePlane = undefined;
             }).catch(report);
+        });
+        this.element.querySelector('[name="planarScope"]')?.addEventListener("change", event => {
+            const scope = event.target.value;
+            this.perform(async () => {
+                if (!game.user.isGM || !["scene", "world"].includes(scope)) return;
+                await this.pausedSeek;
+                if (scope === "world" && heroicRest() && game.settings.get(C.ID, restBeforeKey)) await toggleHeroicRest();
+                await game.settings.set(C.ID, scopeKey, scope);
+                const scene = viewedScene();
+                if (scope === "scene" && sceneEffects(scene).outerPlane === "ysgard" && !heroicRest()) await toggleHeroicRest();
+                this.arcadiaDraft = undefined;
+                this.rulePlane = undefined;
+            }).catch(report);
+        });
+        this.element.querySelector('[name="planarRollMode"]')?.addEventListener("change", event => {
+            const mode = event.target.value;
+            const plane = context.pane?.id;
+            if (!game.user.isGM || !plane || !["manual", "automatic"].includes(mode)) return;
+            this.perform(() => game.settings.set(C.ID, rollsKey, {...game.settings.get(C.ID, rollsKey), [plane]: mode})).catch(report);
         });
         this.element.querySelector("select[name='rulePlane']")?.addEventListener("change", event => {
             this.browse(event.target.value).catch(report);
@@ -321,10 +342,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (mode === "world") return this.perform(() => setSceneEffect(scene, "arcadiaLightClock", mode));
         const offset = minute ?? arcadiaMinute(modernArcadiaPhase(sceneEffects(scene)));
         if (!Number.isInteger(offset) || offset < 0 || offset >= 1440) return;
-        return this.perform(() => scene.update({
-            [`${flagPath}.arcadiaLightClock`]: mode,
-            [`${flagPath}.arcadiaLightMinute`]: offset,
-            [`${flagPath}.arcadiaLightAnchor`]: Date.now()
+        return this.perform(() => setSceneEffects(scene, {
+            arcadiaLightClock: mode, arcadiaLightMinute: offset, arcadiaLightAnchor: Date.now()
         }));
     }
 
@@ -333,13 +352,12 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!canEditScene(scene) || !Number.isInteger(minute) || minute < 0 || minute >= 1440) return;
         if (sceneEffects(scene).arcadiaStarted) {
             this.arcadiaDraft = undefined;
-            return this.perform(() => scene.update({
-                [`${flagPath}.arcadiaOffset`]: minute, [`${flagPath}.arcadiaStarted`]: Date.now()
+            return this.perform(() => setSceneEffects(scene, {
+                arcadiaOffset: minute, arcadiaStarted: Date.now()
             }));
         }
         const draft = this.arcadiaDraft;
-        this.pausedSeek = this.pausedSeek.then(() => scene.update({
-            [`${flagPath}.arcadiaPausedMinute`]: minute,
+        this.pausedSeek = this.pausedSeek.then(() => setSceneEffects(scene, {arcadiaPausedMinute: minute}, {
             "environment.darknessLevel": arcadiaTime(null, Date.now(), minute).darkness
         })).catch(report).finally(() => {
             if (this.arcadiaDraft === draft) this.arcadiaDraft = undefined;
@@ -358,9 +376,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.arcadiaDraft = undefined;
         return this.perform(async () => {
             await this.pausedSeek;
-            await scene.update({
-                [`${flagPath}.arcadiaStarted`]: Date.now(),
-                [`${flagPath}.arcadiaOffset`]: Number.isInteger(minute) ? minute : state.arcadiaPausedMinute ?? 360
+            await setSceneEffects(scene, {
+                arcadiaStarted: Date.now(),
+                arcadiaOffset: Number.isInteger(minute) ? minute : state.arcadiaPausedMinute ?? 360
             });
         });
     }
@@ -396,6 +414,7 @@ Hooks.once("init", () => {
     game.settings.register(C.ID, restBeforeKey, {scope: "world", config: false, type: String, default: ""});
     game.settings.register(C.ID, resetWorldKey, {scope: "world", config: false, type: String, default: ""});
     game.settings.register(C.ID, inspirationKey, {scope: "world", config: false, type: Boolean, default: false});
+    registerPlanarSettings();
     registerFeywildSettings();
 });
 
@@ -406,8 +425,9 @@ onComponentSetup("planarEffects", () => {
 
     registerCanvasEffects(flagPath);
     Hooks.on("canvasReady", () => PlanarEffectsApp.refresh());
-    Hooks.on("updateScene", scene => {
-        if (scene.id === viewedScene()?.id) PlanarEffectsApp.refresh();
+    Hooks.on(rulesChanged, () => PlanarEffectsApp.refresh());
+    Hooks.on("updateScene", (scene, changes) => {
+        if (scene.id === viewedScene()?.id || "active" in changes) PlanarEffectsApp.refresh();
     });
     for (const hook of ["createSetting", "updateSetting"]) {
         Hooks.on(hook, setting => {

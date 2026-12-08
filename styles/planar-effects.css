@@ -294,7 +294,11 @@
   border-radius: 6px;
   background: var(--color-cool-5, #171922);
   pointer-events: auto;
+  opacity: .48;
+  transition: opacity .16s ease;
 }
+
+#mm-limbo-toolbar:is(:hover, :focus-within) { opacity: 1; }
 
 #mm-limbo-toolbar button {
   width: auto;

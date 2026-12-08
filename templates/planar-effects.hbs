@@ -10,6 +10,12 @@
             </div>
             {{#if dnd5e}}
                 <div class="pe-location">
+                    <label for="pe-planar-scope">{{localize "master-module.planarEffects.scope.title"}}</label>
+                    <select id="pe-planar-scope" name="planarScope">
+                        <option value="scene">{{localize "master-module.planarEffects.scope.scene"}}</option>
+                        <option value="world" {{#if worldScope}}selected{{/if}}>{{localize "master-module.planarEffects.scope.world"}}</option>
+                    </select>
+                    {{#if worldScope}}<small>{{localize "master-module.planarEffects.scope.worldHint"}}</small>{{/if}}
                     <label for="pe-scene-plane">{{localize "master-module.planarEffects.outer.scenePlane"}}</label>
                     <select id="pe-scene-plane" name="outerPlane" {{#unless canEditScene}}disabled{{/unless}}>
                         <option value="">{{localize "master-module.planarEffects.outer.noPlane"}}</option>
@@ -69,6 +75,15 @@
                         </button>
                     {{/if}}
                 </header>
+                {{#if outerPlanes}}
+                    <label class="pe-field">
+                        <span>{{localize "master-module.planarEffects.scope.rollMode"}}</span>
+                        <select name="planarRollMode">
+                            <option value="manual">{{localize "master-module.planarEffects.scope.manual"}}</option>
+                            <option value="automatic" {{#if pane.automaticRolls}}selected{{/if}}>{{localize "master-module.planarEffects.scope.automatic"}}</option>
+                        </select>
+                    </label>
+                {{/if}}
                 {{#if pane.rules}}
                     <section class="pe-section">
                         <h3>{{localize "master-module.planarEffects.layout.activeRules"}}</h3>

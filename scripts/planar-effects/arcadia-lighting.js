@@ -1,5 +1,5 @@
 import {Constants as C} from "../requests/constants.js";
-import {flag, label, report, sceneEffects, viewedScene} from "./state.js";
+import {flag, label, report, rollsKey, rulesChanged, sceneEffects, viewedScene, worldScope} from "./state.js";
 
 const regionFlag = "arcadiaLight";
 const day = 86400;
@@ -129,7 +129,13 @@ export function registerArcadiaLighting() {
     });
     Hooks.on("canvasReady", refreshLight);
     Hooks.on("canvasTearDown", () => { modernScene = undefined; });
+    const refreshWorld = () => {
+        schedule([...game.scenes.values()]);
+        refreshLight();
+    };
+    Hooks.on(rulesChanged, key => { if (key !== rollsKey) refreshWorld(); });
     Hooks.on("updateScene", (scene, changes) => {
+        if (worldScope() && "active" in changes) refreshWorld();
         const delta = changes?.flags?.[C.ID]?.[flag];
         if (!delta && !["width", "height", "padding"].some(key => key in changes)) return;
         if (!delta || ["outerPlane", "arcadiaLighting", "arcadiaLightView", "arcadiaLightClock", "arcadiaLightAnchor",

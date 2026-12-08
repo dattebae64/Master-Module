@@ -13,7 +13,7 @@ const modes = {
 
 export const despairVariant = total => total <= 3 ? "apathy" : total <= 5 ? "dread" : "madness";
 
-export function replaceDespair(actor, variant) {
+export function replaceDespair(actor, variant, plane = "shadowfell") {
     const previous = planarEffect(actor, "despair");
     return [
         ...(previous ? [deleteEffect(previous)] : []),
@@ -21,7 +21,7 @@ export function replaceDespair(actor, variant) {
             name: text(`despairVariants.${variant}.name`), img: icon,
             description: `<p>${text(`despairVariants.${variant}.description`)}</p>`,
             system: {changes: modes[variant].map(key => ({key: `system.${key}`, type: "add", value: "-1"}))},
-            flags: {[C.ID]: {[effectFlag]: {kind: "despair", variant}}}
+            flags: {[C.ID]: {[effectFlag]: {kind: "despair", variant, plane}}}
         })
     ];
 }
@@ -40,7 +40,7 @@ export async function despairOutcome(actor, failed, data, result) {
     const message = await roll.toMessage({
         speaker: result.speaker, whisper: result.whisper, flavor: format("outer.despairTableResult", {name})
     }, {create: false});
-    return [...replaceDespair(actor, variant), {action: "create", documentName: "ChatMessage", data: [message]}];
+    return [...replaceDespair(actor, variant, data.kind === "hadesDespair" ? "hades" : "shadowfell"), {action: "create", documentName: "ChatMessage", data: [message]}];
 }
 
 export function registerCalmEmotions() {

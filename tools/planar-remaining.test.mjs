@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {opposingTokens} from "../scripts/planar-effects/acheron.js";
+import {opposingTokens, registerBloodlust} from "../scripts/planar-effects/acheron.js";
+import {healthyBeastData} from "../scripts/planar-effects/beastlands.js";
 import {damageSource} from "../scripts/planar-effects/damage-source.js";
 import {despairVariant, replaceDespair} from "../scripts/planar-effects/despair.js";
 import {feyMemoryImmune, timeWarpRatio, timeWarpSeconds} from "../scripts/planar-effects/feywild.js";
@@ -43,6 +44,57 @@ test("Core damage cards keep the attacking NPC and its token as the source", () 
     assert.deepEqual(damageSource(target, {originatingMessage: message}), {
         scene, message, source, sourceToken: token, targetToken: defeated
     });
+});
+
+test("the defeated beast supplies a living form with full HP and no encounter conditions", () => {
+    const source = {system: {attributes: {hp: {value: 0, max: 13, temp: 4, tempmax: -2, formula: "2d8+4"},
+        death: {success: 0, failure: 3}}}, effects: [{statuses: ["dead"]}]};
+    const animal = {system: source.system, toObject: () => structuredClone(source)};
+    assert.deepEqual(healthyBeastData(animal), {
+        system: {attributes: {hp: {value: 13, max: 13, temp: 0, tempmax: 0, formula: "2d8+4"}, death: {success: 0, failure: 0}}},
+        effects: []
+    });
+    assert.equal(source.system.attributes.hp.value, 0);
+});
+
+test("Midi's NPC damage award finishes on the committed HP update even if the post-damage options differ", async () => {
+    const hooks = new Map();
+    const writes = [];
+    globalThis.Hooks = {on: (name, handler) => hooks.set(name, handler)};
+    globalThis.ui = {notifications: {info() {}, error: assert.fail}};
+    const source = {uuid: "Scene.a.Token.npc.Actor.npc", name: "NPC",
+        system: {attributes: {hp: {max: 21, temp: 0}}}, canUserModify: () => true,
+        async update(changes) { writes.push(changes); this.system.attributes.hp.temp = changes["system.attributes.hp.temp"]; }};
+    const target = {uuid: "Scene.a.Token.pc.Actor.pc", system: {attributes: {hp: {value: 8}}}};
+    const scene = {id: "a", getFlag: () => ({outerPlane: "acheron"})};
+    const sourceToken = {uuid: "Scene.a.Token.npc", disposition: -1, actor: source, parent: scene};
+    const targetToken = {uuid: "Scene.a.Token.pc", disposition: 1, actor: target, parent: scene};
+    source.token = sourceToken;
+    target.token = targetToken;
+    scene.tokens = [sourceToken, targetToken];
+    globalThis.foundry = {utils: {randomID: () => "defeat", fromUuidSync: uuid =>
+        [sourceToken, targetToken, source, target].find(doc => doc.uuid === uuid)}};
+    game.user = {id: "gm", isGM: true};
+    game.users = {activeGM: game.user};
+    game.settings = {get: () => undefined};
+    game.scenes = {viewed: scene};
+    registerBloodlust();
+    const changes = {"system.attributes.hp.value": 0};
+    const midi = {sourceActorUuid: sourceToken.uuid, targetUuid: targetToken.uuid};
+    const options = {midi};
+    // Suppress housekeeping timers without changing the order of the hooks.
+    const realTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (...args) => realTimeout(...args).unref();
+    try {
+        hooks.get("dnd5e.preApplyDamage")(target, 8, changes, options);
+        const delta = {delta: changes}, update = {};
+        hooks.get("preUpdateToken")(targetToken, delta, update);
+        target.system.attributes.hp.value = 0;
+        hooks.get("updateToken")(targetToken, delta, update);
+        hooks.get("dnd5e.applyDamage")(target, 8, {...options});
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(writes, [{"system.attributes.hp.temp": 10}]);
+    } finally { globalThis.setTimeout = realTimeout; }
 });
 
 test("Scene and world resets invalidate the corresponding outstanding saves", () => {
@@ -112,7 +164,8 @@ test("Gehenna spends resources on a failed restorative spell and stops before it
     let total = 9;
     const actor = {
         canUserModify: () => true,
-        async rollSavingThrow(config) {
+        async rollSavingThrow(config, dialog) {
+            assert.equal(dialog.configure, true);
             assert.deepEqual(config, {ability: "cha", target: 10});
             dialedSavingThrows++;
             return [{total}];

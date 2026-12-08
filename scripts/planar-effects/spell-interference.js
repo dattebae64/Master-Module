@@ -1,5 +1,5 @@
 import {outlandsSuppression} from "./outlands.js";
-import {format, label, report, sceneEffects} from "./state.js";
+import {format, label, report, rollMode, sceneEffects} from "./state.js";
 
 const supportiveSpells = new Set([
     "aid", "bless", "calm-emotions", "death-ward", "freedom-of-movement",
@@ -69,7 +69,13 @@ export function registerSpellInterference(location) {
                 const ability = "cha";
                 const target = 10;
                 const chat = {create: false, rollMode: message?.rollMode};
-                const [roll] = await actor.rollSavingThrow({ability, target}, {configure: false}, chat) ?? [];
+                const automatic = rollMode("gehenna") === "automatic";
+                const dialog = automatic ? {configure: false} : {
+                    configure: true,
+                    options: {window: {title: label("outer.gehennaInterference"),
+                        subtitle: format("outer.gehennaPrompt", {actor: actor.name, spell: this.item.name, target})}}
+                };
+                const [roll] = await actor.rollSavingThrow({ability, target}, dialog, chat) ?? [];
                 if (!Number.isFinite(roll?.total)) return false;
                 const spent = await consume.call(this, usage, message, ...args);
                 if (spent === false) return false;

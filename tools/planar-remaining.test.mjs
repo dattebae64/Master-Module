@@ -46,6 +46,36 @@ test("Core damage cards keep the attacking NPC and its token as the source", () 
     });
 });
 
+test("Acheron treats a neutral GM NPC and a neutral player character as opponents", () => {
+    const guard = {disposition: 0, actor: {type: "npc", hasPlayerOwner: false}};
+    const hero = {disposition: 0, actor: {type: "character", hasPlayerOwner: true}};
+    assert.equal(opposingTokens(guard, hero), true);
+    assert.equal(opposingTokens(hero, guard), true);
+    assert.equal(opposingTokens(guard, {...guard}), false);
+    assert.equal(opposingTokens({...guard, disposition: 1}, hero), false);
+});
+
+test("Midi's base actor reference still credits the exact unlinked NPC from the originating card", () => {
+    const scene = {id: "arena"};
+    const base = {id: "wolf", uuid: "Actor.wolf"};
+    const target = {id: "hero", uuid: "Actor.hero"};
+    const makeToken = (id, actorId, actor) => ({id, actorId, actor, parent: scene});
+    const attacker = {id: base.id, uuid: "Scene.arena.Token.second.Actor.wolf", isToken: true};
+    const first = makeToken("first", base.id, {uuid: "Scene.arena.Token.first.Actor.wolf", isToken: true});
+    const second = makeToken("second", base.id, attacker);
+    const hero = makeToken("hero", target.id, target);
+    scene.tokens = [first, second, hero];
+    scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+    game.scenes = new Map([[scene.id, scene]]);
+    globalThis.foundry = {utils: {fromUuidSync: uuid => uuid === base.uuid ? base : undefined}};
+    const sourceCard = {speaker: {scene: scene.id, token: second.id}};
+    const damageCard = {getOriginatingMessage: () => sourceCard};
+    const result = damageSource(target, {originatingMessage: damageCard, midi: {sourceActorUuid: base.uuid}});
+    assert.equal(result.source, attacker);
+    assert.equal(result.sourceToken, second);
+    assert.equal(result.targetToken, hero);
+});
+
 test("the defeated beast supplies a living form with full HP and no encounter conditions", () => {
     const source = {system: {attributes: {hp: {value: 0, max: 13, temp: 4, tempmax: -2, formula: "2d8+4"},
         death: {success: 0, failure: 3}}}, effects: [{statuses: ["dead"]}]};
@@ -63,19 +93,20 @@ test("Midi's NPC damage award finishes on the committed HP update even if the po
     globalThis.Hooks = {on: (name, handler) => hooks.set(name, handler)};
     globalThis.ui = {notifications: {info() {}, error: assert.fail}};
     const source = {uuid: "Scene.a.Token.npc.Actor.npc", name: "NPC",
-        system: {attributes: {hp: {max: 21, temp: 0}}}, canUserModify: () => true,
-        async update(changes) { writes.push(changes); this.system.attributes.hp.temp = changes["system.attributes.hp.temp"]; }};
-    const target = {uuid: "Scene.a.Token.pc.Actor.pc", system: {attributes: {hp: {value: 8}}}};
+        type: "npc", system: {attributes: {hp: {max: 21, temp: 0}}}, canUserModify: user => user.isGM,
+        async applyTempHP(amount) { writes.push(amount); this.system.attributes.hp.temp = amount; }};
+    const target = {uuid: "Scene.a.Token.pc.Actor.pc", type: "character", system: {attributes: {hp: {value: 8}}}};
     const scene = {id: "a", getFlag: () => ({outerPlane: "acheron"})};
-    const sourceToken = {uuid: "Scene.a.Token.npc", disposition: -1, actor: source, parent: scene};
-    const targetToken = {uuid: "Scene.a.Token.pc", disposition: 1, actor: target, parent: scene};
+    const sourceToken = {uuid: "Scene.a.Token.npc", disposition: 0, actor: source, parent: scene};
+    const targetToken = {uuid: "Scene.a.Token.pc", disposition: 0, actor: target, parent: scene};
     source.token = sourceToken;
     target.token = targetToken;
     scene.tokens = [sourceToken, targetToken];
     globalThis.foundry = {utils: {randomID: () => "defeat", fromUuidSync: uuid =>
         [sourceToken, targetToken, source, target].find(doc => doc.uuid === uuid)}};
-    game.user = {id: "gm", isGM: true};
-    game.users = {activeGM: game.user};
+    const gm = {id: "gm", isGM: true};
+    game.user = {id: "player", isGM: false};
+    game.users = {activeGM: gm};
     game.settings = {get: () => undefined};
     game.scenes = {viewed: scene};
     registerBloodlust();
@@ -90,10 +121,11 @@ test("Midi's NPC damage award finishes on the committed HP update even if the po
         const delta = {delta: changes}, update = {};
         hooks.get("preUpdateToken")(targetToken, delta, update);
         target.system.attributes.hp.value = 0;
+        game.user = gm;
         hooks.get("updateToken")(targetToken, delta, update);
         hooks.get("dnd5e.applyDamage")(target, 8, {...options});
         await new Promise(resolve => setImmediate(resolve));
-        assert.deepEqual(writes, [{"system.attributes.hp.temp": 10}]);
+        assert.deepEqual(writes, [10]);
     } finally { globalThis.setTimeout = realTimeout; }
 });
 

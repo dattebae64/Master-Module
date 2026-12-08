@@ -19,10 +19,17 @@ export function bloodlustEnabled(scene) {
 }
 
 export function opposingTokens(source, target) {
-    const {FRIENDLY, HOSTILE, SECRET} = CONST.TOKEN_DISPOSITIONS;
-    const hostile = value => value === HOSTILE || (SECRET !== undefined && value === SECRET);
-    return (source?.disposition === FRIENDLY && hostile(target?.disposition))
-        || (hostile(source?.disposition) && target?.disposition === FRIENDLY);
+    const {FRIENDLY, HOSTILE, SECRET, NEUTRAL = 0} = CONST.TOKEN_DISPOSITIONS;
+    const side = token => {
+        if (token?.disposition === FRIENDLY) return FRIENDLY;
+        if (token?.disposition === HOSTILE || (SECRET !== undefined && token?.disposition === SECRET)) return HOSTILE;
+        if (token?.disposition !== NEUTRAL || !token.actor) return;
+        // A neutral token has no explicit side. Use the character's role at the table.
+        if (token.actor.hasPlayerOwner || token.actor.type === "character") return FRIENDLY;
+        if (token.actor.type === "npc") return HOSTILE;
+    };
+    const attacker = side(source), defender = side(target);
+    return (attacker === FRIENDLY && defender === HOSTILE) || (attacker === HOSTILE && defender === FRIENDLY);
 }
 
 export async function grantAcheron() {
@@ -40,7 +47,10 @@ async function rewardBloodlust(actor, quiet = false) {
     const moreHP = (attributes.hp.temp ?? 0) < amount;
     const inspiration = game.settings.get(C.ID, inspirationKey) && attributes.inspiration === false;
     const changes = {};
-    if (moreHP) changes["system.attributes.hp.temp"] = amount;
+    if (moreHP) {
+        if (typeof actor.applyTempHP === "function") await actor.applyTempHP(amount);
+        else changes["system.attributes.hp.temp"] = amount;
+    }
     if (inspiration) changes["system.attributes.inspiration"] = true;
     if (Object.keys(changes).length) await actor.update(changes);
     if (moreHP || (!quiet && !inspiration)) {
@@ -64,10 +74,11 @@ function forwardDefeat(target, changes, options) {
     options[defeatOption] = defeat;
 }
 
-function finishDefeat(target, defeat) {
+function finishDefeat(target, defeat, context) {
     if (!defeat || handled.has(defeat.id) || target?.uuid !== defeat.target || target.system.attributes.hp.value !== 0) return;
     const message = defeat.messageId && game.messages.get(defeat.messageId);
-    const {scene, source, sourceToken, targetToken} = damageSource(target, {originatingMessage: message, midi: defeat.midi});
+    const {scene, source, sourceToken, targetToken} = context
+        ?? damageSource(target, {originatingMessage: message, midi: defeat.midi});
     if (scene?.id !== defeat.sceneId || source?.uuid !== defeat.source || !bloodlustEnabled(scene)
         || !opposingTokens(sourceToken, targetToken) || !source.canUserModify(game.user, "update")) return;
     handled.add(defeat.id);
@@ -81,7 +92,8 @@ export function registerBloodlust() {
         pendingDefeats.get(options)?.delete(target.uuid);
         pendingUpdates.delete(target.uuid);
         if (!(target.system.attributes?.hp?.value > 0) || changedHP(updates) !== 0) return;
-        const {scene, message, source, sourceToken, targetToken} = damageSource(target, options);
+        const context = damageSource(target, options);
+        const {scene, message, source, sourceToken, targetToken} = context;
         if (!scene || !bloodlustEnabled(scene) || !source || source.uuid === target.uuid
             || !opposingTokens(sourceToken, targetToken)) return;
         const authority = source.canUserModify(game.user, "update") ? game.user : game.users.activeGM;
@@ -92,16 +104,16 @@ export function registerBloodlust() {
             midi: {sourceActorUuid: source.uuid, sourceTokenUuid: sourceToken.uuid, targetUuid: targetToken.uuid}
         };
         const targets = pendingDefeats.get(options) ?? new Map();
-        targets.set(target.uuid, defeat);
+        targets.set(target.uuid, {defeat, context});
         pendingDefeats.set(options, targets);
         pendingUpdates.set(target.uuid, defeat);
         setTimeout(() => { if (pendingUpdates.get(target.uuid) === defeat) pendingUpdates.delete(target.uuid); }, 2000);
     });
     Hooks.on("dnd5e.applyDamage", (target, _amount, options) => {
         const targets = pendingDefeats.get(options);
-        const defeat = targets?.get(target.uuid);
+        const hit = targets?.get(target.uuid);
         targets?.delete(target.uuid);
-        if (defeat?.userId === game.user.id) finishDefeat(target, defeat);
+        if (hit?.defeat.userId === game.user.id) finishDefeat(target, hit.defeat, hit.context);
     });
     const updated = (target, changes, options) => {
         const defeat = options?.[defeatOption];

@@ -77,13 +77,16 @@ function corroborates(item, candidate) {
     return valuesMatch(left.type?.baseItem, right.type?.baseItem);
 }
 
-function sourcePack(pack) {
+export function supportsCpr(version) {
+    const major = /^(\d+)\./.exec(version ?? "")?.[1];
+    return Number(major) >= 2;
+}
+
+function sourcePack(pack, cprSupported) {
     if (pack.documentName !== "Item") return false;
     const {collection, metadata} = pack;
     if (collection.startsWith("dnd5e.")) return metadata.flags?.dnd5e?.rulesVersion === "legacy";
-    // Older CPR packs mixed item sources. Each entry in those packs must declare its own rules.
-    return isCpr(collection) && /^CPR/i.test(collection.slice("chris-premades.".length))
-        && !/(?:2024$|Summons$|Sample|AutomationItems$)/i.test(collection);
+    return cprSupported && /^chris-premades\.CPR.+2014$/.test(collection);
 }
 
 function legacyEntry(entry, pack) {
@@ -92,13 +95,14 @@ function legacyEntry(entry, pack) {
     return pack.collection.startsWith("dnd5e.") || pack.collection.endsWith("2014");
 }
 
-export async function readLegacyCatalog(packs, actor) {
+export async function readLegacyCatalog(packs, actor, cprVersion) {
     const items = [...actor.items.values()].filter(item => itemTypes.has(item.type));
     if (!items.length) return {entries: [], incomplete: false};
     const searches = items.map(item => ({
         type: item.type, current: identifier(item), hints: itemHints(item), origins: itemOrigins(item)
     }));
-    const results = await Promise.allSettled([...packs].filter(sourcePack).map(async pack => {
+    const cprSupported = supportsCpr(cprVersion);
+    const results = await Promise.allSettled([...packs].filter(pack => sourcePack(pack, cprSupported)).map(async pack => {
         // D&D 5e already indexes system.source as a whole. Adding
         // system.source.rules breaks Foundry's server-side projection.
         const index = await pack.getIndex();

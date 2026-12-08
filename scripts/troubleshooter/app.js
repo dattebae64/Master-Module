@@ -1,7 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {confirmIdentifierUpdates, readLegacyCatalog, scanActor} from "./cat-id-fixer.js";
+import {confirmIdentifierUpdates, readLegacyCatalog, scanActor, supportsCpr} from "./cat-id-fixer.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const title = `${C.ID}.troubleshooter.title`;
@@ -9,6 +9,7 @@ const icon = "fa-solid fa-stethoscope";
 const label = key => localize(`troubleshooter.${key}`);
 const isLegacy = () => game.system.id === "dnd5e" && game.settings.get("dnd5e", "rulesVersion") === "legacy";
 const canEdit = actor => game.user.isGM && isLegacy() && (!actor || actor.canUserModify(game.user, "update"));
+const cprVersion = () => game.modules.get("chris-premades")?.version;
 const isCharacter = actor => ["character", "npc"].includes(actor?.type);
 
 function actorChoices() {
@@ -55,7 +56,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         this.actorUuid ??= actors.find(choice => choice.preferred)?.uuid ?? "";
         const preview = this.preview?.actorUuid === this.actorUuid ? this.preview : undefined;
         return {
-            legacy, catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
+            legacy, cprOutdated: Boolean(cprVersion()) && !supportsCpr(cprVersion()), catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
             actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
             canScan: legacy && actors.some(actor => actor.uuid === this.actorUuid),
             scanned: Boolean(preview), incomplete: preview?.incomplete,
@@ -87,7 +88,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
     async load(actorUuid) {
         const actor = await foundry.utils.fromUuid(actorUuid);
         if (!isCharacter(actor) || !canEdit(actor)) return {};
-        const catalog = await readLegacyCatalog(game.packs.values(), actor);
+        const catalog = await readLegacyCatalog(game.packs.values(), actor, cprVersion());
         return {actor, actorUuid, incomplete: catalog.incomplete, rows: scanActor(actor, catalog, catLookup())};
     }
 

@@ -6,6 +6,7 @@
     <section class="cat-id-fixer">
         <h2>CAT ID Fixer</h2>
         {{#if legacy}}
+            {{#if cprOutdated}}<p role="status">{{localize "master-module.troubleshooter.cprOutdated"}}</p>{{/if}}
             <p>{{localize "master-module.troubleshooter.hint"}}</p>
             {{#unless canLookup}}
                 <p>{{#if catActive}}{{localize "master-module.troubleshooter.catUnavailable"}}{{else}}{{localize "master-module.troubleshooter.catOff"}}{{/if}}</p>

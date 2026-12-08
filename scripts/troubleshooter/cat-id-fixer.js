@@ -1,12 +1,5 @@
 const itemTypes = new Set(["spell", "feat", "weapon", "equipment", "consumable", "tool", "loot", "container"]);
-const fields = [
-    "type", "system.identifier", "system.source.rules", "system.source.book", "system.source.page",
-    "system.type.value", "system.type.subtype", "system.type.baseItem",
-    "system.level", "system.school", "system.range.units", "system.range.value",
-    "system.duration.units", "system.duration.value", "system.activation.type",
-    "system.target.template.type", "system.target.template.size", "system.target.template.width",
-    "flags.cat.automation.sourceType", "flags.babele.originalName", "originalName"
-];
+const isCpr = collection => collection.startsWith("chris-premades.");
 const spellAliases = new Map([
     ["волшебная стрела", "magic missile"],
     ["сила ветра", "gust of wind"],
@@ -22,6 +15,21 @@ const identifier = item => item._source?.system?.identifier ?? item.system?.iden
 function names(item) {
     return [item.name, item.originalName, item.flags?.babele?.originalName].flatMap(value =>
         normalize(value).split(/\s*\/\s*/).filter(Boolean));
+}
+
+function itemHints(item) {
+    const hints = names(item);
+    if (item.type === "spell") hints.push(...hints.map(name => spellAliases.get(name)).filter(Boolean));
+    return hints;
+}
+
+function nameMatches(hints, entry) {
+    const idName = normalize(identifier(entry)).replaceAll("-", " ");
+    return hints.includes(idName) || names(entry).some(name => hints.includes(name));
+}
+
+function originMatches(origins, uuid) {
+    return origins.includes(uuid) || origins.includes(uuid.replace(".Item.", "."));
 }
 
 function book(source) {
@@ -74,8 +82,8 @@ function sourcePack(pack) {
     const {collection, metadata} = pack;
     if (collection.startsWith("dnd5e.")) return metadata.flags?.dnd5e?.rulesVersion === "legacy";
     // Older CPR packs mixed item sources. Each entry in those packs must declare its own rules.
-    return /^chris-premades\.CPR/i.test(collection) && !/(?:2024|Summons|Samples?|AutomationItems)$/i.test(collection)
-        && !/Sample/i.test(collection);
+    return isCpr(collection) && /^CPR/i.test(collection.slice("chris-premades.".length))
+        && !/(?:2024$|Summons$|Sample|AutomationItems$)/i.test(collection);
 }
 
 function legacyEntry(entry, pack) {
@@ -84,19 +92,30 @@ function legacyEntry(entry, pack) {
     return pack.collection.startsWith("dnd5e.") || pack.collection.endsWith("2014");
 }
 
-export async function readLegacyCatalog(packs) {
+export async function readLegacyCatalog(packs, actor) {
+    const items = [...actor.items.values()].filter(item => itemTypes.has(item.type));
+    if (!items.length) return {entries: [], incomplete: false};
+    const searches = items.map(item => ({
+        type: item.type, current: identifier(item), hints: itemHints(item), origins: itemOrigins(item)
+    }));
     const results = await Promise.allSettled([...packs].filter(sourcePack).map(async pack => {
-        const index = await pack.getIndex({fields});
-        return [...index.values()].filter(entry => itemTypes.has(entry.type) && legacyEntry(entry, pack)
+        // D&D 5e already indexes system.source as a whole. Adding
+        // system.source.rules breaks Foundry's server-side projection.
+        const index = await pack.getIndex();
+        const uuidFor = id => `Compendium.${pack.collection}.Item.${id}`;
+        const ids = [...index.values()].filter(entry => searches.some(search => search.type === entry.type
+            && (search.current && search.current === identifier(entry) || nameMatches(search.hints, entry)
+                || originMatches(search.origins, uuidFor(entry._id))))).map(entry => entry._id);
+        if (!ids.length) return [];
+        const documents = await pack.getDocuments({_id__in: ids});
+        return documents.map(document => document.toObject()).filter(entry => legacyEntry(entry, pack)
             && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identifier(entry) ?? "")).map(entry => ({
-            ...entry, uuid: `Compendium.${pack.collection}.Item.${entry._id}`,
-            pack: pack.collection
+            ...entry, uuid: uuidFor(entry._id), pack: pack.collection
         }));
     }));
-    return {
-        entries: results.flatMap(result => result.status === "fulfilled" ? result.value : []),
-        incomplete: results.some(result => result.status === "rejected")
-    };
+    const entries = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
+    entries.sort((a, b) => Number(isCpr(b.pack)) - Number(isCpr(a.pack)));
+    return {entries, incomplete: results.some(result => result.status === "rejected")};
 }
 
 export function automationCount(item, lookup) {
@@ -114,20 +133,21 @@ export function scanActor(actor, catalog, lookup) {
         .map(item => {
             const current = identifier(item);
             const row = {id: item.id, name: item.name, current, status: "unknown", automations: automationCount(item, lookup)};
+            const cpr = catalog.entries.find(entry => isCpr(entry.pack) && entry.type === item.type && identifier(entry) === current);
+            if (cpr) row.cpr = cpr.pack;
             const rules = storedRules(item);
             if (rules && rules !== "2014") return {...row, status: "edition"};
             const origins = itemOrigins(item);
-            const originMatches = catalog.entries.filter(entry => entry.type === item.type
-                && (origins.includes(entry.uuid) || origins.includes(entry.uuid.replace(".Item.", ".")))
+            const fromOrigin = catalog.entries.filter(entry => entry.type === item.type
+                && originMatches(origins, entry.uuid)
                 && (item.type !== "spell" || sameSpell(item.system, entry.system)));
-            if (new Set(originMatches.map(identifier)).size > 1) return {...row, status: "ambiguous"};
-            if (originMatches.length) return matched(row, originMatches[0]);
+            if (new Set(fromOrigin.map(identifier)).size > 1) return {...row, status: "ambiguous"};
+            if (fromOrigin.length) return matched(row, fromOrigin[0]);
             if (rules !== "2014") return {...row, status: "unverifiedEdition"};
 
-            const hints = names(item);
-            if (item.type === "spell") hints.push(...hints.map(name => spellAliases.get(name)).filter(Boolean));
+            const hints = itemHints(item);
             const candidates = catalog.entries.filter(entry => entry.type === item.type
-                && names(entry).some(name => hints.includes(name)));
+                && (nameMatches(hints, entry) || identifier(entry) === current));
             const matches = candidates.filter(entry => corroborates(item, entry) || identifier(entry) === current);
             const ids = new Set(matches.map(identifier));
             if (ids.size > 1) return {...row, status: "ambiguous"};

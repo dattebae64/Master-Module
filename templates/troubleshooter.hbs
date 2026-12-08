@@ -35,6 +35,7 @@
                                     <th scope="col">{{localize "master-module.troubleshooter.current"}}</th>
                                     <th scope="col">{{localize "master-module.troubleshooter.proposed"}}</th>
                                     <th scope="col">{{localize "master-module.troubleshooter.status"}}</th>
+                                    <th scope="col">{{localize "master-module.troubleshooter.cprRecord"}}</th>
                                     {{#if canLookup}}<th scope="col">{{localize "master-module.troubleshooter.automations"}}</th>{{/if}}
                                 </tr>
                             </thead>
@@ -50,6 +51,7 @@
                                         <td><code>{{#if current}}{{current}}{{else}}—{{/if}}</code></td>
                                         <td><code>{{#if proposed}}{{proposed}}{{else}}—{{/if}}</code></td>
                                         <td>{{statusText}}{{#if source}}<small>{{source}}</small>{{/if}}</td>
+                                        <td>{{#if cpr}}<small>{{cpr}}</small>{{else}}—{{/if}}</td>
                                         {{#if ../canLookup}}<td>{{#if showCount}}{{automations}}{{else}}—{{/if}}</td>{{/if}}
                                     </tr>
                                 {{/each}}

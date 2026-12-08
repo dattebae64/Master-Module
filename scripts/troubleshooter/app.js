@@ -87,7 +87,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
     async load(actorUuid) {
         const actor = await foundry.utils.fromUuid(actorUuid);
         if (!isCharacter(actor) || !canEdit(actor)) return {};
-        const catalog = await readLegacyCatalog(game.packs.values());
+        const catalog = await readLegacyCatalog(game.packs.values(), actor);
         return {actor, actorUuid, incomplete: catalog.incomplete, rows: scanActor(actor, catalog, catLookup())};
     }
 

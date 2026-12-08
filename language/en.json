@@ -311,6 +311,7 @@
             "proposed": "Proposed ID",
             "status": "Match status",
             "automations": "CAT matches",
+            "cprRecord": "Current ID in CPR",
             "empty": "This sheet has no supported entries with an identifier field.",
             "catalogIncomplete": "Some compendium indexes could not be read. Name-based fixes require a complete search.",
             "apply": "Apply selected IDs",

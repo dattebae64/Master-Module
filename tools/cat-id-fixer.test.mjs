@@ -24,7 +24,16 @@ function localized(base, id, name, current) {
 
 function pack(collection, entries, edition = "legacy") {
     return {collection, documentName: "Item", metadata: {flags: {dnd5e: {rulesVersion: edition}}},
-        async getIndex() { return entries; }};
+        async getIndex({fields = []} = {}) {
+            if (fields.some(field => field.startsWith("system.source."))) {
+                throw new TypeError("Cannot use 'in' operator to search for 'rules' in 1");
+            }
+            return entries.map(({_id, name, type, system}) => ({_id, name, type, system: {identifier: system.identifier}}));
+        },
+        async getDocuments({_id__in}) {
+            return entries.filter(entry => _id__in.includes(entry._id)).map(entry => ({toObject: () => structuredClone(entry)}));
+        }
+    };
 }
 
 function actorWith(...items) {
@@ -40,11 +49,11 @@ function actorWith(...items) {
 }
 
 test("the 2014 CPR record resolves Magic Missile and a CAT-style lookup finds it only after applying the ID", async () => {
-    const catalog = await readLegacyCatalog([pack("chris-premades.CPRSpells2014", [magic, wind])]);
     const item = localized(magic, "mm", "Волшебная стрела", "volshebnaya-strela");
     const correct = localized(magic, "correct", "Волшебная стрела / Magic Missile", "magic-missile");
     const {actor, writes} = actorWith(item, correct);
-    const lookup = entry => catalog.entries.filter(candidate => candidate.type === entry.type
+    const catalog = await readLegacyCatalog([pack("dnd5e.spells", [magic]), pack("chris-premades.CPRSpells", [magic, wind])], actor);
+    const lookup = entry => catalog.entries.filter(candidate => candidate.pack.startsWith("chris-premades.") && candidate.type === entry.type
         && candidate.system.source.rules === entry.system.source.rules
         && candidate.system.identifier === entry.system.identifier);
     const scan = () => scanActor(actor, catalog, lookup);
@@ -53,6 +62,10 @@ test("the 2014 CPR record resolves Magic Missile and a CAT-style lookup finds it
         ["volshebnaya-strela", "magic-missile", "match", 0],
         ["magic-missile", "magic-missile", "correct", 1]
     ]);
+    assert.equal(catalog.incomplete, false);
+    assert.equal(preview[0].source, "chris-premades.CPRSpells");
+    assert.equal(preview[0].cpr, undefined);
+    assert.equal(preview[1].cpr, "chris-premades.CPRSpells");
     assert.equal(writes.length, 0);
     const result = await confirmIdentifierUpdates({
         preview, selected: new Set(["mm", "correct"]), confirm: async () => true, canEdit: () => true,
@@ -61,15 +74,11 @@ test("the 2014 CPR record resolves Magic Missile and a CAT-style lookup finds it
     assert.equal(result, "updated");
     assert.deepEqual(writes, [{type: "Item", updates: [{_id: "mm", "system.identifier": "magic-missile"}]}]);
     assert.deepEqual(scan().map(row => [row.status, row.automations]), [["correct", 1], ["correct", 1]]);
+    assert.equal(scan()[0].cpr, "chris-premades.CPRSpells");
 });
 
 test("Gust of Wind requires corroborating mechanics and a verified legacy edition", async () => {
     const modern = {...wind, system: {...wind.system, source: {rules: "2024"}}};
-    const catalog = await readLegacyCatalog([
-        pack("dnd5e.spells", [wind]), pack("dnd5e.spells24", [modern], "modern"),
-        pack("chris-premades.CPRSpells", [modern])
-    ]);
-    assert.equal(catalog.entries.length, 1);
     const correctEdition = localized(wind, "legacy", "Сила ветра", "sila-vetra");
     const wrongEdition = localized(modern, "modern", "Сила ветра / Gust of Wind", "sila-vetra");
     const unknownEdition = localized(wind, "noedition", "Сила ветра / Gust of Wind", "sila-vetra");
@@ -77,6 +86,11 @@ test("Gust of Wind requires corroborating mechanics and a verified legacy editio
     const wrongMechanics = localized(wind, "wrong", "Сила ветра/Gust of Wind", "sila-vetra");
     wrongMechanics.system.level = 3;
     const {actor} = actorWith(correctEdition, wrongEdition, unknownEdition, wrongMechanics);
+    const catalog = await readLegacyCatalog([
+        pack("dnd5e.spells", [wind]), pack("dnd5e.spells24", [modern], "modern"),
+        pack("chris-premades.CPRSpells", [modern])
+    ], actor);
+    assert.equal(catalog.entries.length, 1);
     assert.deepEqual(scanActor(actor, catalog).map(row => [row.status, row.proposed, row.automations]), [
         ["match", "gust-of-wind", null], ["edition", undefined, null],
         ["unverifiedEdition", undefined, null], ["unverified", undefined, null]
@@ -85,12 +99,12 @@ test("Gust of Wind requires corroborating mechanics and a verified legacy editio
 
 test("the scan leaves ambiguous and unknown entries unselected and cancellation writes nothing", async () => {
     const duplicate = {...magic, _id: "other", system: {...magic.system, identifier: "another-missile"}};
-    const catalog = await readLegacyCatalog([pack("dnd5e.spells", [magic, duplicate, wind])]);
     const {actor, writes} = actorWith(
         localized(magic, "unknown", "Неизвестное заклинание", "neizvestnoe"),
         localized(magic, "ambiguous", "Волшебная стрела / Magic Missile", "volshebnaya-strela"),
         localized(wind, "wind", "Сила ветра", "sila-vetra")
     );
+    const catalog = await readLegacyCatalog([pack("dnd5e.spells", [magic, duplicate, wind])], actor);
     const preview = scanActor(actor, catalog);
     assert.deepEqual(preview.map(row => [row.status, row.proposed]), [
         ["unknown", undefined], ["ambiguous", undefined], ["match", "gust-of-wind"]
@@ -114,8 +128,6 @@ test("feature and equipment matches use provenance or structured evidence", asyn
         _id: "weapon", name: "Longsword", type: "weapon",
         system: {identifier: "longsword", source: {rules: "2014"}, type: {value: "martialM", baseItem: "longsword"}}
     };
-    const catalog = await readLegacyCatalog([pack("dnd5e.items", [weapon]),
-        pack("chris-premades.CPRFeatures2014", [feature])]);
     const sword = localized(weapon, "sword", "Длинный меч", "dlinnyi-mech");
     sword._stats = {compendiumSource: "Compendium.dnd5e.items.Item.weapon"};
     const fighter = localized(feature, "fighter", "Второе дыхание / Second Wind", "vtoroe-dykhanie");
@@ -123,15 +135,17 @@ test("feature and equipment matches use provenance or structured evidence", asyn
     const rogue = localized(feature, "rogue", "Второе дыхание / Second Wind", "vtoroe-dykhanie");
     rogue.system.sourceItem = "class:rogue";
     const {actor} = actorWith(sword, fighter, rogue);
+    const catalog = await readLegacyCatalog([pack("dnd5e.items", [weapon]),
+        pack("chris-premades.CPRFeatures2014", [feature])], actor);
     assert.deepEqual(scanActor(actor, catalog).map(row => [row.status, row.proposed]), [
         ["match", "longsword"], ["match", "second-wind"], ["unverified", undefined]
     ]);
 });
 
 test("a changed item after confirmation aborts the entire update", async () => {
-    const catalog = await readLegacyCatalog([pack("dnd5e.spells", [wind])]);
     const item = localized(wind, "wind", "Сила ветра", "sila-vetra");
     const {actor, writes} = actorWith(item);
+    const catalog = await readLegacyCatalog([pack("dnd5e.spells", [wind])], actor);
     const result = await confirmIdentifierUpdates({
         preview: scanActor(actor, catalog), selected: new Set(["wind"]), canEdit: () => true,
         confirm: async () => { item.system.identifier = "changed-in-the-meantime"; return true; },

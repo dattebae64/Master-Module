@@ -42,7 +42,11 @@ function actorWith(...items) {
         items: new Map(items.map(item => [item.id, item])),
         async updateEmbeddedDocuments(type, updates) {
             writes.push({type, updates});
-            for (const update of updates) this.items.get(update._id).system.identifier = update["system.identifier"];
+            for (const update of updates) {
+                const item = this.items.get(update._id);
+                item.system.identifier = update["system.identifier"];
+                if (item._source) item._source.system.identifier = item.system.identifier;
+            }
         }
     };
     return {actor, writes};
@@ -140,6 +144,65 @@ test("feature and equipment matches use provenance or structured evidence", asyn
     assert.deepEqual(scanActor(actor, catalog).map(row => [row.status, row.proposed]), [
         ["match", "longsword"], ["match", "second-wind"], ["unverified", undefined]
     ]);
+});
+
+test("Russian CPR names resolve blank IDs through the original 2014 compendium entry", async () => {
+    const feature = {
+        _id: "alchemist", name: "Alchemical Savant", type: "feat",
+        system: {identifier: "alchemical-savant", source: {rules: "2014"}, type: {value: "class"}}
+    };
+    const sheet = localized(feature, "translated", "Ученый алхимик", undefined);
+    // Foundry can expose a prepared value for an ID that isn't stored on the sheet.
+    sheet.system.identifier = "uchenyi-alhimik";
+    sheet._source = {system: {source: {rules: "2014"}}};
+    const wrongEdition = localized(feature, "modern", "Учёный алхимик", undefined);
+    wrongEdition.system.source.rules = "2024";
+    const wrongKind = localized(feature, "wrong", "Учёный алхимик", undefined);
+    wrongKind.system.type.value = "race";
+    const {actor, writes} = actorWith(sheet, wrongEdition, wrongKind);
+    const collection = "chris-premades.CPRFeatures2014";
+    const cpr = pack(collection, [feature]);
+    // The full document is already localized but the index still carries the Babele original name.
+    feature.name = "Алхимическая эрудиция";
+    cpr.getIndex = async () => [{_id: feature._id, type: feature.type, name: feature.name, originalName: "Alchemical Savant"}];
+    const loadTranslation = async requested => {
+        assert.equal(requested, collection);
+        return {entries: {"Alchemical Savant": {name: "Учёный алхимик"}}};
+    };
+    const scan = async translation => scanActor(actor, await readLegacyCatalog([cpr], actor, "2.1.13", translation));
+    assert.equal((await scan())[0].status, "unknown");
+    const preview = await scan(loadTranslation);
+    assert.deepEqual(preview.map(row => [row.current, row.status, row.proposed]), [
+        ["", "match", "alchemical-savant"], ["", "edition", undefined], ["", "unverified", undefined]
+    ]);
+    assert.deepEqual(writes, []);
+    assert.equal(await confirmIdentifierUpdates({
+        preview, selected: new Set(actor.items.keys()), confirm: async count => count === 1,
+        canEdit: () => true, reload: async () => ({actor, rows: await scan(loadTranslation)})
+    }), "updated");
+    assert.deepEqual(writes, [{type: "Item", updates: [{_id: "translated", "system.identifier": "alchemical-savant"}]}]);
+    assert.equal((await scan(loadTranslation))[0].status, "correct");
+});
+
+test("a shared Russian CPR name leaves different canonical IDs ambiguous", async () => {
+    const feature = {
+        _id: "first", name: "First Feature", type: "feat",
+        system: {identifier: "first-feature", source: {rules: "2014"}, type: {value: "class"}}
+    };
+    const second = localized(feature, "second", "Second Feature", "second-feature");
+    second._id = "second";
+    const item = localized(feature, "sheet", "Одинаковое название", undefined);
+    const {actor} = actorWith(item);
+    const translation = {entries: {
+        "First Feature": {name: "Одинаковое название / First Feature"},
+        "Second Feature": {name: "Одинаковое название / Second Feature"}
+    }};
+    const cpr = pack("chris-premades.CPRFeatures2014", [feature, second]);
+    const catalog = await readLegacyCatalog([cpr], actor, "2.1.13", async () => translation);
+    assert.equal(catalog.entries.length, 2);
+    const [row] = scanActor(actor, catalog);
+    assert.equal(row.status, "ambiguous");
+    assert.equal(row.proposed, undefined);
 });
 
 test("a changed item after confirmation aborts the entire update", async () => {

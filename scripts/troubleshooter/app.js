@@ -7,6 +7,7 @@ const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applicatio
 const title = `${C.ID}.troubleshooter.title`;
 const icon = "fa-solid fa-stethoscope";
 const label = key => localize(`troubleshooter.${key}`);
+const format = (key, data) => game.i18n.format(`${C.ID}.troubleshooter.${key}`, data);
 const isLegacy = () => game.system.id === "dnd5e" && game.settings.get("dnd5e", "rulesVersion") === "legacy";
 const canEdit = actor => game.user.isGM && isLegacy() && (!actor || actor.canUserModify(game.user, "update"));
 const cprVersion = () => game.modules.get("chris-premades")?.version;
@@ -25,6 +26,16 @@ function catLookup() {
     const automation = globalThis.cat?.utils?.automationUtils;
     if (typeof automation?.getAvailableAutomations !== "function") return undefined;
     return item => automation.getAvailableAutomations(item);
+}
+
+async function loadCprTranslation(collection) {
+    try {
+        const path = `modules/ru-ru/compendium/dnd5e/chris/${collection}.json`;
+        return await foundry.utils.fetchJsonWithTimeout(foundry.utils.getRoute(path));
+    } catch {
+        // The translation is optional, and older ru-ru builds may lack individual packs.
+        return undefined;
+    }
 }
 
 export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -60,6 +71,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
             actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
             canScan: legacy && actors.some(actor => actor.uuid === this.actorUuid),
             scanned: Boolean(preview), incomplete: preview?.incomplete,
+            hasMatches: preview?.rows.some(row => row.status === "match"),
             rows: preview?.rows.map(row => ({
                 ...row, selectable: row.status === "match", statusText: label(`statuses.${row.status}`),
                 showCount: row.automations !== null
@@ -77,18 +89,31 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
             this.preview = undefined;
             this.render().catch(error => this.report(error));
         });
+        const selectAll = root.querySelector('[name="selectAll"]');
+        if (!selectAll) return;
         const apply = root.querySelector('[data-action="apply"]');
-        for (const input of root.querySelectorAll('[name="item"]')) {
-            input.addEventListener("change", () => {
-                apply.disabled = !root.querySelector('[name="item"]:checked');
-            });
-        }
+        const items = [...root.querySelectorAll('[name="item"]')];
+        const countLabel = root.querySelector(".cat-id-selected");
+        const refreshSelection = () => {
+            const count = items.filter(item => item.checked).length;
+            selectAll.checked = count === items.length;
+            selectAll.indeterminate = count > 0 && count < items.length;
+            apply.disabled = count === 0;
+            countLabel.value = format("selectedCount", {count, total: items.length});
+        };
+        selectAll.addEventListener("change", () => {
+            for (const item of items) item.checked = selectAll.checked;
+            refreshSelection();
+        });
+        for (const item of items) item.addEventListener("change", refreshSelection);
+        refreshSelection();
     }
 
     async load(actorUuid) {
         const actor = await foundry.utils.fromUuid(actorUuid);
         if (!isCharacter(actor) || !canEdit(actor)) return {};
-        const catalog = await readLegacyCatalog(game.packs.values(), actor, cprVersion());
+        const translation = game.modules.get("ru-ru") ? loadCprTranslation : undefined;
+        const catalog = await readLegacyCatalog(game.packs.values(), actor, cprVersion(), translation);
         return {actor, actorUuid, incomplete: catalog.incomplete, rows: scanActor(actor, catalog, catLookup())};
     }
 
@@ -112,7 +137,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
                 preview: rows, selected, reload: () => this.load(actorUuid), canEdit,
                 confirm: count => DialogV2.confirm({
                     window: {title: label("confirmTitle")},
-                    content: game.i18n.format(`${C.ID}.troubleshooter.confirmBody`, {count}),
+                    content: format("confirmBody", {count}),
                     modal: true,
                     rejectClose: false
                 })

@@ -23,6 +23,8 @@
 
 .master-troubleshooter .cat-id-fixer :is(h2, p) { margin: 0; }
 .master-troubleshooter .cat-id-fixer select { width: 100%; }
+.master-troubleshooter .cat-id-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.master-troubleshooter .cat-id-selection label { display: flex; align-items: center; gap: .4rem; }
 .master-troubleshooter .cat-id-results { max-height: 50vh; overflow: auto; }
 .master-troubleshooter .cat-id-results th[scope="row"] { font-weight: 600; }
 .master-troubleshooter .cat-id-results td { vertical-align: top; }

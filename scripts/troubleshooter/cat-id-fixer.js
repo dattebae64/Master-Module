@@ -10,11 +10,13 @@ const normalize = value => String(value ?? "").normalize("NFKC").toLowerCase().r
 const valuesMatch = (left, right) => normalize(left) !== "" && normalize(left) === normalize(right);
 const storedRules = item => item._source?.system?.source?.rules ?? item.system?.source?.rules;
 const itemOrigins = item => [item._stats?.compendiumSource, item._source?._stats?.compendiumSource, item.flags?.core?.sourceId];
-const identifier = item => item._source?.system?.identifier ?? item.system?.identifier;
+const identifier = item => (item._source?.system ?? item.system)?.identifier;
 
 function names(item) {
-    return [item.name, item.originalName, item.flags?.babele?.originalName].flatMap(value =>
-        normalize(value).split(/\s*\/\s*/).filter(Boolean));
+    return [item.name, item.originalName, item.flags?.babele?.originalName].flatMap(value => {
+        const name = normalize(value);
+        return name.includes("/") ? [name, ...name.split(/\s*\/\s*/).filter(Boolean)] : name ? [name] : [];
+    });
 }
 
 function itemHints(item) {
@@ -25,7 +27,26 @@ function itemHints(item) {
 
 function nameMatches(hints, entry) {
     const idName = normalize(identifier(entry)).replaceAll("-", " ");
-    return hints.includes(idName) || names(entry).some(name => hints.includes(name));
+    return hints.includes(idName) || (entry.sourceNames ?? names(entry)).some(name => hints.includes(name));
+}
+
+function translationNames(data) {
+    const result = new Map();
+    for (const [key, entry] of Object.entries(data?.entries ?? {})) {
+        if (typeof entry?.name !== "string") continue;
+        const aliases = names(entry).filter(name => /\p{Script=Cyrillic}/u.test(name));
+        if (aliases.length) result.set(normalize(key), aliases);
+    }
+    return result;
+}
+
+function aliasesFor(entry, translations, sourceNames = names(entry)) {
+    if (!translations.size) return [];
+    return [...sourceNames, normalize(entry._id)].flatMap(name => translations.get(name) ?? []);
+}
+
+function hasTranslation(hints, aliases) {
+    return aliases?.some(name => hints.includes(name));
 }
 
 function originMatches(origins, uuid) {
@@ -64,7 +85,7 @@ function advancementSource(item) {
     return item.system?.sourceItem || (root && `${root.type}:${root.identifier}`);
 }
 
-function corroborates(item, candidate) {
+function corroborates(item, candidate, translated) {
     const left = item.system, right = candidate.system;
     if (item.type === "spell") return sameSpell(left, right);
     if (["value", "subtype", "baseItem"].some(key =>
@@ -72,6 +93,7 @@ function corroborates(item, candidate) {
     const source = candidate.flags?.cat?.automation?.sourceType;
     const origin = advancementSource(item);
     if (source && origin && source !== origin) return false;
+    if (translated) return true;
     if (sameCitation(left.source, right.source)) return true;
     if (item.type === "feat") return valuesMatch(origin, source);
     return valuesMatch(left.type?.baseItem, right.type?.baseItem);
@@ -95,27 +117,41 @@ function legacyEntry(entry, pack) {
     return pack.collection.startsWith("dnd5e.") || pack.collection.endsWith("2014");
 }
 
-export async function readLegacyCatalog(packs, actor, cprVersion) {
+export async function readLegacyCatalog(packs, actor, cprVersion, loadTranslation) {
     const items = [...actor.items.values()].filter(item => itemTypes.has(item.type));
     if (!items.length) return {entries: [], incomplete: false};
     const searches = items.map(item => ({
         type: item.type, current: identifier(item), hints: itemHints(item), origins: itemOrigins(item)
     }));
     const cprSupported = supportsCpr(cprVersion);
+    const hasRussianNames = searches.some(({hints}) => hints.some(name => /\p{Script=Cyrillic}/u.test(name)));
     const results = await Promise.allSettled([...packs].filter(pack => sourcePack(pack, cprSupported)).map(async pack => {
         // D&D 5e already indexes system.source as a whole. Adding
         // system.source.rules breaks Foundry's server-side projection.
-        const index = await pack.getIndex();
+        const [index, translation] = await Promise.all([
+            pack.getIndex(), isCpr(pack.collection) && hasRussianNames ? loadTranslation?.(pack.collection) : undefined
+        ]);
+        const translations = translationNames(translation);
         const uuidFor = id => `Compendium.${pack.collection}.Item.${id}`;
-        const ids = [...index.values()].filter(entry => searches.some(search => search.type === entry.type
-            && (search.current && search.current === identifier(entry) || nameMatches(search.hints, entry)
-                || originMatches(search.origins, uuidFor(entry._id))))).map(entry => entry._id);
-        if (!ids.length) return [];
-        const documents = await pack.getDocuments({_id__in: ids});
-        return documents.map(document => document.toObject()).filter(entry => legacyEntry(entry, pack)
-            && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identifier(entry) ?? "")).map(entry => ({
-            ...entry, uuid: uuidFor(entry._id), pack: pack.collection
-        }));
+        const candidates = new Map();
+        for (const entry of index.values()) {
+            const aliases = aliasesFor(entry, translations);
+            if (searches.some(search => search.type === entry.type
+                && (search.current && search.current === identifier(entry) || nameMatches(search.hints, entry)
+                    || hasTranslation(search.hints, aliases) || originMatches(search.origins, uuidFor(entry._id))))) {
+                candidates.set(entry._id, entry);
+            }
+        }
+        if (!candidates.size) return [];
+        const documents = await pack.getDocuments({_id__in: [...candidates.keys()]});
+        return documents.flatMap(document => {
+            const entry = document.toObject();
+            if (!legacyEntry(entry, pack) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identifier(entry) ?? "")) return [];
+            // Babele can expose the original name on the index even when it's absent on the document.
+            const sourceNames = [...new Set([...names(entry), ...names(candidates.get(entry._id) ?? {})])];
+            const aliases = aliasesFor(entry, translations, sourceNames);
+            return [{...entry, sourceNames, aliases, uuid: uuidFor(entry._id), pack: pack.collection}];
+        });
     }));
     const entries = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
     entries.sort((a, b) => Number(isCpr(b.pack)) - Number(isCpr(a.pack)));
@@ -133,9 +169,9 @@ export function automationCount(item, lookup) {
 }
 
 export function scanActor(actor, catalog, lookup) {
-    return [...actor.items.values()].filter(item => itemTypes.has(item.type) && typeof identifier(item) === "string")
+    return [...actor.items.values()].filter(item => itemTypes.has(item.type))
         .map(item => {
-            const current = identifier(item);
+            const current = identifier(item) ?? "";
             const row = {id: item.id, name: item.name, current, status: "unknown", automations: automationCount(item, lookup)};
             const cpr = catalog.entries.find(entry => isCpr(entry.pack) && entry.type === item.type && identifier(entry) === current);
             if (cpr) row.cpr = cpr.pack;
@@ -151,8 +187,9 @@ export function scanActor(actor, catalog, lookup) {
 
             const hints = itemHints(item);
             const candidates = catalog.entries.filter(entry => entry.type === item.type
-                && (nameMatches(hints, entry) || identifier(entry) === current));
-            const matches = candidates.filter(entry => corroborates(item, entry) || identifier(entry) === current);
+                && (nameMatches(hints, entry) || hasTranslation(hints, entry.aliases) || identifier(entry) === current));
+            const matches = candidates.filter(entry => identifier(entry) === current
+                || corroborates(item, entry, hasTranslation(hints, entry.aliases)));
             const ids = new Set(matches.map(identifier));
             if (ids.size > 1) return {...row, status: "ambiguous"};
             if (matches.length) {

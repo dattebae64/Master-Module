@@ -27,6 +27,15 @@
             {{#if scanned}}
                 {{#if incomplete}}<p role="status">{{localize "master-module.troubleshooter.catalogIncomplete"}}</p>{{/if}}
                 {{#if rows}}
+                    {{#if hasMatches}}
+                        <div class="cat-id-selection">
+                            <label>
+                                <input type="checkbox" name="selectAll">
+                                {{localize "master-module.troubleshooter.selectAll"}}
+                            </label>
+                            <output class="cat-id-selected" aria-live="polite"></output>
+                        </div>
+                    {{/if}}
                     <div class="cat-id-results" tabindex="0" role="region" aria-label="CAT ID Fixer">
                         <table>
                             <thead>
@@ -59,9 +68,11 @@
                             </tbody>
                         </table>
                     </div>
-                    <button type="button" data-action="apply" disabled>
-                        {{localize "master-module.troubleshooter.apply"}}
-                    </button>
+                    {{#if hasMatches}}
+                        <button type="button" data-action="apply" disabled>
+                            {{localize "master-module.troubleshooter.apply"}}
+                        </button>
+                    {{/if}}
                 {{else}}
                     <p role="status">{{localize "master-module.troubleshooter.empty"}}</p>
                 {{/if}}

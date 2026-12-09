@@ -1,16 +1,20 @@
-.dungeon-mule :is(.dm-content, .dm-source, .dm-recipient label, .dm-request, .dm-wallet label) {
+.dungeon-mule .dm-content,
+.dungeon-mule .dm-source,
+.dungeon-mule .dm-recipient label,
+.dungeon-mule .dm-request,
+.dungeon-mule .dm-wallet label {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
 .dungeon-mule .dm-content {
-  gap: 16px;
+  gap: 12px;
   max-height: 72vh;
-  padding: 4px;
+  padding: 2px 4px 2px 2px;
   overflow: auto;
-  color: var(--mm-ink);
 }
+
 .dungeon-mule .dm-content p { margin: 0; }
 .dungeon-mule .dm-recipient {
   display: flex;
@@ -18,68 +22,56 @@
   align-items: end;
   gap: 8px;
 }
-.dungeon-mule .dm-recipient label { flex: 1 1 176px; }
-.dungeon-mule :is(.dm-source, .dm-recipient, .dm-wallet) :is(select, input) { min-width: 0; max-width: 100%; }
-.dungeon-mule :is(.dm-source, .dm-recipient label, .dm-wallet label) > span { color: var(--mm-secondary); }
 
+.dungeon-mule .dm-recipient label { flex: 1 1 180px; }
+.dungeon-mule .dm-drop,
 .dungeon-mule .dm-request {
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--mm-line);
-  border-radius: var(--mm-panel-radius);
-  background: var(--mm-surface);
-  overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 6px;
+  padding: 10px;
 }
-.dungeon-mule .dm-request header strong { font-weight: 600; }
+
 .dungeon-mule .dm-drop {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 80px;
-  padding: 12px;
-  border: 1px dashed var(--mm-control-line);
-  border-radius: var(--mm-panel-radius);
-  background: var(--mm-surface);
-}
-.dungeon-mule .dm-drop > i { flex: 0 0 24px; font-size: 20px; color: var(--mm-secondary); }
-.dungeon-mule .dm-drop strong { display: block; font-size: 15px; font-weight: 600; margin-block-end: 4px; }
-.dungeon-mule .dm-drop p { color: var(--mm-secondary); }
-.dungeon-mule .dm-drop.dm-drop-active {
-  border-style: solid;
-  border-color: var(--mm-accent);
-  background: var(--mm-selected);
+  justify-content: center;
+  gap: 14px;
+  min-height: 108px;
+  padding: 14px;
+  border: 2px dashed #ba8f56;
+  background: color-mix(in srgb, #ba8f56 15%, transparent);
 }
 
-.dungeon-mule .dm-items { list-style: none; margin: 0; padding: 0; }
+.dungeon-mule .dm-request { gap: 8px; }
+.dungeon-mule .dm-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .dungeon-mule .dm-items li {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding-block: 4px;
-  border-block-end: 1px solid var(--mm-line);
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
 }
-.dungeon-mule .dm-items li > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.dungeon-mule :is(.dm-items, .dm-wallet) small { color: var(--mm-muted); font-size: 12px; }
-.dungeon-mule .dm-content .dm-items button { flex: 0 0 32px; inline-size: 32px; padding: 0; }
+
+.dungeon-mule .dm-items li > span:first-child { flex: 1; overflow-wrap: anywhere; }
+.dungeon-mule .dm-items small,
+.dungeon-mule .dm-wallet small { color: var(--color-text-secondary, inherit); }
+.dungeon-mule .dm-items button { flex: 0 0 30px; padding: 0; }
+
 .dungeon-mule .dm-wallet {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(75px, 1fr));
   gap: 8px;
   margin-bottom: 8px;
 }
-.dungeon-mule .dm-content fieldset {
-  margin: 0;
-  padding: 12px;
-  border: 1px solid var(--mm-line);
-  border-radius: var(--mm-panel-radius);
-  background: var(--mm-surface);
-}
-.dungeon-mule .dm-content :is(button[data-action="submit"], footer button[data-action="approve"]):not(:disabled) {
-  background: var(--mm-ink);
-  color: var(--mm-paper);
-}
-.dungeon-mule .dm-content :is(button[data-action="submit"], footer button[data-action="approve"]):hover:not(:disabled) {
-  background: var(--mm-secondary);
-  color: var(--mm-paper);
+
+.dungeon-mule .dm-drop > i { font-size: 1.65rem; }
+.dungeon-mule .dm-drop strong { display: block; font-size: 1.05rem; }
+.dungeon-mule .dm-drop.dm-drop-active {
+  border-style: solid;
+  background: color-mix(in srgb, #ba8f56 33%, transparent);
 }

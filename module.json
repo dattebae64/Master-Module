@@ -25,7 +25,6 @@
     "scripts/main.js"
   ],
   "styles": [
-    "styles/interface.css",
     "styles/requests.css",
     "styles/settings-menus.css",
     "styles/color-presets.css",

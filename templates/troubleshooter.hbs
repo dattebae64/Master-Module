@@ -11,21 +11,19 @@
             {{#unless canLookup}}
                 <p>{{#if catActive}}{{localize "master-module.troubleshooter.catUnavailable"}}{{else}}{{localize "master-module.troubleshooter.catOff"}}{{/if}}</p>
             {{/unless}}
-            <div class="cat-id-scan">
-                <label>
-                    {{localize "master-module.troubleshooter.actor"}}
-                    <select name="actor">
-                        <option value="">{{localize "master-module.troubleshooter.chooseActor"}}</option>
-                        {{#each actors}}
-                            <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>
-                        {{/each}}
-                    </select>
-                </label>
-                <button type="button" data-action="scan" {{#unless canScan}}disabled{{/unless}}>
-                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                    {{localize "master-module.troubleshooter.scan"}}
-                </button>
-            </div>
+            <label>
+                {{localize "master-module.troubleshooter.actor"}}
+                <select name="actor">
+                    <option value="">{{localize "master-module.troubleshooter.chooseActor"}}</option>
+                    {{#each actors}}
+                        <option value="{{uuid}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+                    {{/each}}
+                </select>
+            </label>
+            <button type="button" data-action="scan" {{#unless canScan}}disabled{{/unless}}>
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                {{localize "master-module.troubleshooter.scan"}}
+            </button>
             {{#if scanned}}
                 {{#if incomplete}}<p role="status">{{localize "master-module.troubleshooter.catalogIncomplete"}}</p>{{/if}}
                 {{#if missingTranslations.length}}

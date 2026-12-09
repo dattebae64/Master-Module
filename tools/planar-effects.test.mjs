@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {arcadiaPhase, arcadiaShapes, modernArcadiaPhase, registerArcadiaLighting} from "../scripts/planar-effects/arcadia-lighting.js";
+import {arcadiaPhase, modernArcadiaPhase} from "../scripts/planar-effects/arcadia-clock.js";
+import {arcadiaShapes, modernArcadia, registerArcadiaLighting} from "../scripts/planar-effects/arcadia-lighting.js";
 import {averageTerms, finalizeAverageDamage, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
+import {activatePlane} from "../scripts/planar-effects/state.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
 class NumericTerm {
@@ -110,6 +112,47 @@ test("Modern Arcadia can advance a full day in 24 real minutes from a selected t
     assert.equal(modernArcadiaPhase({...real, arcadiaLightClock: "world"}, 21600, start), 0.25);
 });
 
+test("Arcadia starts in Modern with a 24-minute cycle anchored to the current world calendar", async () => {
+    const now = 1_000_000;
+    const local = {};
+    const scene = {id: "arcadia", getFlag: () => local, canUserModify: () => true, async update(changes) {
+        for (const [path, value] of Object.entries(changes)) local[path.split(".").at(-1)] = value;
+    }};
+    const settings = new Map([["planarEffectsScope", "scene"]]);
+    globalThis.game = {
+        user: {isGM: true}, system: {id: "dnd5e"}, scenes: {active: scene},
+        time: {worldTime: 0, calendar: {timeToComponents: () => ({hour: 17, minute: 42, second: 30})}},
+        settings: {get: (_, key) => settings.get(key), async set(_, key, value) { settings.set(key, value); }}
+    };
+    const originalNow = Date.now;
+    Date.now = () => now;
+    try {
+        await activatePlane(scene, "arcadia");
+        assert.equal(modernArcadia(scene), true);
+        assert.equal(local.arcadiaLightClock, "real");
+        assert.equal(local.arcadiaLightMinute, 17 * 60 + 42);
+        assert.equal(modernArcadiaPhase(local, 0, now + 60_000), (18 * 60 + 42) / 1440);
+        assert.equal(modernArcadiaPhase(local, 0, now + 24 * 60_000), (17 * 60 + 42) / 1440);
+
+        local.arcadiaLighting = "legacy";
+        await activatePlane(scene, "hades");
+        await activatePlane(scene, "arcadia");
+        assert.equal(modernArcadia(scene), false);
+
+        settings.set("planarEffectsScope", "world");
+        await activatePlane(scene, "arcadia");
+        const world = settings.get("planarEffectsWorldRules");
+        assert.equal(modernArcadia(scene), true);
+        assert.equal(world.arcadiaLightMinute, 17 * 60 + 42);
+        assert.equal(modernArcadia({...scene, id: "other"}), false);
+        world.arcadiaLightClock = "world";
+        await activatePlane(scene, "arcadia");
+        const configured = settings.get("planarEffectsWorldRules");
+        assert.equal(configured.arcadiaLightClock, "world");
+        assert.equal(modernArcadiaPhase(configured, 0, now), (17 * 3600 + 42 * 60 + 30) / 86400);
+    } finally { Date.now = originalNow; }
+});
+
 test("Arcadia passes dawn, noon, dusk and midnight in a repeating 24-minute cycle", () => {
     const start = 1_000;
     const time = minutes => arcadiaTime(start, start + minutes * 60_000);
@@ -169,14 +212,15 @@ test("Mechanus shares the fractional remainder with nested additive terms", () =
     assert.deepEqual(values(die(), {operator: "+"}, group(die(), {operator: "*"}, new NumericTerm({number: 2}))), [3, 3]);
 });
 
-test("Arcadia's real-time tick updates watched scenes and catches up when a player views another scene", async () => {
-    const makeScene = id => {
+test("Arcadia initializes saved scenes and keeps the accelerated clock running as players change scenes", async () => {
+    const makeScene = (id, state) => {
         const writes = [];
         const regions = new Map();
-        const state = {outerPlane: "arcadia", arcadiaLighting: "modern", arcadiaLightClock: "real",
-            arcadiaLightAnchor: 1_000_000, arcadiaLightMinute: 0};
-        return {id, writes, regions, dimensions: {sceneRect: {x: 0, y: 0, width: 100, height: 100}},
+        return {id, state, writes, regions, dimensions: {sceneRect: {x: 0, y: 0, width: 100, height: 100}},
             getFlag: () => state,
+            async update(changes) {
+                for (const [path, value] of Object.entries(changes)) state[path.split(".").at(-1)] = value;
+            },
             async createEmbeddedDocuments(_kind, entries) {
                 for (const [index, entry] of entries.entries()) {
                     regions.set(index, {id: index, shapes: entry.shapes, getFlag: (_, key) => entry.flags["master-module"][key]});
@@ -187,13 +231,14 @@ test("Arcadia's real-time tick updates watched scenes and catches up when a play
                 for (const entry of entries) regions.get(entry._id).shapes = entry.shapes;
             }};
     };
-    const first = makeScene("gm");
-    const second = makeScene("other");
+    const first = makeScene("gm", {outerPlane: "arcadia", arcadiaLighting: "modern", arcadiaLightClock: "real",
+        arcadiaLightAnchor: 1_000_000, arcadiaLightMinute: 848});
+    const second = makeScene("other", {outerPlane: "arcadia"});
     const gm = {id: "gm", isGM: true, active: true, viewedScene: first.id};
     const player = {id: "player", active: true, viewedScene: first.id};
     globalThis.game = {
         user: gm, users: Object.assign(new Map([[gm.id, gm], [player.id, player]]), {activeGM: gm}),
-        scenes: new Map([[first.id, first], [second.id, second]]), settings: {get: () => "scene"},
+        scenes: new Map([[first.id, first], [second.id, second]]), settings: {get: () => "scene"}, time: {worldTime: 18 * 3600},
         i18n: {localize: key => key}
     };
     globalThis.canvas = {scene: first};
@@ -207,6 +252,10 @@ test("Arcadia's real-time tick updates watched scenes and catches up when a play
         registerArcadiaLighting();
         hooks.get("ready")();
         await new Promise(resolve => setImmediate(resolve));
+        assert.equal(first.state.arcadiaLightMinute, 848);
+        assert.equal(second.state.arcadiaLightClock, "real");
+        assert.equal(second.state.arcadiaLightMinute, 18 * 60);
+        assert.equal(second.state.arcadiaLightAnchor, now);
         now += 1_000;
         tick();
         await new Promise(resolve => setImmediate(resolve));

@@ -30,7 +30,14 @@ export function opposingTokens(source, target) {
         if (token.actor.type === "npc") return HOSTILE;
     };
     const attacker = side(source), defender = side(target);
-    return (attacker === FRIENDLY && defender === HOSTILE) || (attacker === HOSTILE && defender === FRIENDLY);
+    if ((attacker === FRIENDLY && defender === HOSTILE) || (attacker === HOSTILE && defender === FRIENDLY)) return true;
+
+    // Foundry's disposition is relative to the party. Two GM combatants with the default
+    // hostile disposition can fight each other, so their shared disposition does not rule out a defeat.
+    if (!target?.actor || source?.actor?.hasPlayerOwner !== false || source.actor === target.actor) return false;
+    const partyIndependent = token => [HOSTILE, NEUTRAL].includes(token.disposition)
+        || (SECRET !== undefined && token.disposition === SECRET);
+    return ["npc", "character"].includes(source.actor.type) && partyIndependent(source) && partyIndependent(target);
 }
 
 export async function grantAcheron() {
@@ -88,10 +95,11 @@ function finishDefeat(target, defeat, context) {
 }
 
 export function registerBloodlust() {
-    Hooks.on("dnd5e.preApplyDamage", (target, _amount, updates, options) => {
-        if (!options || options.midiUndo) return;
-        pendingDefeats.get(options)?.delete(target.uuid);
+    Hooks.on("dnd5e.preApplyDamage", (target, amount, updates, options) => {
         pendingUpdates.delete(target.uuid);
+        if (!options) return;
+        pendingDefeats.get(options)?.delete(target.uuid);
+        if (options.midiUndo || !(amount > 0)) return;
         if (!(target.system.attributes?.hp?.value > 0) || changedHP(updates) !== 0) return;
         const context = damageSource(target, options);
         const {scene, message, source, sourceToken, targetToken} = context;

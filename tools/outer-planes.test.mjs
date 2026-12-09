@@ -204,7 +204,7 @@ test("Limbo maps size and radius to DC, calculates movement, and expires a spher
     assert.deepEqual(expireStabilizedArea(actor, 86400)[0].ids, [effect.id]);
 });
 
-test("Limbo scene lights use the selected animation and expire without touching ordinary lights", () => {
+test("Limbo scene lights use the fixed Energy Field and expire without touching ordinary lights", () => {
     const {actor, effect} = actorWithEffect({kind: "limboStability", endsAt: 86400});
     actor.uuid = "Actor.hero";
     const scene = {id: "limbo", grid: {units: "m"}, levels: new Map([["upper", {}]]), lights: new Map([
@@ -213,7 +213,7 @@ test("Limbo scene lights use the selected animation and expire without touching 
     const data = limboLightData({center: {x: 150, y: 300}, radius: 20, elevation: 5, levelId: "upper",
         animation: {type: "hexa", speed: 0, intensity: 10}, messageId: "area"}, actor, scene);
     assert.deepEqual([data.x, data.y, data.elevation, data.levels, data.config.dim, data.config.animation],
-        [150, 300, 5, ["upper"], 6.1, {type: "hexa", speed: 0, intensity: 10}]);
+        [150, 300, 5, ["upper"], 6.1, {type: "energy", speed: 5, intensity: 5}]);
     game.scenes = new Map([[scene.id, scene]]);
     assert.deepEqual(expireStabilizedArea(actor, 86400).map(operation => operation.ids), [[effect.id], ["area"]]);
 });

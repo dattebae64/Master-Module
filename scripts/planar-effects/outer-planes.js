@@ -452,7 +452,8 @@ const resetSceneFlags = {
     heroicRest: false,
     outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
-    arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null, arcadiaLighting: "legacy",
+    arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null,
+    arcadiaLighting: null, arboreaLighting: null, arcadiaLightClock: null, arcadiaLightMinute: null, arcadiaLightAnchor: null,
     hades: "off", ysgardBanner: null
 };
 

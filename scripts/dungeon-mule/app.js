@@ -2,7 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {
-    available, canReceiveLoot, canSelectItem, coinFields, coinName, format, label, MuleError, ownsInventory, report,
+    available, canReceiveLoot, canSelectItem, canSelectRecipient, coinFields, coinName, format, label, MuleError, ownsInventory, report,
     resolveActor, resolveWorldDocument, selectInventoryItems
 } from "./inventory.js";
 import {decideRequest, decisionLedger, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
@@ -130,10 +130,15 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     reviewContext() {
-        const actors = [...game.actors.values()].filter(actor => actor.canUserModify(game.user, "update"));
+        const actors = [...game.actors.values()].filter(canSelectRecipient);
         const groups = actors.filter(actor => actor.type === "group");
-        this.destinationUuid ??= game.actors.party?.uuid ?? (groups.length === 1 ? groups[0].uuid : "");
-        const recipient = resolveActor(this.destinationUuid);
+        this.destinationUuid ??= groups.find(actor => actor.uuid === game.actors.party?.uuid)?.uuid
+            ?? (groups.length === 1 ? groups[0].uuid : "");
+        let recipient = resolveActor(this.destinationUuid);
+        if (!canSelectRecipient(recipient)) {
+            this.destinationUuid = "";
+            recipient = null;
+        }
         const other = actors.filter(actor => actor.type !== "group");
         if (recipient?.isToken) other.push(recipient);
         const canDecide = game.user.isActiveGM && !this.busy;
@@ -267,7 +272,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static selectToken() {
         if (this.busy) return;
         const tokens = controlledTokens();
-        if (tokens.length !== 1 || !tokens[0].actor?.canUserModify(game.user, "update")) {
+        if (tokens.length !== 1 || !canSelectRecipient(tokens[0].actor)) {
             ui.notifications.warn(label("selectExactlyOne"));
             return;
         }
@@ -312,4 +317,7 @@ onComponentSetup("dungeonMule", () => {
     });
 
     Hooks.on("updateUser", () => DungeonMuleApp.refresh());
+    Hooks.on("updateActor", (_actor, changes) => {
+        if (Object.hasOwn(changes, "ownership")) DungeonMuleApp.refresh();
+    });
 });

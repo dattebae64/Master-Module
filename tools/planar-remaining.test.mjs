@@ -131,6 +131,86 @@ test("Midi's NPC damage award finishes on the committed HP update even if the po
     } finally { globalThis.setTimeout = realTimeout; }
 });
 
+test("Acheron credits GM-controlled attackers when both tokens have the default hostile disposition", async () => {
+    const hooks = new Map();
+    const writes = [];
+    const scene = {id: "acheron", tokens: new Map(), getFlag: () => ({outerPlane: "acheron"})};
+    const gm = {id: "gm", isGM: true};
+    const makeToken = (id, {linked = false, type = "npc", actorId = id} = {}) => {
+        const uuid = `Scene.${scene.id}.Token.${id}`;
+        const actor = {
+            id: actorId, uuid: linked ? `Actor.${actorId}` : `${uuid}.Actor.${actorId}`, name: id, type,
+            isToken: !linked, hasPlayerOwner: false, system: {attributes: {hp: {value: 21, max: 21, temp: 0}}},
+            canUserModify: user => user.isGM,
+            async applyTempHP(amount) { writes.push([this.uuid, amount]); this.system.attributes.hp.temp = amount; }
+        };
+        const token = {id, uuid, actor, actorId, actorLink: linked, disposition: -1, parent: scene};
+        if (!linked) actor.token = token;
+        scene.tokens.set(id, token);
+        return token;
+    };
+    const otherGuard = makeToken("otherGuard", {actorId: "guard"});
+    const guard = makeToken("guard");
+    const commander = makeToken("commander", {linked: true, type: "character"});
+    const victim = makeToken("victim", {linked: true});
+    scene.tokens.filter = predicate => [...scene.tokens.values()].filter(predicate);
+    const documents = [...scene.tokens.values()].flatMap(token => [token, token.actor]);
+    globalThis.Hooks = {on: (name, handler) => hooks.set(name, handler)};
+    globalThis.ui = {notifications: {info() {}, error: assert.fail}};
+    globalThis.CONST = {TOKEN_DISPOSITIONS: {FRIENDLY: 1, HOSTILE: -1, SECRET: -2, NEUTRAL: 0}};
+    globalThis.CONFIG = {ChatMessage: {documentClass: {getSpeakerActor: speaker => scene.tokens.get(speaker.token)?.actor}}};
+    let sequence = 0;
+    globalThis.foundry = {utils: {randomID: () => `gm-defeat-${++sequence}`,
+        fromUuidSync: uuid => documents.find(doc => doc.uuid === uuid)}};
+    Object.assign(game, {user: gm, users: {activeGM: gm}, scenes: new Map([[scene.id, scene]]),
+        settings: {get: () => false}});
+    registerBloodlust();
+
+    async function applyDamage(target, options, {hp = 8, commit = true} = {}) {
+        const changes = {"system.attributes.hp.value": 0};
+        target.actor.system.attributes.hp.value = hp;
+        if (options) hooks.get("dnd5e.preApplyDamage")(target.actor, hp, changes, options);
+        if (commit) {
+            // Foundry D&D 5e uses its own update options. Midi can call its post-hook with another object.
+            const updateOptions = {};
+            const doc = target.actorLink ? target.actor : target;
+            const data = target.actorLink ? changes : {delta: changes};
+            hooks.get(target.actorLink ? "preUpdateActor" : "preUpdateToken")(doc, data, updateOptions);
+            target.actor.system.attributes.hp.value = 0;
+            hooks.get(target.actorLink ? "updateActor" : "updateToken")(doc, data, updateOptions);
+            if (options) hooks.get("dnd5e.applyDamage")(target.actor, hp, {...options});
+        }
+        await new Promise(resolve => setImmediate(resolve));
+    }
+
+    const realTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (...args) => realTimeout(...args).unref();
+    try {
+        const core = {originatingMessage: {speaker: {scene: scene.id, token: guard.id}}};
+        await applyDamage(victim, core);
+        assert.deepEqual(writes, [[guard.actor.uuid, 10]]);
+        assert.equal(otherGuard.actor.system.attributes.hp.temp, 0);
+
+        const midi = {midi: {sourceActorUuid: commander.actor.uuid, targetUuid: guard.uuid}};
+        await applyDamage(guard, midi);
+        assert.deepEqual(writes, [[guard.actor.uuid, 10], [commander.actor.uuid, 10]]);
+
+        const count = writes.length;
+        guard.actor.system.attributes.hp.temp = 14;
+        await applyDamage(victim, core);
+        assert.equal(guard.actor.system.attributes.hp.temp, 14);
+        guard.actor.system.attributes.hp.temp = 0;
+        await applyDamage(victim, core, {hp: 0});
+        await applyDamage(victim, {...core, midiUndo: true});
+        await applyDamage(victim, {});
+        await applyDamage(victim, core, {commit: false});
+        await applyDamage(guard, core);
+        guard.disposition = victim.disposition = 1;
+        await applyDamage(victim, core);
+        assert.equal(writes.length, count);
+    } finally { globalThis.setTimeout = realTimeout; }
+});
+
 test("Scene and world resets invalidate the corresponding outstanding saves", () => {
     let world = "";
     const state = {};

@@ -71,7 +71,7 @@ function setup({interleave, afterDispatch} = {}) {
 function actor(id, gp, isToken = false) {
     const entry = {
         id, uuid: isToken ? "Scene.test.Token.destination.Actor.b" : `Actor.${id}`, isToken,
-        documentName: "Actor", system: {currency: {gp}}, items: new Map(),
+        documentName: "Actor", hasPlayerOwner: true, system: {currency: {gp}}, items: new Map(),
         testUserPermission: () => true, canUserModify: () => true
     };
     if (isToken) entry.parent = {actor: entry, actorId: id};
@@ -88,6 +88,17 @@ test("Dungeon Mule moves coins to a synthetic actor and commits the receipt", as
     assert.deepEqual(game.settings.get()["player"][requestId], {revision: 1, keys: ["coin:gp"]});
     await assert.rejects(approve(), /requestUnavailable/);
     assert.equal(hooks.size, 0);
+});
+
+test("Dungeon Mule rechecks player ownership of the recipient before committing", async () => {
+    const {source, destination, committed, approve} = setup();
+    destination.hasPlayerOwner = false;
+    await assert.rejects(approve(), /invalidDestination/);
+    assert.deepEqual([source.system.currency.gp, destination.system.currency.gp, committed.length], [12, 20, 0]);
+    destination.hasPlayerOwner = true;
+    destination.type = "vehicle";
+    await approve();
+    assert.deepEqual([source.system.currency.gp, destination.system.currency.gp], [7, 25]);
 });
 
 test("Dungeon Mule cancels approval if the wallet changes before batch dispatch", async () => {

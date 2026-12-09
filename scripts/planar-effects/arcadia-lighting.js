@@ -1,26 +1,13 @@
 import {Constants as C} from "../requests/constants.js";
-import {flag, label, report, rollsKey, rulesChanged, sceneEffects, viewedScene, worldScope} from "./state.js";
+import {arcadiaLightingMode, arcadiaRealClock, hasArcadiaRealClock, modernArcadiaPhase} from "./arcadia-clock.js";
+import {flag, label, report, rollsKey, rulesChanged, sceneEffects, setSceneEffects, viewedScene, worldScope} from "./state.js";
 
 const regionFlag = "arcadiaLight";
-const day = 86400;
 const sides = ["day", "night"];
 let updates = Promise.resolve();
 let realTickPending = false;
 let modernScene;
 let watchedScenes = new Set();
-
-export function arcadiaPhase(worldTime = game.time?.worldTime ?? 0) {
-    return ((worldTime % day) + day) % day / day;
-}
-
-export function modernArcadiaPhase(state, worldTime = game.time?.worldTime ?? 0, now = Date.now()) {
-    if (state.arcadiaLightClock !== "real" || !Number.isFinite(state.arcadiaLightAnchor) || !Number.isInteger(state.arcadiaLightMinute)) {
-        return arcadiaPhase(worldTime);
-    }
-    // One real second advances the orb by one in-game minute.
-    const elapsedMinutes = Math.floor(Math.max(0, now - state.arcadiaLightAnchor) / 1000);
-    return arcadiaPhase((state.arcadiaLightMinute + elapsedMinutes) * 60);
-}
 
 export function arcadiaShapes({x, y, width, height}, phase, wholeScene = false) {
     const corners = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
@@ -55,7 +42,7 @@ export function arcadiaShapes({x, y, width, height}, phase, wholeScene = false) 
 
 export function modernArcadia(scene) {
     const state = sceneEffects(scene);
-    return state.outerPlane === "arcadia" && (state.arcadiaLighting ?? state.arboreaLighting) === "modern";
+    return state.outerPlane === "arcadia" && arcadiaLightingMode(state) === "modern";
 }
 
 export async function clearArcadiaRegions(scenes) {
@@ -79,7 +66,12 @@ async function updateRegions(scene, time) {
     }
     const rect = scene.dimensions?.sceneRect;
     if (!rect?.width || !rect.height) return;
-    const state = sceneEffects(scene);
+    let state = sceneEffects(scene);
+    if (state.arcadiaLightClock !== "world" && !hasArcadiaRealClock(state)) {
+        await setSceneEffects(scene, arcadiaRealClock());
+        if (!modernArcadia(scene)) return;
+        state = sceneEffects(scene);
+    }
     const geometries = arcadiaShapes(rect, modernArcadiaPhase(state, time), (state.arcadiaLightView ?? state.arboreaLightView) === "whole");
     const writes = [], creates = [];
     for (const [darkness, side] of sides.entries()) {

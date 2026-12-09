@@ -2,7 +2,8 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {bloodlustEnabled, createAcheronMacro, grantAcheron, inspirationKey, registerBloodlust} from "./acheron.js";
-import {modernArcadia, modernArcadiaPhase, registerArcadiaLighting} from "./arcadia-lighting.js";
+import {arcadiaLightingMode, arcadiaMinute, arcadiaRealClock, modernArcadiaPhase} from "./arcadia-clock.js";
+import {modernArcadia, registerArcadiaLighting} from "./arcadia-lighting.js";
 import {hunterEnabled} from "./beastlands.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerFeywildSettings, registerFeywildTime, rollFeywildTime, undoFeywildTime} from "./feywild.js";
@@ -29,7 +30,6 @@ const icon = "fa-solid fa-wand-sparkles";
 const flagPath = `flags.${C.ID}.${flag}`;
 const planeImage = plane => `${ROOT}/assets/planar-portals/icons/${plane}.png`;
 const visualPlanes = new Set(["hades", "arcadia"]);
-const arcadiaMinute = phase => Math.floor(phase * 1440 + 1e-9);
 const dndPlanes = new Set([...visualPlanes, "ysgard", "mechanus", "acheron", "outlands"]);
 const focusKey = element => element?.dataset.plane ? `plane:${element.dataset.plane}` : element?.dataset.action ?? element?.name;
 const outerCards = [
@@ -97,8 +97,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             beastTransform() { return this.performSceneEffect("beastTransform", !sceneEffects().beastTransform); },
             markArborea() { return this.perform(markArborea); },
             leaveArborea() { return this.perform(leaveArborea); },
-            arcadiaLegacy() { return this.performSceneEffect("arcadiaLighting", "legacy"); },
-            arcadiaModern() { return this.performSceneEffect("arcadiaLighting", "modern"); },
+            arcadiaLegacy() { return this.setArcadiaLighting("legacy"); },
+            arcadiaModern() { return this.setArcadiaLighting("modern"); },
             beastCure() { return this.perform(removeSelectedBeastCurses); },
             limboToolbar() { return this.perform(toggleLimboToolbar); },
             madWind() { return this.perform(requestMadWind); },
@@ -197,9 +197,9 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 timers: outerPlanes && planarVisitTimers(plane.id),
                 details: label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n"),
                 detailsOpen: this.expandedDetails.has(plane.id),
-                arcadiaModern: (state.arcadiaLighting ?? state.arboreaLighting) === "modern",
+                arcadiaModern: arcadiaLightingMode(state) === "modern",
                 arcadiaWhole: (state.arcadiaLightView ?? state.arboreaLightView) === "whole",
-                arcadiaRealClock: state.arcadiaLightClock === "real",
+                arcadiaRealClock: state.arcadiaLightClock !== "world",
                 arcadiaAngle: phase * 360,
                 arcadiaMinute: arcadiaMinute(phase),
                 arcadiaClock: arcadiaClock(arcadiaMinute(phase)),
@@ -329,9 +329,18 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async performSceneEffect(key, value) {
         const scene = viewedScene();
-        if (["arcadiaLighting", "arcadiaLightView"].includes(key) && sceneEffects(scene).outerPlane !== "arcadia") return;
+        if (key === "arcadiaLightView" && sceneEffects(scene).outerPlane !== "arcadia") return;
         if (!canEditScene(scene) || (["mechanus", "beastTransform", "outlandsRing"].includes(key) && !isDnd5e())) return;
         return this.perform(() => setSceneEffect(scene, key, value));
+    }
+
+    async setArcadiaLighting(mode) {
+        const scene = viewedScene();
+        const state = sceneEffects(scene);
+        if (!canEditScene(scene) || state.outerPlane !== "arcadia" || arcadiaLightingMode(state) === mode) return;
+        const changes = {arcadiaLighting: mode};
+        if (mode === "modern" && state.arcadiaLightClock !== "world") Object.assign(changes, arcadiaRealClock());
+        return this.perform(() => setSceneEffects(scene, changes));
     }
 
     async setArcadiaClock(mode, minute) {
@@ -340,9 +349,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (mode === "world") return this.perform(() => setSceneEffect(scene, "arcadiaLightClock", mode));
         const offset = minute ?? arcadiaMinute(modernArcadiaPhase(sceneEffects(scene)));
         if (!Number.isInteger(offset) || offset < 0 || offset >= 1440) return;
-        return this.perform(() => setSceneEffects(scene, {
-            arcadiaLightClock: mode, arcadiaLightMinute: offset, arcadiaLightAnchor: Date.now()
-        }));
+        return this.perform(() => setSceneEffects(scene, arcadiaRealClock(offset)));
     }
 
     async seekArcadia(minute) {

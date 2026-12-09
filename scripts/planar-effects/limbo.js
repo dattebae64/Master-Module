@@ -4,7 +4,7 @@ import {flag, format, isDnd5e, label, report, rollMode, rulesChanged, sceneEffec
 
 const icon = `${ROOT}/assets/planar-portals/icons/limbo.png`;
 const sizes = ["tiny", "small", "medium", "large", "huge"];
-const animations = ["hexa", "energy"];
+const energyField = {type: "energy", speed: 5, intensity: 5};
 const lightFlag = "limboLightActor";
 const actions = {
     move: {icon: "fa-arrows-up-down-left-right", bySize: [5, 10, 15, 20, 25]},
@@ -91,7 +91,7 @@ async function chooseThought(action, actor) {
             stepper.append(button);
             if (step < 0) stepper.append(radius);
         }
-        body.append(hint, input, stepper, ...lightFields());
+        body.append(hint, input, stepper);
     } else {
         const choices = action === "transform" ? sizes.slice(0, -1) : sizes;
         for (const size of choices) {
@@ -121,39 +121,10 @@ async function chooseThought(action, actor) {
             callback: (_event, button) => {
                 const form = button.form.elements;
                 const choice = form.namedItem("choice").value;
-                if (!stabilize) return {size: choice};
-                return {radius: Number(choice), animation: {
-                    type: form.namedItem("animation").value,
-                    intensity: form.namedItem("intensity").valueAsNumber,
-                    speed: form.namedItem("speed").valueAsNumber
-                }};
+                return stabilize ? {radius: Number(choice)} : {size: choice};
             }
         }]
     });
-}
-
-function lightFields() {
-    const field = document.createElement("label");
-    const select = document.createElement("select");
-    select.name = "animation";
-    for (const type of animations) {
-        const option = document.createElement("option");
-        option.value = type;
-        option.textContent = text(type);
-        select.append(option);
-    }
-    field.append(text("lightAnimation"), select);
-    const ranges = ["intensity", "speed"].map(name => {
-        const label = document.createElement("label");
-        const range = document.createElement("input");
-        Object.assign(range, {type: "range", name, min: name === "speed" ? "0" : "1", max: "10", step: "1"});
-        range.setAttribute("value", "5");
-        const value = document.createElement("output");
-        value.textContent = "5";
-        label.append(text(name), range, value);
-        return label;
-    });
-    return [field, ...ranges];
 }
 
 function wireThoughtControls(element, action) {
@@ -178,22 +149,13 @@ function wireThoughtControls(element, action) {
             decrease.disabled = next === 10;
         });
     }
-    for (const range of element.querySelectorAll('input[type="range"]')) {
-        range.addEventListener("input", () => { range.nextElementSibling.textContent = range.value; });
-    }
 }
 
-function validAnimation({type, speed, intensity} = {}) {
-    return animations.includes(type) && Number.isInteger(speed) && speed >= 0 && speed <= 10
-        && Number.isInteger(intensity) && intensity >= 1 && intensity <= 10;
-}
-
-function stabilizeArea(actor, scene, token, choice, success, messageId) {
+function stabilizeArea(actor, scene, token, radius, success, messageId) {
     const previous = planarEffect(actor, "limboStability");
     if (!success) return previous ? [deleteEffect(previous)] : [];
     const {x, y} = token.object.center;
-    const {radius, animation} = choice;
-    const state = {kind: "limboStability", sceneId: scene.id, tokenId: token.id, messageId, radius, animation,
+    const state = {kind: "limboStability", sceneId: scene.id, tokenId: token.id, messageId, radius,
         endsAt: game.time.worldTime + day, center: {x: Math.round(x), y: Math.round(y)},
         elevation: token.elevation ?? 0, levelId: globalThis.canvas?.level?.id ?? null};
     const data = {
@@ -237,7 +199,7 @@ export function limboLightData(state, actor, scene) {
     return {
         _id: state.messageId, name: format("limbo.lightName", {actor: actor.name}), x, y, elevation: state.elevation,
         levels: state.levelId && scene.levels?.has(state.levelId) ? [state.levelId] : [], walls: false,
-        config: {dim: radius, bright: 0, color: "#739cff", alpha: 0.35, animation: state.animation},
+        config: {dim: radius, bright: 0, color: "#739cff", alpha: 0.35, animation: {...energyField}},
         flags: {[C.ID]: {[lightFlag]: actor.uuid}}
     };
 }
@@ -260,7 +222,7 @@ export function syncStabilizationLight(actor, now, changed) {
     if (!token?.actor || token.actor.uuid !== actor.uuid || !message?.author || message.type !== "check"
         || message.system?.ability !== "int" || message.speaker?.token !== token.id || dc === undefined
         || ![x, y, state.elevation, state.endsAt].every(Number.isFinite) || !(message.rolls[0]?.total >= dc)
-        || !validAnimation(state.animation) || !CONFIG.Canvas?.lightAnimations?.[state.animation.type]) return [];
+        || !CONFIG.Canvas?.lightAnimations?.[energyField.type]) return [];
     if (!message.author.isGM && (sceneEffects(scene).outerPlane !== "limbo" || !actor.testUserPermission(message.author, "OWNER"))) return [];
     return [...limboLightRemovals(scenes, actor.uuid, state.messageId), {
         action: "create", documentName: "AmbientLight", parent: scene, keepId: true, data: [limboLightData(state, actor, scene)]
@@ -281,7 +243,7 @@ async function useThought(action, event) {
         const choice = await chooseThought(action, actor);
         if (choice == null || !canUseLimbo() || viewedScene()?.id !== scene.id || !actor.canUserModify(game.user, "update")) return;
         const dc = limboDC(action, choice.radius ?? choice.size);
-        if (dc === undefined || (stabilize && !validAnimation(choice.animation))) return ui.notifications.warn(text("radiusInvalid"));
+        if (dc === undefined) return ui.notifications.warn(text("radiusInvalid"));
         const ability = "int";
         const [roll] = await actor.rollAbilityCheck({ability, target: dc, event}, {configure: rollMode("limbo") !== "automatic"}, {create: false}) ?? [];
         if (!Number.isFinite(roll?.total) || resetId !== sceneEffects(scene).resetId || viewedScene()?.id !== scene.id
@@ -296,7 +258,7 @@ async function useThought(action, event) {
             flavor: `<p>${headline}</p><p>${summary}</p>`
         }, {create: false});
         const messageId = foundry.utils.randomID();
-        const operations = stabilize ? stabilizeArea(actor, scene, token, choice, success, messageId) : [];
+        const operations = stabilize ? stabilizeArea(actor, scene, token, choice.radius, success, messageId) : [];
         await commitPlanarUpdates([{action: "create", documentName: "ChatMessage", data: [{...message, _id: messageId}], keepId: true}, ...operations]);
         if (stabilize && success && !game.users.activeGM) ui.notifications.info(text("lightWaitingForGM"));
     } finally {

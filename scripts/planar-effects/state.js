@@ -1,4 +1,5 @@
 import {Constants as C, localize} from "../requests/constants.js";
+import {arcadiaLightingMode, arcadiaRealClock} from "./arcadia-clock.js";
 
 export const flag = "planarEffects";
 export const restBeforeKey = "planarEffectsRestBefore";
@@ -51,6 +52,8 @@ export function registerPlanarSettings() {
 }
 
 export function planeMode(plane, state, now = Date.now()) {
+    const arcadia = plane === "arcadia";
+    const startRealClock = arcadia && arcadiaLightingMode(state) === "modern" && state.arcadiaLightClock !== "world";
     return {
         outerPlane: plane,
         heroicRest: plane === "ysgard",
@@ -63,9 +66,10 @@ export function planeMode(plane, state, now = Date.now()) {
         abyssCorruption: plane === "abyss",
         hadesTransformation: plane === "hades",
         gehennaInterference: plane === "gehenna",
-        arcadiaVitality: plane === "arcadia",
-        arcadiaStarted: plane === "arcadia" ? now : null,
+        arcadiaVitality: arcadia,
+        arcadiaStarted: arcadia ? now : null,
         arcadiaOffset: state.arcadiaPausedMinute ?? 360,
+        ...(startRealClock ? arcadiaRealClock(undefined, now) : {}),
         hades: plane === "hades" ? "landscape" : "off"
     };
 }

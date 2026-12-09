@@ -42,8 +42,12 @@ export function canSelectItem(item, user) {
         && Number.isSafeInteger(quantity) && quantity > 0);
 }
 
+export function canSelectRecipient(actor) {
+    return Boolean(actor?.hasPlayerOwner && actor.canUserModify(game.user, "update"));
+}
+
 export function canReceiveLoot(source, target) {
-    if (!source || !target || source.uuid === target.uuid || !target.canUserModify(game.user, "update")) return false;
+    if (!source || !canSelectRecipient(target) || source.uuid === target.uuid) return false;
     // An unlinked token inherits inventory from its base actor until overridden.
     return !(!source.isToken && target.parent?.actorId === source.id)
         && !(!target.isToken && source.parent?.actorId === target.id);

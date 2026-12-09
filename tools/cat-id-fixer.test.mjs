@@ -149,7 +149,8 @@ test("feature and equipment matches use provenance or structured evidence", asyn
 test("Russian CPR names resolve blank IDs through the original 2014 compendium entry", async () => {
     const feature = {
         _id: "alchemist", name: "Alchemical Savant", type: "feat",
-        system: {identifier: "alchemical-savant", source: {rules: "2014"}, type: {value: "class"}}
+        system: {identifier: "alchemical-savant", source: {rules: "2014"}, type: {value: "class"},
+            description: {value: "<p>Use your tools as a focus to improve a spell.</p>"}}
     };
     const sheet = localized(feature, "translated", "Ученый алхимик", undefined);
     // Foundry can expose a prepared value for an ID that isn't stored on the sheet.
@@ -159,7 +160,10 @@ test("Russian CPR names resolve blank IDs through the original 2014 compendium e
     wrongEdition.system.source.rules = "2024";
     const wrongKind = localized(feature, "wrong", "Учёный алхимик", undefined);
     wrongKind.system.type.value = "race";
-    const {actor, writes} = actorWith(sheet, wrongEdition, wrongKind);
+    const homebrew = localized(feature, "homebrew", "Учёный алхимик", undefined);
+    homebrew.system.sourceItem = "class:cleric";
+    homebrew.system.description.value = "<p>A distinct feature in the homebrew class.</p>";
+    const {actor, writes} = actorWith(sheet, wrongEdition, wrongKind, homebrew);
     const collection = "chris-premades.CPRFeatures2014";
     const cpr = pack(collection, [feature]);
     // The full document is already localized but the index still carries the Babele original name.
@@ -170,10 +174,13 @@ test("Russian CPR names resolve blank IDs through the original 2014 compendium e
         return {entries: {"Alchemical Savant": {name: "Учёный алхимик"}}};
     };
     const scan = async translation => scanActor(actor, await readLegacyCatalog([cpr], actor, "2.1.13", translation));
-    assert.equal((await scan())[0].status, "unknown");
+    const missing = await readLegacyCatalog([cpr], actor, "2.1.13");
+    assert.deepEqual(missing.missingTranslations, [collection]);
+    assert.equal(scanActor(actor, missing)[0].status, "unknown");
     const preview = await scan(loadTranslation);
     assert.deepEqual(preview.map(row => [row.current, row.status, row.proposed]), [
-        ["", "match", "alchemical-savant"], ["", "edition", undefined], ["", "unverified", undefined]
+        ["", "match", "alchemical-savant"], ["", "edition", undefined],
+        ["", "unverified", undefined], ["", "unverified", undefined]
     ]);
     assert.deepEqual(writes, []);
     assert.equal(await confirmIdentifierUpdates({

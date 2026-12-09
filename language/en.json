@@ -75,6 +75,7 @@
             "actorDropArea": "Drag-and-drop actor here",
             "imagePath": "Path to image:",
             "imageName": "Name:",
+            "playerActorTooltip": "Drop an actor here to use its image for requests.",
             "choosenActorTooltip": "Right-click to clear the actor selection",
             "imageDoesntExistTooltip": "Image unavailable. Choose another source or check the file path.",
             "windowTitle": "Request appearance"
@@ -103,6 +104,7 @@
             "manageModules": "Manage modules",
             "partialExport": "Could not export {count} settings.",
             "preview": "{changes} to change · {unchanged} already match · {skipped} skipped",
+            "interrupted": "The previous import was interrupted. Download its backup or load the original profile again to review the remaining changes.",
             "applied": "Updated {applied} settings · {failed} failed",
             "otherSystem": "This profile is from {source}. The current world uses {target}. Only registered settings with matching scopes will be applied.",
             "scope": {
@@ -125,6 +127,7 @@
                 "unsupportedVersion": "This profile was saved in an unsupported World Settings format.",
                 "duplicateSettings": "The profile contains repeated settings. Export a fresh profile.",
                 "exportFailed": "Could not download the settings profile.",
+                "backupFailed": "Could not save the recovery copy in this tab. The settings were left untouched.",
                 "applyFailed": "Could not finish importing settings."
             },
             "reviewExport": "Select settings to export",
@@ -187,6 +190,8 @@
                 "outlands": "Outlands"
             }
         },
+        "requestsAccepted": "GM confirmed the request operation.",
+        "requestsDeclined": "The GM could not apply the request operation. Check the queue.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "masterMacros": {
             "title": "Master Macros",
@@ -239,6 +244,8 @@
             "unavailable": "Dungeon Mule requires D&D 5e and the Foundry VTT 14 batch document API.",
             "source": "Source inventory",
             "chooseSource": "Choose a character or token",
+            "chooseItem": "Item from inventory",
+            "addItem": "Add item",
             "dropTitle": "Drop items here",
             "withdrawPosition": "Withdraw position",
             "dropHint": "Drop items from your sheet here. Stacks and containers are submitted in full.",
@@ -264,6 +271,8 @@
             "oneSource": "Send loot from one inventory at a time.",
             "itemUnavailable": "An item is unavailable. Use physical items from the source inventory.",
             "inventoryChanged": "The items or container contents changed. Ask the player to submit the loot again.",
+            "coinConflictBefore": "A wallet changed during approval. Review the balances and try again.",
+            "coinConflictAfter": "Foundry recorded the transfer, and a wallet also changed during approval. Compare both balances with the transfer receipt before adjusting the coins.",
             "coinUnavailable": "Check the amount and available balance for each selected coin.",
             "pendingExists": "Resolve or withdraw this character’s earlier request before submitting another.",
             "requestUnavailable": "This request has already been resolved or withdrawn.",
@@ -316,6 +325,7 @@
             "cprRecord": "Current ID in CPR",
             "cprOutdated": "CPR compendium matching requires CPR 2.0 or later. D&D 5e compendium matching is still available.",
             "empty": "This sheet has no supported entries to scan.",
+            "translationsUnavailable": "Some CPR translation files are unavailable",
             "catalogIncomplete": "Some compendium indexes could not be read. Name-based fixes require a complete search.",
             "apply": "Apply selected IDs",
             "confirmTitle": "Confirm identifier changes",
@@ -342,6 +352,11 @@
             "versionMaximum": "“{title}” requires “{dependency}” {bound} or older. The installed version is {version}."
         },
         "moduleSelector": {
+            "disablePlanarEffects": "Disable Planar Effects",
+            "planarEffectsCleanup": "Existing effects and lights in this world remain active unless you clear them before disabling the component. A world reset also cancels pending planar saves and restores reversible forms and alignment.",
+            "resetAndDisable": "Clear world effects and disable",
+            "keepAndDisable": "Keep effects and disable",
+            "cancel": "Cancel",
             "title": "Module Selector",
             "hint": "Choose the active components for this world. The changes take effect after reloading Foundry."
         },
@@ -387,7 +402,7 @@
                 "elysium": "Visitors make a DC 10 Wisdom save after a long rest. On a failure, the creature will not leave until another long rest ends. The temporary effect ends at that rest, and earlier failures are retained.\n\nOn the third failure, Absolute Overwhelming Joy stops the creature from willingly leaving. If moved, it tries to return. Dispel Evil and Good clears the effect and the failure count.",
                 "arborea": "Start the visit with “Intense Yearning”. On departure, each active player’s character makes a Charisma save against DC 5 + full in-game days spent on the plane.\n\nA creature that fails has disadvantage on all ability checks, including skill and tool checks. It can repeat the same save after each long rest. Success or Dispel Evil and Good ends the yearning.",
                 "beastlands": "Hunter’s Paradise automatically grants all creatures in a Beastlands scene advantage on Perception, Survival, and Animal Handling. The GM can turn it off for the scene.\n\nWith Beast Transformation enabled, a creature that reduces a Beast to 0 HP makes a DC 10 Charisma save. On a failure, it takes the beast’s form and retains its mind and speech. Successful recovery after a long rest restores its form. From the third failure, Remove Curse is required.",
-                "ysgard": "Heroic Rest changes the world’s D&D 5e rest variant. Short rests take 5 minutes and long rests take 1 hour.\n\n“Immortal Fury!” restores all HP and clears harmful conditions from dead creatures and creatures at 0 HP in the scene. Constructs and undead are exempt.",
+                "ysgard": "Heroic Rest applies to creatures in the scene. Short rests take 5 minutes and long rests take 1 hour.\n\n“Immortal Fury!” restores all HP and clears harmful conditions from dead creatures and creatures at 0 HP in the scene. Constructs and undead are exempt.",
                 "limbo": "As an action, you can move any visible object within 30 feet, including a worn or held object. The size sets the DC from 5 to 25. On a success, the object moves 5 feet plus 1 foot per point above the DC.\n\nTransformation works on an unworn, uncarried, nonmagical object within 30 feet. It becomes a different inanimate object of the same size.\n\nStabilization starts at a radius of 10 feet and DC 5. Each additional 10 feet adds 5 to the DC. A successful check places the chosen light animation where the token stood for 24 in-game hours or until the next attempt.",
                 "pandemonium": "For each hour in the howling wind, request a DC 10 Wisdom save from selected creatures. On a failure, they gain one level of Exhaustion. The sixth level from the wind causes indefinite madness in place of death.\n\nLong rests in the wind do not reduce Exhaustion. Enable “Shelter from the Wind” for a sheltered rest.",
                 "abyss": "After a long rest, non-evil creatures make a DC 10 Charisma save. On a failure, roll a d10. 1–4 gives Treachery, 5–7 Bloodlust, 8–9 Mad Ambition, and 10 Demonic Possession.\n\nWhile possessed, a natural 1 on an attack, check, or save gives the demon control. A DC 15 Charisma save at the end of each turn regains control. A DC 15 Charisma save after a long rest, Remove Curse, or Dispel Evil and Good ends corruption.\n\nAfter 1d4 + 2 uninterrupted days in the Abyss, alignment becomes chaotic evil. The GM sees the timer roll. “Leaving the Abyss” interrupts an unfinished stay. Dispel Evil and Good restores the original alignment.",
@@ -542,7 +557,7 @@
                 "planarResetCancel": "Cancel",
                 "planarResetWorld": "Entire world",
                 "planarResetScene": "Current scene",
-                "planarResetConsequences": "A scene reset clears effects from its tokens. A world reset covers all scenes and actors and restores the rest variant if Ysgard changed it. Pending planar saves in the chosen scope are cancelled.",
+                "planarResetConsequences": "A scene reset clears effects from its tokens. A world reset covers all scenes and actors. Pending planar saves in the chosen scope are cancelled.",
                 "planarResetScope": "Choose where to disable automatic planar rules and remove Master Module’s effects.",
                 "planarReset": "Disable influences and clear effects",
                 "abyssRecoveryDescription": "After a long rest, a DC 15 Charisma save ends corruption. Remove Curse and Dispel Evil and Good also end it. After 1d4 + 2 uninterrupted days in the Abyss, alignment becomes chaotic evil.",

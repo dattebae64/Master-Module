@@ -63,6 +63,23 @@ class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
             else next[key] = false;
         }
         if (JSON.stringify(next) === JSON.stringify(saved)) return;
+        if (saved.planarEffects !== false && next.planarEffects === false) {
+            const text = key => localize(`moduleSelector.${key}`);
+            const action = await foundry.applications.api.DialogV2.wait({
+                window: {title: text("disablePlanarEffects")}, modal: true, rejectClose: false,
+                content: `<p>${text("planarEffectsCleanup")}</p>`,
+                buttons: [
+                    ...(game.user.isGM && foundry.documents?.modifyBatch
+                        ? [{action: "reset", label: text("resetAndDisable")}] : []),
+                    {action: "keep", label: text("keepAndDisable")},
+                    {action: "cancel", label: text("cancel"), default: true}
+                ]
+            });
+            if (action === "reset") {
+                const {resetPlanarInfluences} = await import("./planar-effects/outer-planes.js");
+                if (!await resetPlanarInfluences(undefined, "world")) return;
+            } else if (action !== "keep") return;
+        }
         await game.settings.set(C.ID, setting, next);
         await foundry.applications.settings.SettingsConfig.reloadConfirm({world: true});
     }

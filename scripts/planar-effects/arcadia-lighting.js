@@ -7,6 +7,7 @@ const sides = ["day", "night"];
 let updates = Promise.resolve();
 let realTickPending = false;
 let modernScene;
+let watchedScenes = new Set();
 
 export function arcadiaPhase(worldTime = game.time?.worldTime ?? 0) {
     return ((worldTime % day) + day) % day / day;
@@ -57,6 +58,16 @@ export function modernArcadia(scene) {
     return state.outerPlane === "arcadia" && (state.arcadiaLighting ?? state.arboreaLighting) === "modern";
 }
 
+export async function clearArcadiaRegions(scenes) {
+    await updates;
+    for (const scene of scenes) {
+        const ids = [...(scene.regions?.values() ?? [])].filter(region =>
+            sides.some(side => region.getFlag(C.ID, regionFlag) === side || region.getFlag(C.ID, "arboreaLight") === side))
+            .map(region => region.id);
+        if (ids.length) await scene.deleteEmbeddedDocuments("Region", ids);
+    }
+}
+
 async function updateRegions(scene, time) {
     if (!scene.regions) return;
     const old = [...scene.regions.values()].filter(region => sides.includes(region.getFlag(C.ID, "arboreaLight")));
@@ -100,10 +111,16 @@ function schedule(scenes, time = game.time?.worldTime ?? 0) {
     return updates;
 }
 
+function sceneIsWatched(scene) {
+    return scene.id === viewedScene()?.id
+        || [...game.users.values()].some(user => user.active && user.viewedScene === scene.id);
+}
+
 function tickRealClock() {
     if (realTickPending || !game.user.isGM || (game.users.activeGM && game.users.activeGM !== game.user)) return;
-    const scenes = [...game.scenes.values()].filter(scene =>
-        modernArcadia(scene) && sceneEffects(scene).arcadiaLightClock === "real");
+    const watched = [...game.scenes.values()].filter(scene => modernArcadia(scene) && sceneIsWatched(scene));
+    const scenes = watched.filter(scene => sceneEffects(scene).arcadiaLightClock === "real" || !watchedScenes.has(scene.id));
+    watchedScenes = new Set(watched.map(scene => scene.id));
     if (!scenes.length) return;
     realTickPending = true;
     schedule(scenes).finally(() => { realTickPending = false; });
@@ -145,7 +162,7 @@ export function registerArcadiaLighting() {
         }
     });
     Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(scene =>
-        modernArcadia(scene) && sceneEffects(scene).arcadiaLightClock !== "real"), time));
+        modernArcadia(scene) && sceneIsWatched(scene) && sceneEffects(scene).arcadiaLightClock !== "real"), time));
     const sync = () => schedule([...game.scenes.values()]);
     Hooks.once("ready", () => {
         sync();

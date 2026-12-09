@@ -25,13 +25,13 @@ export class ImageHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         const data = getRequestData(null, source);
         const exists = await hasRequestImage(data);
         const useActor = ["playerActor", "playerToken", "actor", "token"].includes(source);
-        const hasActor = ["playerActor", "playerToken"].includes(source)
-            ? !!game.user.character : !!game.actors.get(game.settings.get(C.ID, "selectedActorId"));
+        const usePlayer = ["playerActor", "playerToken"].includes(source);
+        const hasActor = usePlayer ? !!game.user.character : !!game.actors.get(game.settings.get(C.ID, "selectedActorId"));
         const isCustom = source === "custom";
         const choices = game.settings.settings.get(`${C.ID}.useForRequests`).choices;
         return {
             imagePath: data.img, showImage: isAllowedRequestImage(data.img), name: data.name,
-            useActor, hasActor, isCustom,
+            useActor, hasActor, usePlayer, isCustom,
             options: Object.entries(choices).map(([key, name]) => ({key, name, selected: key === source})),
             missingImage: !exists,
             actorLabel: localize(`imageHelper.${source.startsWith("player") ? "userChar" : "choosenActor"}`)
@@ -55,8 +55,8 @@ export class ImageHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         listen(".ih-actor-box", "contextmenu", async event => {
             event.preventDefault();
             const source = game.settings.get(C.ID, "useForRequests");
-            if (["playerToken", "playerActor"].includes(source)) await game.user.update({character: null});
-            else await game.settings.set(C.ID, "selectedActorId", "");
+            if (["playerToken", "playerActor"].includes(source)) return;
+            await game.settings.set(C.ID, "selectedActorId", "");
             await this.render({force: true});
         });
         listen(".ih-image-path", "change", async event => {
@@ -115,8 +115,9 @@ export class ImageHelper extends HandlebarsApplicationMixin(ApplicationV2) {
             return;
         }
         const source = game.settings.get(C.ID, "useForRequests");
-        if (["playerToken", "playerActor"].includes(source)) await game.user.update({character: actor.id});
-        else await game.settings.set(C.ID, "selectedActorId", actor.id);
+        await game.settings.set(C.ID, "selectedActorId", actor.id);
+        if (source === "playerToken") await game.settings.set(C.ID, "useForRequests", "token");
+        if (source === "playerActor") await game.settings.set(C.ID, "useForRequests", "actor");
         await this.render({force: true});
     }
 }

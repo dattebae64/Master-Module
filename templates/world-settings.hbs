@@ -20,6 +20,12 @@
         </section>
     {{/if}}
     {{#if error}}<p class="mw-notice" role="alert">{{error}}</p>{{/if}}
+    {{#if interrupted}}<p class="mw-notice" role="status">{{localize "master-module.worldSettings.interrupted"}}</p>{{/if}}
+    {{#if hasBackup}}
+        <div class="mw-actions">
+            <button type="button" data-action="downloadBackup">{{localize "master-module.worldSettings.backup"}}</button>
+        </div>
+    {{/if}}
     {{#if result}}
         <section class="mw-summary">
             <p role="status">{{result.summary}}</p>
@@ -29,7 +35,6 @@
                 </ul>
             {{/if}}
             <div class="mw-actions">
-                {{#if hasBackup}}<button type="button" data-action="downloadBackup">{{localize "master-module.worldSettings.backup"}}</button>{{/if}}
                 <button type="button" data-action="reload">{{localize "master-module.worldSettings.reload"}}</button>
             </div>
         </section>

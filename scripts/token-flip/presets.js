@@ -1,6 +1,7 @@
 import {Constants as C} from "../requests/constants.js";
 
 export const presetFlag = "tokenFlip";
+const presetPath = `flags.${C.ID}.${presetFlag}`;
 
 export function captureAppearance(token) {
     return {
@@ -14,8 +15,31 @@ export function captureAppearance(token) {
 
 export function readPresets(token) {
     const data = token.getFlag(C.ID, presetFlag);
-    const presets = Array.isArray(data?.presets) ? data.presets.filter(isPreset) : [];
-    return {presets, activeId: data?.activeId ?? null};
+    const stored = Array.isArray(data?.presets) ? data.presets.filter(isPreset) : [];
+    const presets = new Map(stored.map(preset => [preset.id, preset]));
+    for (const [id, edit] of Object.entries(data?.edits ?? {})) {
+        if (edit?.removed) presets.delete(id);
+        else {
+            const preset = {...presets.get(id), ...edit, id};
+            if (isPreset(preset)) presets.set(id, preset);
+        }
+    }
+    return {presets: [...presets.values()], activeId: data?.activeId ?? null};
+}
+
+export function presetChanges(before, after) {
+    const changes = {};
+    const original = new Map(before.map(preset => [preset.id, preset]));
+    // Keep old arrays readable. Each edit writes only the fields it actually changed.
+    for (const {id, ...fields} of after) {
+        const previous = original.get(id);
+        for (const [key, value] of Object.entries(fields)) {
+            if (previous?.[key] !== value) changes[`${presetPath}.edits.${id}.${key}`] = value;
+        }
+        original.delete(id);
+    }
+    for (const id of original.keys()) changes[`${presetPath}.edits.${id}.removed`] = true;
+    return changes;
 }
 
 function isPreset(preset) {

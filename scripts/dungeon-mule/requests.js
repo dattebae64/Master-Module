@@ -1,11 +1,13 @@
 import {Constants as C} from "../requests/constants.js";
+import {settingOperation} from "../world-settings/setting-operation.js";
 import {
-    available, checkCoins, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
+    available, checkCoins, coinName, commitInventoryBatch, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
 } from "./inventory.js";
 
 const requestFlag = "dungeonMuleRequest";
 const outcomeFlag = "dungeonMuleOutcome";
 const progressFlag = "dungeonMuleDecisions";
+export const decisionLedger = "dungeonMuleDecisions";
 const validId = id => typeof id === "string" && /^[a-z0-9]{16}$/i.test(id);
 let decisions = Promise.resolve();
 
@@ -39,7 +41,8 @@ function parseRequest(request) {
 }
 
 function progressFor(user, id) {
-    return user.getFlag(C.ID, progressFlag)?.[id];
+    return game.settings.get(C.ID, decisionLedger)?.[user.id]?.[id]
+        ?? user.getFlag(C.ID, progressFlag)?.[id];
 }
 
 function positions(request, keys) {
@@ -96,12 +99,18 @@ export async function withdrawRequest(id, key) {
         : remaining && isNonempty(remaining) ? [remaining] : []));
 }
 
-function resolutionOperations(user, id, result, destination, progress, partial) {
+function resolutionOperations(user, id, result, destination, progress, partial, coins) {
     const content = document.createElement("p");
     content.textContent = destination ? format(partial ? "approvedPositionTo" : "approvedTo", {target: destination.name})
         : label(partial ? "rejectedPosition" : "rejected");
+    if (destination && coins.length) {
+        const amounts = coins.map(({key, amount}) => `${amount.toLocaleString(game.i18n.lang)} ${coinName(key)}`);
+        content.textContent += ` (${amounts.join(", ")})`;
+    }
     // Competing decisions for the same revision cannot create the same receipt twice.
     const receiptId = progress.revision === 1 ? id : id.slice(0, 10) + progress.revision.toString(36).padStart(6, "0");
+    const ledger = game.settings.get(C.ID, decisionLedger);
+    const decisions = {...ledger?.[user.id], [id]: progress};
     return [
         {
             action: "create", documentName: "ChatMessage", keepId: true,
@@ -113,10 +122,10 @@ function resolutionOperations(user, id, result, destination, progress, partial) 
             action: "update", documentName: "User",
             updates: [{
                 _id: user.id,
-                [`flags.${C.ID}.${outcomeFlag}`]: {id, result, partial, destination: destination?.name ?? ""},
-                [`flags.${C.ID}.${progressFlag}.${id}`]: progress
+                [`flags.${C.ID}.${outcomeFlag}`]: {id, result, partial, destination: destination?.name ?? ""}
             }]
-        }
+        },
+        settingOperation(`${C.ID}.${decisionLedger}`, {...ledger, [user.id]: decisions})
     ];
 }
 
@@ -138,15 +147,12 @@ export function decideRequest(userId, id, {destinationUuid, reject = false, key}
         const progress = {revision: revision + 1, keys: [...priorKeys, ...keys]};
 
         const destination = reject ? null : resolveActor(destinationUuid);
-        const operations = reject ? [] : inventoryOperations(resolveActor(request.source), destination, selected, requester);
+        const {operations, wallets} = reject ? {operations: [], wallets: []}
+            : inventoryOperations(resolveActor(request.source), destination, selected, requester);
         const result = reject ? "rejected" : "approved";
-        operations.unshift(...resolutionOperations(requester, id, result, destination, progress, Boolean(key)));
+        operations.unshift(...resolutionOperations(requester, id, result, destination, progress, Boolean(key), selected.coins));
         // Foundry v14 commits the receipt, inventory and currency changes together.
-        const applied = await foundry.documents.modifyBatch(operations);
-        if (applied?.length !== operations.length || applied.some((documents, index) => {
-            const operation = operations[index];
-            return documents.length !== (operation.data ?? operation.updates ?? operation.ids).length;
-        })) throw new Error("Foundry did not return all documents from the transfer batch");
+        await commitInventoryBatch(operations, wallets, id);
     });
     decisions = decision.catch(() => {});
     return decision;

@@ -7,6 +7,10 @@ export function getQueue() {
     return Array.isArray(queue) ? queue.filter(validEntry).map(item => ({...item})) : [];
 }
 
+function operationReceipts(queue = game.settings.get(C.ID, "queue")) {
+    return queue?.find?.(row => row?.operationReceipts)?.operationReceipts ?? {};
+}
+
 function validEntry(data) {
     return typeof data?.id === "string" && Number.isInteger(data.level)
         && data.level >= 0 && data.level < levels.length && typeof data.img === "string"
@@ -16,6 +20,7 @@ const levels = LEVELS.map(level => `${level}Request`);
 const operationFlag = "requestOperation";
 let outgoing = Promise.resolve();
 let pending = Promise.resolve();
+let submittedNonce;
 
 export function getRequestData(level = 0, source = game.settings.get(C.ID, "useForRequests")) {
     const actor = game.actors.get(game.settings.get(C.ID, "selectedActorId"));
@@ -85,19 +90,27 @@ export function processOperation(operation, requesterId = game.user.id) {
         if (!operation || !requester || (!requester.isGM && operation.id !== requester.id)) return false;
         await migrateRequestSettings("world");
         if (!isAuthority()) return false;
-        const queue = applyOperation(getQueue(), operation);
-        if (!queue) return false;
-        if (operation.action === "add" && (
-            !isAllowedRequestImage(operation.data.img) || !game.settings.get(C.ID, levels[operation.data.level])
-        )) return false;
-        const activated = operation.action === "remove" && requester.isGM && operation.activate === true;
+        const {nonce} = operation;
+        const receipts = operationReceipts();
+        if (nonce && receipts[requesterId]?.nonce === nonce) return receipts[requesterId].applied;
+        if (nonce && requester.getFlag(C.ID, operationFlag)?.nonce !== nonce) return false;
+        const current = getQueue();
+        const queue = applyOperation(current.slice(), operation);
+        const applied = Boolean(queue && (operation.action !== "add"
+            || (isAllowedRequestImage(operation.data.img) && game.settings.get(C.ID, levels[operation.data.level]))));
+        if (!applied && !nonce) return false;
+        const activated = applied && operation.action === "remove" && requester.isGM && operation.activate === true;
         const options = {
-            changes: [operation.action === "add" ? "addRequest" : "deleteRequest"],
+            changes: applied ? [operation.action === "add" ? "addRequest" : "deleteRequest"] : [],
             reqId: operation.id,
             masterModuleFromVisualNovel: operation.fromVisualNovel === true
         };
-        if (operation.playSound !== false && (activated || operation.action === "add")) options.changes.push("playSound");
-        await game.settings.set(C.ID, "queue", queue, options);
+        if (applied && operation.playSound !== false && (activated || operation.action === "add")) options.changes.push("playSound");
+        const nextReceipts = nonce ? {...receipts, [requesterId]: {nonce, applied}} : receipts;
+        const nextQueue = applied ? queue : current;
+        // Keep the receipt and resulting queue in the same setting write.
+        if (Object.keys(nextReceipts).length) nextQueue.push({operationReceipts: nextReceipts});
+        await game.settings.set(C.ID, "queue", nextQueue, options);
         if (activated && operation.messageActivate) {
             const userName = game.users.get(operation.id)?.name ?? operation.id;
             const content = document.createElement("p");
@@ -112,7 +125,7 @@ export function processOperation(operation, requesterId = game.user.id) {
                 ui.notifications.warn(game.i18n.localize(`${C.ID}.errors.activationChatFailed`));
             }
         }
-        return true;
+        return applied;
     });
     pending = result.catch(report);
     return result;
@@ -125,8 +138,10 @@ export async function submitOperation(operation) {
         return Promise.resolve(false);
     }
     if (isAuthority()) return processOperation(operation);
-    await game.user.setFlag(C.ID, operationFlag, {...operation, nonce: foundry.utils.randomID()});
-    ui.notifications.info(game.i18n.localize(`${C.ID}.requestsSubmitted`));
+    const nonce = foundry.utils.randomID();
+    submittedNonce = nonce;
+    await game.user.setFlag(C.ID, operationFlag, {...operation, nonce, recoverable: true});
+    if (submittedNonce === nonce) ui.notifications.info(game.i18n.localize(`${C.ID}.requestsSubmitted`));
     return true;
 }
 
@@ -177,15 +192,38 @@ export async function playQueueSound(queue, options = {}) {
 }
 
 onComponentSetup("requests", () => {
+    function processFlag(user) {
+        const operation = user.getFlag(C.ID, operationFlag);
+        if (typeof operation?.nonce !== "string" || !operation.nonce) return;
+        const {action, id, data, activate, messageActivate, nonce} = operation;
+        return processOperation({action, id, data, activate, messageActivate, nonce}, user.id).catch(report);
+    }
+
+    function resume() {
+        if (!isAuthority()) return;
+        for (const user of game.users.values()) {
+            if (user.getFlag(C.ID, operationFlag)?.recoverable === true) processFlag(user);
+        }
+    }
+    Hooks.once("ready", resume);
+    Hooks.on("userConnected", resume);
     Hooks.on("updateUser", (user, changed, options, userId) => {
         if (!isAuthority() || user.id !== userId || !changed.flags?.[C.ID]?.[operationFlag]?.nonce) return;
-        const {action, id, data, activate, messageActivate} = user.getFlag(C.ID, operationFlag);
-        return processOperation({action, id, data, activate, messageActivate}, userId).catch(report);
+        return processFlag(user);
     });
 
     // Optional bridge for the original Visual Novel Dialogues setting contract.
     // Only the elected GM writes world settings, avoiding one write per client.
     function syncVisualNovel(setting, options = {}) {
+        if (setting.key === `${C.ID}.queue` && submittedNonce) {
+            const receipt = operationReceipts(setting.value)[game.user.id];
+            if (receipt?.nonce === submittedNonce) {
+                submittedNonce = undefined;
+                const message = game.i18n.localize(`${C.ID}.${receipt.applied ? "requestsAccepted" : "requestsDeclined"}`);
+                if (receipt.applied) ui.notifications.info(message);
+                else ui.notifications.warn(message);
+            }
+        }
         if (!isAuthority() || !visualNovelIsActive() || options.masterModuleFromVisualNovel) return;
         if (setting.key === "visual-novel-dialogues.advancedRequestsSync") {
             return migrateRequestSettings("world").then(() => game.settings.set(C.ID, "visualNovelSync", setting.value));

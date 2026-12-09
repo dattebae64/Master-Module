@@ -72,6 +72,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
             actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
             canScan: legacy && actors.some(actor => actor.uuid === this.actorUuid),
             scanned: Boolean(preview), incomplete: preview?.incomplete,
+            missingTranslations: preview?.missingTranslations,
             hasMatches: preview?.rows.some(row => row.status === "match"),
             rows: preview?.rows.map(row => ({
                 ...row, selectable: row.status === "match", statusText: label(`statuses.${row.status}`),
@@ -115,7 +116,8 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         if (!isCharacter(actor) || !canEdit(actor)) return {};
         const translation = game.modules.get("ru-ru") ? loadCprTranslation : undefined;
         const catalog = await readLegacyCatalog(game.packs.values(), actor, cprVersion(), translation);
-        return {actor, actorUuid, incomplete: catalog.incomplete, rows: scanActor(actor, catalog, catLookup())};
+        return {actor, actorUuid, incomplete: catalog.incomplete,
+            missingTranslations: catalog.missingTranslations, rows: scanActor(actor, catalog, catLookup())};
     }
 
     async scan() {

@@ -5,8 +5,11 @@ const PROFILE_FORMAT = "master-world";
 export const SCOPES = ["world", "user", "client"];
 
 const excluded = new Set([
-    "core.moduleConfiguration", "core.worldTime",
+    "core.moduleConfiguration", "core.time", "core.worldTime",
     "master-module.queue", "master-module.requestMigrationworld", "master-module.requestMigrationclient",
+    // These are live state and recovery data. Scope and roll-mode preferences are portable.
+    "master-module.feywildTime", "master-module.planarEffectsWorldRules",
+    "master-module.planarEffectsRestBefore", "master-module.planarEffectsReset", "master-module.dungeonMuleDecisions",
     "advanced-requests.queue"
 ]);
 
@@ -232,10 +235,10 @@ export function planImport(profile) {
     return {changes, skipped, unchanged, inactive, missing};
 }
 
-export async function applySettings(entries) {
+export async function applySettings(entries, saveBackup) {
     const backup = {...profileHeader(), settings: []};
     const failed = [];
-    let applied = 0;
+    const writes = [];
     for (const entry of entries) {
         const {namespace, key, scope} = entry;
         const {id, reason, current, incoming, same} = inspectSetting(entry);
@@ -244,16 +247,29 @@ export async function applySettings(entries) {
             continue;
         }
         if (same) continue;
+        if (current === undefined) {
+            failed.push({id, reason: "readFailed"});
+            continue;
+        }
+        backup.settings.push({namespace, key, scope, value: copy(current)});
+        writes.push({id, namespace, key, value: copy(incoming)});
+    }
+
+    if (writes.length) saveBackup(backup);
+    // Declared reload settings and the v14 CPR translation trigger a refresh.
+    const reloads = id => id === "ru-ru.translateCPR" || registry().get(id)?.requiresReload;
+    writes.sort((a, b) => Number(Boolean(reloads(a.id))) - Number(Boolean(reloads(b.id))));
+    let applied = 0;
+    for (const {id, namespace, key, value} of writes) {
         try {
-            if (current !== undefined) backup.settings.push({namespace, key, scope, value: copy(current)});
-            await game.settings.set(namespace, key, copy(incoming));
+            await game.settings.set(namespace, key, value);
             applied++;
         } catch (error) {
             console.error(`${C.ID} | World Settings | ${id}`, error);
             failed.push({id, reason: "writeFailed"});
         }
     }
-    return {backup, applied, failed};
+    return {applied, failed};
 }
 
 export function downloadProfile(profile, kind = "settings") {

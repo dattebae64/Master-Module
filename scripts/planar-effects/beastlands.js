@@ -7,12 +7,15 @@ const curse = "beastCurse";
 const effectFlag = "outerPlanarEffect";
 const tokenFlag = "beastOriginalToken";
 const pendingFlag = "pendingBeastForm";
+const restoreFlag = "pendingBeastRestore";
+const restoreTokenFlag = "pendingBeastTokenRestore";
 const icon = `${ROOT}/assets/planar-portals/icons/beastlands.png`;
 const skillKeys = ["prc", "sur", "ani"];
 const tokenFields = ["name", "width", "height", "alpha", "lockRotation", "texture", "ring", "sight", "detectionModes"];
 const text = key => label(`outer.${key}`);
 const saveRequests = new WeakMap();
 let nativeRevert;
+const restoring = new Map();
 
 export function isBeast(actor) {
     const type = actor?.system.details?.type;
@@ -138,15 +141,41 @@ export function mayRepeatBeastSave(actor) {
     return actor.isPolymorphed && state?.failures < 3;
 }
 
-export async function restoreBeastForm(actor) {
-    if (!game.user.isGM || !planarEffect(actor, curse) || !actor.isPolymorphed) return false;
-    if (!actor.isToken) {
+async function restoreForm(actor) {
+    if (actor.isToken) {
+        const token = actor.token;
+        const candidates = token.parent.tokens.filter(candidate => candidate.id !== token.id && candidate.actorId === token.actorId
+            && candidate.getFlag(C.ID, restoreTokenFlag) === token.id && !candidate.actor?.isPolymorphed);
+        if (candidates.length > 1) throw new Error("More than one restored token was found");
+        const [replacement] = candidates;
+        if (replacement) {
+            await token.delete({replacements: {[token.id]: replacement.uuid}});
+            await replacement.unsetFlag(C.ID, restoreTokenFlag);
+            return true;
+        }
+        // D&D 5e copies the token's flags onto the replacement before deleting the old token.
+        if (token.getFlag(C.ID, restoreTokenFlag) !== token.id) await token.setFlag(C.ID, restoreTokenFlag, token.id);
+        const restored = await nativeRevert.call(actor, {renderSheet: false});
+        if (!restored) throw new Error("D&D 5e did not restore the original form");
+        await restored.unsetFlag(C.ID, restoreTokenFlag);
+        return true;
+    } else {
         const original = game.actors.get(actor.getFlag("dnd5e", "originalActor"));
         if (!original) throw new Error("The original actor for the beast form is unavailable");
+        if (!actor.getFlag(C.ID, restoreFlag)) await actor.setFlag(C.ID, restoreFlag, true);
         await linkForm(actor, original, {reverting: true});
     }
     if (!await nativeRevert.call(actor, {renderSheet: false})) throw new Error("D&D 5e did not restore the original form");
     return true;
+}
+
+export async function restoreBeastForm(actor) {
+    if (!game.user.isGM || !planarEffect(actor, curse) || !actor.isPolymorphed) return false;
+    if (restoring.has(actor.uuid)) return restoring.get(actor.uuid);
+    const operation = restoreForm(actor);
+    restoring.set(actor.uuid, operation);
+    try { return await operation; }
+    finally { restoring.delete(actor.uuid); }
 }
 
 export async function repeatBeastSave(actor, requestId, failed) {
@@ -174,6 +203,22 @@ export function registerBeastlands(onDefeat) {
     const actorClass = CONFIG.Actor?.documentClass;
     if (typeof actorClass?.prototype.revertOriginalForm !== "function") return;
     nativeRevert = actorClass.prototype.revertOriginalForm;
+    const resumeRestores = () => {
+        if (game.users.activeGM !== game.user) return;
+        for (const actor of game.actors.values()) {
+            if (actor.getFlag(C.ID, restoreFlag)) restoreBeastForm(actor).catch(report);
+        }
+        for (const scene of game.scenes.values()) {
+            for (const token of scene.tokens) {
+                if (token.actorLink !== false) continue;
+                const original = token.getFlag(C.ID, restoreTokenFlag);
+                if (original === token.id && token.actor?.isPolymorphed) restoreBeastForm(token.actor).catch(report);
+                else if (original && !scene.tokens.has(original)) token.unsetFlag(C.ID, restoreTokenFlag).catch(report);
+            }
+        }
+    };
+    Hooks.once("ready", resumeRestores);
+    Hooks.on("userConnected", resumeRestores);
     actorClass.prototype.revertOriginalForm = function (...args) {
         if (!planarEffect(this, curse)) return nativeRevert.apply(this, args);
         if (game.user.isGM) return restoreBeastForm(this);

@@ -2,10 +2,10 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {
-    available, canReceiveLoot, coinFields, coinName, format, label, MuleError, ownsInventory, report,
+    available, canReceiveLoot, canSelectItem, coinFields, coinName, format, label, MuleError, ownsInventory, report,
     resolveActor, resolveWorldDocument, selectInventoryItems
 } from "./inventory.js";
-import {decideRequest, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
+import {decideRequest, decisionLedger, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const title = `${C.ID}.dungeonMule.title`;
@@ -47,6 +47,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         position: {width: 580, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
+            addItem: DungeonMuleApp.addItem,
             removeItem: DungeonMuleApp.removeItem,
             allCoins: DungeonMuleApp.allCoins,
             submit: DungeonMuleApp.submit,
@@ -112,10 +113,17 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
             .filter(actor => ownsInventory(actor, game.user));
         if (!ownsInventory(source, game.user)) source = null;
         const items = [...this.itemIds].map(id => ({id, quantity: source?.items.get(id)?.system.quantity ?? 0}));
+        const selected = new Set(this.itemIds);
+        if (source && selected.size) {
+            try { for (const {id} of selectInventoryItems(source, selected, game.user)) selected.add(id); }
+            catch { /* Leave unavailable items in the draft so they can be removed. */ }
+        }
+        const inventory = [...(source?.items.values() ?? [])].filter(item => !selected.has(item.id) && canSelectItem(item, game.user));
         return {
             result, sources: actorOptions(actors, this.sourceUuid),
             pending: pending.map(request => ({...describeRequest(game.user, request), canWithdraw: !this.busy})),
             items: rows(source, items), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
+            inventory: rows(source, inventory.map(item => ({id: item.id, quantity: item.system.quantity, container: item.system.container}))),
             canSubmit: !this.busy && Boolean(source) && this.hasDraft,
             coins: coinFields(source).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
         };
@@ -148,6 +156,9 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         super._onRender(context, options);
         placeSettingsWindow(this);
         const root = this.element;
+        root.querySelector('[name="inventoryItem"]')?.addEventListener("change", event => {
+            root.querySelector('[data-action="addItem"]').disabled = this.busy || !event.target.value;
+        });
         root.querySelector('[name="source"]')?.addEventListener("change", event => {
             this.sourceUuid = event.target.value;
             this.itemIds.clear();
@@ -187,15 +198,29 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const data = foundry.applications.ux.TextEditor.getDragEventData(event);
         const item = data?.type === "Item" ? resolveWorldDocument(data.uuid) : null;
         const actor = item?.documentName === "Item" && item.parent?.documentName === "Actor" ? item.parent : null;
+        await this.addDraftItem(actor, item?.id);
+    }
+
+    async addDraftItem(actor, id) {
         if (!actor || !ownsInventory(actor, game.user)) throw new MuleError("noSourcePermission");
         if (this.hasDraft && this.sourceUuid !== actor.uuid) throw new MuleError("oneSource");
-        const selected = new Set([...this.itemIds, item.id]);
+        const selected = new Set([...this.itemIds, id]);
         selectInventoryItems(actor, selected, game.user);
         this.sourceUuid = actor.uuid;
         this.itemIds = selected;
         await this.render();
     }
 
+    static async addItem() {
+        const id = this.element.querySelector('[name="inventoryItem"]')?.value;
+        if (this.busy || !id) return;
+        try {
+            await this.addDraftItem(resolveActor(this.sourceUuid), id);
+            (this.element.querySelector('[name="inventoryItem"]') ?? this.element.querySelector('[data-action="submit"]'))?.focus();
+        } catch (error) {
+            report(error);
+        }
+    }
     async perform(task) {
         if (this.busy) return;
         this.busy = true;
@@ -267,6 +292,9 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 }
 
 onComponentSetup("dungeonMule", () => {
+    game.settings.register(C.ID, decisionLedger, {
+        scope: "world", config: false, type: Object, default: {}, onChange: () => DungeonMuleApp.refresh()
+    });
     game.settings.registerMenu(C.ID, "dungeonMule", {
         name: title, label: `${C.ID}.dungeonMule.open`, hint: `${C.ID}.dungeonMule.hint`,
         icon, type: DungeonMuleApp, restricted: false

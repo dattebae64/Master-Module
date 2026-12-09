@@ -41,6 +41,7 @@ jobs:
           git merge-base --is-ancestor "$commit" refs/remotes/origin/main
           git checkout --detach "$commit"
           node tools/check.mjs
+          node --test tools/*.test.mjs
           node <<'JS'
           const p = require("./module.json");
           const {TAG, GITHUB_REPOSITORY, GITHUB_SERVER_URL} = process.env;

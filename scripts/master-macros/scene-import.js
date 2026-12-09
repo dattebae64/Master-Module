@@ -86,6 +86,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     images = [];
     sceneName = "";
     busy = false;
+    importCancelled = false;
     status = "";
     picker = null;
 
@@ -118,6 +119,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     _onClose(options) {
+        this.importCancelled = true;
         if (this.picker?.rendered) this.picker.close().catch(reportError);
         if (SceneImportApp.#openApp === this) SceneImportApp.#openApp = undefined;
         super._onClose(options);
@@ -168,23 +170,25 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static async createScene() {
         const name = this.sceneName.trim();
-        if (this.busy || !this.images.length || !name || !canCreateScene()) return;
+        if (this.busy || this.importCancelled || !this.images.length || !name || !canCreateScene()) return;
+        const [background, ...overlays] = this.images;
         this.busy = true;
         this.status = label("creating");
         let scene;
         try {
             await this.render();
-            const images = [];
-            for (const file of this.images) {
-                try {
-                    images.push({...file, ...await imageDimensions(file.src)});
-                } catch (error) {
+            let dimensions;
+            try {
+                dimensions = await imageDimensions(background.src);
+            } catch (error) {
+                if (!this.importCancelled) {
                     reportError(error);
-                    this.status = format("imageFailed", {file: file.name});
-                    return;
+                    this.status = format("imageFailed", {file: background.name});
                 }
+                return;
             }
-            scene = await createSceneFromImages(name, images);
+            if (this.importCancelled || !canCreateScene()) return;
+            scene = await createSceneFromImages(name, [{...background, ...dimensions}, ...overlays]);
             if (!scene) throw new Error("Foundry did not create the scene");
         } catch (error) {
             reportError(error);
@@ -194,10 +198,9 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!scene && this.rendered) await this.render();
         }
 
-        if (!scene) return;
-        const count = this.images.length - 1;
+        if (!scene || this.importCancelled) return;
         this.images = [];
-        ui.notifications.info(format("created", {count}));
+        ui.notifications.info(format("created", {count: overlays.length}));
         if (this.rendered) await this.close().catch(reportError);
         try {
             await scene.view({activeLayer: "tokens"});

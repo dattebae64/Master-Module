@@ -92,6 +92,20 @@
             <i class="fa-solid fa-box-open" aria-hidden="true"></i>
             <div><strong>{{localize "master-module.dungeonMule.dropTitle"}}</strong><p>{{localize "master-module.dungeonMule.dropHint"}}</p></div>
         </div>
+        {{#if inventory.length}}
+            <div class="dm-recipient">
+                <label>
+                    <span>{{localize "master-module.dungeonMule.chooseItem"}}</span>
+                    <select name="inventoryItem" {{#if busy}}disabled{{/if}}>
+                        <option value="">{{localize "master-module.dungeonMule.chooseItem"}}</option>
+                        {{#each inventory}}
+                            <option value="{{id}}">{{name}}{{#if container}} · {{container}}{{/if}} ×{{quantity}}</option>
+                        {{/each}}
+                    </select>
+                </label>
+                <button type="button" data-action="addItem" disabled>{{localize "master-module.dungeonMule.addItem"}}</button>
+            </div>
+        {{/if}}
         {{#if items.length}}
             <ul class="dm-items">
                 {{#each items}}

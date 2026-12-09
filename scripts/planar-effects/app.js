@@ -17,8 +17,9 @@ import {
     selectedDespair, wishForSelected
 } from "./outer-planes.js";
 import {
-    activatePlane, canEditScene, flag, hadesModes, hasRestVariants, heroicRest, isDnd5e, label, report,
-    registerPlanarSettings, restBeforeKey, rollMode, rollsKey, rulesChanged, sceneEffects, scopeKey, setSceneEffect, setSceneEffects, toggleHeroicRest, viewedScene, worldScope
+    activatePlane, canEditScene, flag, hadesModes, hasRestVariants, isDnd5e, label, report,
+    registerPlanarSettings, restBeforeKey, restoreLegacyHeroicRest, rollMode, rollsKey, rulesChanged,
+    sceneEffects, scopeKey, setSceneEffect, setSceneEffects, viewedScene, worldScope
 } from "./state.js";
 import {reviveYsgard} from "./ysgard.js";
 
@@ -77,7 +78,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         actions: {
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
             sceneRules() { return this.browse(); },
-            heroicRest() { return worldScope() ? this.performSceneEffect("heroicRest", !sceneEffects().heroicRest) : this.perform(toggleHeroicRest); },
+            heroicRest() { return this.performSceneEffect("heroicRest", !sceneEffects().heroicRest); },
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
             mechanus() { return this.performSceneEffect("mechanus", !averageDamageEnabled(viewedScene())); },
             acheron() { return this.perform(grantAcheron); },
@@ -179,8 +180,8 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const phase = modernArcadiaPhase(state);
         return {
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
-            worldScope: worldScope(), heroicRest: worldScope() ? Boolean(state.heroicRest) : heroicRest(),
-            hasRestVariants: hasRestVariants() && (!worldScope() || canEditScene(scene)), mechanus: Boolean(averageDamageEnabled(scene)),
+            worldScope: worldScope(), heroicRest: Boolean(state.heroicRest),
+            hasRestVariants: hasRestVariants() && canEditScene(scene), mechanus: Boolean(averageDamageEnabled(scene)),
             hades: hadesModes.map(value => ({value, label: label(`hadesModes.${value}`), selected: (state.hades ?? "off") === value})),
             arcadia: Boolean(state.arcadiaStarted), minute, clock: arcadiaClock(minute),
             inspiration: game.settings.get(C.ID, inspirationKey),
@@ -247,10 +248,7 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this.perform(async () => {
                 if (!game.user.isGM || !["scene", "world"].includes(scope)) return;
                 await this.pausedSeek;
-                if (scope === "world" && heroicRest() && game.settings.get(C.ID, restBeforeKey)) await toggleHeroicRest();
                 await game.settings.set(C.ID, scopeKey, scope);
-                const scene = viewedScene();
-                if (scope === "scene" && sceneEffects(scene).outerPlane === "ysgard" && !heroicRest()) await toggleHeroicRest();
                 this.arcadiaDraft = undefined;
                 this.rulePlane = undefined;
             }).catch(report);
@@ -442,6 +440,8 @@ onComponentSetup("planarEffects", () => {
     }
 
     if (isDnd5e()) {
+        Hooks.once("ready", () => restoreLegacyHeroicRest().catch(report));
+        Hooks.on("userConnected", () => restoreLegacyHeroicRest().catch(report));
         registerArcadiaLighting();
         registerMechanus();
         registerBloodlust();

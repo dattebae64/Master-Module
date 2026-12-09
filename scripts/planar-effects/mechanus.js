@@ -5,17 +5,17 @@ import {label, sceneEffects, viewedScene} from "./state.js";
 const rollContexts = new WeakMap();
 const selection = /^(k[hl]?|d[hl]?)(\d*)$/i;
 const averageDie = "masterModuleAverageDie";
+const isAdditive = terms => terms.every(term => !term.operator || term.operator === "+" || term.operator === "-");
 
 function sizeValue(number, formula, api) {
     if (Number.isFinite(number)) return number;
     return formula ? Math.trunc(api.Roll.fromTerms(averageTerms(formula.terms, api)).evaluateSync().total) : NaN;
 }
 
-export function averageTerms(terms, api, dice = []) {
+export function averageTerms(terms, api, dice = [], sum = {mean: 0}, polarity = 1) {
     const {DiceTerm, FunctionTerm, NumericTerm, ParentheticalTerm, PoolTerm} = api.terms;
-    const additive = terms.every(term => !term.operator || term.operator === "+" || term.operator === "-");
+    const additive = isAdditive(terms);
     let sign = 1;
-    let runningMean = 0;
     return terms.map(term => {
         if (term.operator === "+" || term.operator === "-") sign = term.operator === "-" ? -1 : 1;
         if (term instanceof DiceTerm) {
@@ -34,21 +34,25 @@ export function averageTerms(terms, api, dice = []) {
             let total = Math.floor(used * mean);
             if (additive) {
                 // Carry the fractional remainder between additive dice groups, ignoring flat modifiers.
-                const direction = sign * Math.sign(count);
-                const next = runningMean + direction * used * mean;
-                total = direction * (Math.floor(next) - Math.floor(runningMean));
-                runningMean = next;
+                const direction = polarity * sign * Math.sign(count);
+                const next = sum.mean + direction * used * mean;
+                total = direction * (Math.floor(next) - Math.floor(sum.mean));
+                sum.mean = next;
             }
+            const index = dice.length;
             if (used > 0) dice.push({count: used, faces, total});
             const options = {...term.options};
             if (count > 0 && used > 0 && used <= 999 && Number.isInteger(faces) && faces >= 2 && min === 1) {
-                options[averageDie] = {count: used, faces, total};
+                options[averageDie] = {count: used, faces, total, index};
             }
             return new NumericTerm({number: Math.sign(count) * total, options});
         }
         if (term instanceof ParentheticalTerm) {
             const roll = term.roll ?? api.Roll.create(term.term);
-            return ParentheticalTerm.fromTerms(averageTerms(roll.terms, api, dice), term.options);
+            const childTerms = additive && isAdditive(roll.terms)
+                ? averageTerms(roll.terms, api, dice, sum, polarity * sign)
+                : averageTerms(roll.terms, api, dice);
+            return ParentheticalTerm.fromTerms(childTerms, term.options);
         }
         if (term instanceof PoolTerm || term instanceof FunctionTerm) {
             const source = term.rolls?.length ? term.rolls : term.terms.map(formula => api.Roll.create(formula));
@@ -93,22 +97,29 @@ const averageResult = (total, count, index) =>
     Math.floor((index + 1) * total / count) - Math.floor(index * total / count);
 
 export function restoreAverageDice(roll, {Die, NumericTerm}) {
-    let restored = false;
-    roll.terms = roll.terms.map(term => {
-        if (!(term instanceof NumericTerm) || !term.options?.[averageDie]) return term;
-        const {[averageDie]: {count, faces, total}, ...options} = term.options;
-        // Serialize an evaluated core Die so D&D and Midi's damage breakdown see real dice.
-        const die = Die.fromData({
-            class: "Die", evaluated: true, number: count, faces, options,
-            results: Array.from({length: count}, (_, i) => ({result: averageResult(total, count, i), active: true}))
+    const restored = new Set();
+    function restore(current) {
+        const previous = restored.size;
+        current.terms = current.terms.map(term => {
+            if (term.roll?.terms) restore(term.roll);
+            if (!(term instanceof NumericTerm) || !term.options?.[averageDie]) return term;
+            const {[averageDie]: {count, faces, total, index}, ...options} = term.options;
+            // Serialize an evaluated core Die so D&D and Midi's damage breakdown see real dice.
+            const die = Die.fromData({
+                class: "Die", evaluated: true, number: count, faces, options,
+                results: Array.from({length: count}, (_, i) => ({result: averageResult(total, count, i), active: true}))
+            });
+            if (die.total !== term.total) return term;
+            restored.add(index);
+            return die;
         });
-        if (die.total !== term.total) return term;
-        restored = true;
-        return die;
-    });
-    if (restored) {
-        delete roll.options.masterModuleAverageDice;
-        roll.resetFormula();
+        if (restored.size > previous) current.resetFormula?.();
+    }
+    restore(roll);
+    if (restored.size && roll.options.masterModuleAverageDice) {
+        const remaining = roll.options.masterModuleAverageDice.filter((_, index) => !restored.has(index));
+        if (remaining.length) roll.options.masterModuleAverageDice = remaining;
+        else delete roll.options.masterModuleAverageDice;
     }
     return roll;
 }

@@ -9,6 +9,18 @@ const label = key => game.i18n.localize(`${prefix}.${key}`);
 const format = (key, vars) => game.i18n.format(`${prefix}.${key}`, vars);
 const displayValue = value => JSON.stringify(value, null, 2) ?? "—";
 const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
+const recoveryKey = () => `${C.ID}.world-settings.recovery.${game.world.id}.${game.user.id}`;
+
+function readRecovery() {
+    try {
+        const recovery = JSON.parse(sessionStorage.getItem(recoveryKey()));
+        // World permissions may have changed since the copy was created.
+        if (recovery?.backup.settings.some(entry => entry.scope === "world") && !game.user.can("SETTINGS_MODIFY")) return;
+        return recovery;
+    } catch {
+        return undefined;
+    }
+}
 
 export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -30,16 +42,17 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     profile = null;
     exportDraft = null;
-    backup = null;
     result = null;
     busy = false;
     filename = "";
     error = "";
 
     async _prepareContext() {
+        const recovery = readRecovery();
         const context = {
             busy: this.busy, error: this.error, filename: this.filename, imported: Boolean(this.profile),
-            result: this.result, hasBackup: Boolean(this.backup?.settings.length),
+            result: this.result, hasBackup: Boolean(recovery?.backup.settings.length),
+            interrupted: recovery?.pending && !this.busy,
             canManageModules: game.user.can("SETTINGS_MODIFY"),
             exportItems: this.exportDraft?.profile.settings.map(({namespace, key, scope}) => ({
                 id: `${namespace}.${key}`, scope: label(`scope.${scope}`)
@@ -153,13 +166,23 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.element.querySelector("[data-profile-file]").disabled = true;
         this.element.querySelector('[data-action="applySettings"]').disabled = true;
         this.error = "";
+        this.result = null;
         try {
-            const {backup, applied, failed} = await applySettings(changes);
-            this.backup = backup;
+            let recovery;
+            const {applied, failed} = await applySettings(changes, backup => {
+                recovery = {backup, pending: true};
+                try {
+                    sessionStorage.setItem(recoveryKey(), JSON.stringify(recovery));
+                } catch (error) {
+                    this.error = label("error.backupFailed");
+                    throw error;
+                }
+            });
+            if (recovery) sessionStorage.setItem(recoveryKey(), JSON.stringify({...recovery, pending: false}));
             this.result = {summary: format("applied", {applied, failed: failed.length}), failed: issues(failed)};
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
-            this.error = label("error.applyFailed");
+            this.error ||= label("error.applyFailed");
         } finally {
             this.busy = false;
             await this.render();
@@ -167,7 +190,8 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
 
     static backup() {
-        if (this.backup?.settings.length) downloadProfile(this.backup, "before-import");
+        const backup = readRecovery()?.backup;
+        if (backup?.settings.length) downloadProfile(backup, "before-import");
     }
 
     static manageModules() {

@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {decideRequest} from "../scripts/dungeon-mule/requests.js";
+
+const requestId = "request000000001";
+const moduleId = "master-module";
+
+function setup({interleave, afterDispatch} = {}) {
+    const source = actor("a", 12);
+    const destination = actor("b", 20, true);
+    const documents = new Map([source, destination].map(entry => [entry.uuid, entry]));
+    const user = {
+        id: "player",
+        getFlag: (_id, name) => name === "dungeonMuleRequest" ? [{
+            id: requestId, source: source.uuid, items: [], coins: [{key: "gp", amount: 5}]
+        }] : undefined
+    };
+    const hooks = new Map();
+    const committed = [];
+    let receiptLedger = {};
+    globalThis.Hooks = {
+        on(name, callback) { hooks.set(name, callback); return callback; },
+        off(name, callback) {
+            assert.equal(hooks.get(name), callback);
+            hooks.delete(name);
+        }
+    };
+    globalThis.CONFIG = {DND5E: {currencies: {gp: {}}}};
+    globalThis.document = {createElement: () => ({outerHTML: "<p>Transferred</p>"})};
+    globalThis.game = {
+        system: {id: "dnd5e"}, user: {isActiveGM: true},
+        users: new Map([[user.id, user]]),
+        settings: {get: () => receiptLedger, storage: new Map([["world", {getSetting: () => undefined}]])},
+        i18n: {localize: key => key, format: key => key}
+    };
+    globalThis.foundry = {
+        utils: {fromUuidSync: uuid => documents.get(uuid)},
+        documents: {
+            async modifyBatch(operations) {
+                const writes = operations.filter(operation => operation.documentName === "Actor");
+                const notify = (entry, type, changes, options) => entry.isToken
+                    ? hooks.get(type + "Token")(entry.parent, {delta: changes}, options)
+                    : hooks.get(type + "Actor")(entry, changes, options);
+                if (interleave) {
+                    source.system.currency.gp += 2;
+                    notify(source, "update", {"system.currency.gp": 14}, {});
+                }
+                for (const [index, entry] of [source, destination].entries()) {
+                    if (notify(entry, "preUpdate", writes[index].updates[0], writes[index]) === false) return [];
+                }
+                if (afterDispatch) {
+                    destination.system.currency.gp += 4;
+                    notify(destination, "update", {"system.currency.gp": 24}, {});
+                }
+                for (const [index, entry] of [source, destination].entries()) {
+                    const op = writes[index];
+                    const data = op.updates[0];
+                    entry.system.currency.gp = data["system.currency.gp"];
+                    notify(entry, "update", data, op);
+                }
+                const setting = operations.find(operation => operation.documentName === "Setting");
+                if (setting) receiptLedger = JSON.parse(setting.data[0].value);
+                committed.push(...operations);
+                return operations.map(() => [{}]);
+            }
+        }
+    };
+    return {source, destination, hooks, committed, approve: () => decideRequest(user.id, requestId, {destinationUuid: destination.uuid})};
+}
+
+function actor(id, gp, isToken = false) {
+    const entry = {
+        id, uuid: isToken ? "Scene.test.Token.destination.Actor.b" : `Actor.${id}`, isToken,
+        documentName: "Actor", system: {currency: {gp}}, items: new Map(),
+        testUserPermission: () => true, canUserModify: () => true
+    };
+    if (isToken) entry.parent = {actor: entry, actorId: id};
+    return entry;
+}
+
+test("Dungeon Mule moves coins to a synthetic actor and commits the receipt", async () => {
+    const {source, destination, hooks, committed, approve} = setup();
+    await approve();
+    assert.equal(source.system.currency.gp, 7);
+    assert.equal(destination.system.currency.gp, 25);
+    assert.equal(committed[0].documentName, "ChatMessage");
+    assert.equal(committed[1].updates[0][`flags.${moduleId}.dungeonMuleOutcome`].result, "approved");
+    assert.deepEqual(game.settings.get()["player"][requestId], {revision: 1, keys: ["coin:gp"]});
+    await assert.rejects(approve(), /requestUnavailable/);
+    assert.equal(hooks.size, 0);
+});
+
+test("Dungeon Mule cancels approval if the wallet changes before batch dispatch", async () => {
+    const {source, destination, hooks, committed, approve} = setup({interleave: true});
+    await assert.rejects(approve(), /coinConflictBefore/);
+    assert.equal(source.system.currency.gp, 14);
+    assert.equal(destination.system.currency.gp, 20);
+    assert.deepEqual(committed, []);
+    assert.equal(hooks.size, 0);
+});
+
+test("Dungeon Mule warns about an overlapping token wallet update after batch dispatch", async () => {
+    const {hooks, committed, approve} = setup({afterDispatch: true});
+    await assert.rejects(approve(), /coinConflictAfter/);
+    assert.equal(committed[0].documentName, "ChatMessage");
+    assert.equal(hooks.size, 0);
+});
+
+test("Dungeon Mule remaps charges when two linked physical items move together", async () => {
+    const {source, destination} = setup();
+    const {inventoryOperations} = await import("../scripts/dungeon-mule/inventory.js");
+    const cells = "aaaaaaaaaaaaaaaa";
+    const lamp = "bbbbbbbbbbbbbbbb";
+    for (const [id, activities] of [[cells, {}], [lamp, {
+        consume: {consumption: {targets: [{type: "itemUses", target: cells}, {type: "attribute", target: "resources.primary"}]}}
+    }]]) {
+        source.items.set(id, {id, uuid: `Actor.a.Item.${id}`, system: {activities, quantity: 1, isPhysical: true},
+            testUserPermission: () => true});
+    }
+    game.items = {fromCompendium: doc => ({system: structuredClone(doc.system)})};
+    let next = 0;
+    foundry.utils.randomID = () => String(++next).padStart(16, "0");
+    const items = [cells, lamp].map(id => ({id, quantity: 1, container: null}));
+    const {operations} = inventoryOperations(source, destination, {items, coins: []}, {});
+    const [newCells, newLamp] = operations[0].data;
+    assert.deepEqual(newLamp.system.activities.consume.consumption.targets, [
+        {type: "itemUses", target: newCells._id}, {type: "attribute", target: "resources.primary"}
+    ]);
+});

@@ -36,6 +36,12 @@ export function ownsInventory(actor, user) {
     return actor && user && actor.testUserPermission(user, "OWNER");
 }
 
+export function canSelectItem(item, user) {
+    const quantity = item?.system?.quantity;
+    return Boolean(item?.system?.isPhysical && item.testUserPermission(user, "OWNER")
+        && Number.isSafeInteger(quantity) && quantity > 0);
+}
+
 export function canReceiveLoot(source, target) {
     if (!source || !target || source.uuid === target.uuid || !target.canUserModify(game.user, "update")) return false;
     // An unlinked token inherits inventory from its base actor until overridden.
@@ -59,9 +65,7 @@ export function selectInventoryItems(actor, roots, user) {
         const id = pending.pop();
         if (selected.has(id)) continue;
         const item = actor.items.get(id);
-        const quantity = item?.system.quantity;
-        if (!item?.system.isPhysical || !item.testUserPermission(user, "OWNER")
-            || !Number.isSafeInteger(quantity) || quantity <= 0) throw new MuleError("itemUnavailable");
+        if (!canSelectItem(item, user)) throw new MuleError("itemUnavailable");
         selected.add(id);
         for (const child of children.get(id) ?? []) pending.push(child);
     }
@@ -126,6 +130,18 @@ export function checkCoins(source, coins, destination) {
     return {debit, credit};
 }
 
+function remapItemActivities(copy, target, ids, uuids) {
+    for (const activity of Object.values(copy.system.activities ?? {})) {
+        const spellId = uuids.get(activity.spell?.uuid);
+        if (spellId) activity.spell.uuid = `${target.uuid}.Item.${spellId}`;
+        for (const consumption of activity.consumption?.targets ?? []) {
+            if (!["itemUses", "material"].includes(consumption.type)) continue;
+            const id = ids.get(consumption.target) ?? uuids.get(consumption.target);
+            if (id) consumption.target = id;
+        }
+    }
+}
+
 export function inventoryOperations(source, target, request, requester) {
     const roots = request.items.filter(row => row.container === null).map(row => row.id);
     const items = selectInventoryItems(source, roots, requester);
@@ -140,10 +156,12 @@ export function inventoryOperations(source, target, request, requester) {
     const operations = [];
     if (items.length) {
         const ids = new Map(items.map(row => [row.id, foundry.utils.randomID()]));
+        const uuids = new Map(items.map(({id}) => [source.items.get(id).uuid, ids.get(id)]).filter(([uuid]) => uuid));
         const data = items.map(({id, container}) => {
             const copy = game.items.fromCompendium(source.items.get(id), {keepId: true, clearSort: false});
             copy._id = ids.get(id);
             copy.system.container = ids.get(container) ?? null;
+            remapItemActivities(copy, target, ids, uuids);
             if (Object.hasOwn(copy.system, "equipped")) copy.system.equipped = false;
             if (Object.hasOwn(copy.system, "attuned")) copy.system.attuned = false;
             return copy;
@@ -151,15 +169,71 @@ export function inventoryOperations(source, target, request, requester) {
         operations.push({action: "create", documentName: "Item", parent: target, data, keepId: true});
         operations.push({action: "delete", documentName: "Item", parent: source, ids: items.map(row => row.id)});
     }
-    if (request.coins.length) {
+    const wallets = request.coins.length ? [[source, debit], [target, credit]].map(([actor, values]) => {
         operations.push({
-            action: "update", documentName: "Actor", parent: source.parent,
-            updates: [{_id: source.id, ...debit}]
+            action: "update", documentName: "Actor", parent: actor.parent,
+            updates: [{_id: actor.id, ...values}],
+            masterModuleMuleTransfer: request.id
         });
-        operations.push({
-            action: "update", documentName: "Actor", parent: target.parent,
-            updates: [{_id: target.id, ...credit}]
+        return {
+            uuid: actor.uuid, baseId: actor.isToken ? actor.parent.actorId : actor.id,
+            coins: request.coins.map(({key}) => ({
+                key, before: actor.system.currency[key], after: values[`system.currency.${key}`]
+            }))
+        };
+    }) : [];
+    return {operations, wallets};
+}
+
+export async function commitInventoryBatch(operations, wallets, transferId) {
+    let conflict = false;
+    const matchesBalances = stage => wallets.every(wallet => {
+        const currency = resolveActor(wallet.uuid)?.system.currency;
+        return wallet.coins.every(coin => currency?.[coin.key] === coin[stage]);
+    });
+
+    // Foundry's pre-update hooks run on the sending client before it dispatches the batch.
+    // Compare both wallets again at that point and track overlapping broadcasts until the response.
+    const beforeUpdate = (_document, _changes, options) => {
+        if (options?.masterModuleMuleTransfer !== transferId) return;
+        if (conflict || !matchesBalances("before")) {
+            conflict = true;
+            return false;
+        }
+    };
+    const afterUpdate = (actor, changes, options, prefix = "") => {
+        if (options?.masterModuleMuleTransfer === transferId || !actor) return;
+        const path = `${prefix}system.currency`;
+        const nested = prefix ? changes.delta : changes;
+        const amounts = changes[path] ?? nested?.system?.currency;
+        if (wallets.some(wallet => (wallet.uuid === actor.uuid || (!actor.isToken && wallet.baseId === actor.id))
+            && wallet.coins.some(({key}) => Object.hasOwn(changes, `${path}.${key}`)
+                || Object.hasOwn(nested ?? {}, `system.currency.${key}`) || Object.hasOwn(amounts ?? {}, key)))) {
+            conflict = true;
+        }
+    };
+    const hooks = [
+        ["preUpdateActor", beforeUpdate],
+        ["preUpdateToken", beforeUpdate],
+        ["updateActor", (actor, changes, options) => afterUpdate(actor, changes, options)],
+        ["updateToken", (token, changes, options) => {
+            if (!token.actorLink) afterUpdate(token.actor, changes, options, "delta.");
+        }]
+    ];
+    const subscriptions = wallets.length ? hooks.map(([name, callback]) => [name, Hooks.on(name, callback)]) : [];
+    try {
+        if (!matchesBalances("before")) throw new MuleError("coinConflictBefore");
+        const applied = await foundry.documents.modifyBatch(operations);
+        const committed = applied?.length === operations.length && applied.every((documents, index) => {
+            const operation = operations[index];
+            return documents.length === (operation.data ?? operation.updates ?? operation.ids).length;
         });
+        if (!committed) {
+            if (conflict) throw new MuleError("coinConflictBefore");
+            throw new Error("Foundry did not return all documents from the transfer batch");
+        }
+        if (conflict || !matchesBalances("after")) throw new MuleError("coinConflictAfter");
+    } finally {
+        for (const [name, subscription] of subscriptions) Hooks.off(name, subscription);
     }
-    return operations;
 }

@@ -90,11 +90,11 @@ function corroborates(item, candidate, translated) {
     if (item.type === "spell") return sameSpell(left, right);
     if (["value", "subtype", "baseItem"].some(key =>
         left.type?.[key] && right.type?.[key] && !valuesMatch(left.type[key], right.type[key]))) return false;
-    const source = candidate.flags?.cat?.automation?.sourceType;
+    const source = candidate.flags?.cat?.automation?.sourceType || advancementSource(candidate);
     const origin = advancementSource(item);
-    if (source && origin && source !== origin) return false;
-    if (translated) return true;
+    if (source && origin && !valuesMatch(source, origin)) return false;
     if (sameCitation(left.source, right.source)) return true;
+    if (translated && valuesMatch(left.description?.value, right.description?.value)) return true;
     if (item.type === "feat") return valuesMatch(origin, source);
     return valuesMatch(left.type?.baseItem, right.type?.baseItem);
 }
@@ -125,12 +125,14 @@ export async function readLegacyCatalog(packs, actor, cprVersion, loadTranslatio
     }));
     const cprSupported = supportsCpr(cprVersion);
     const hasRussianNames = searches.some(({hints}) => hints.some(name => /\p{Script=Cyrillic}/u.test(name)));
+    const missingTranslations = [];
     const results = await Promise.allSettled([...packs].filter(pack => sourcePack(pack, cprSupported)).map(async pack => {
         // D&D 5e already indexes system.source as a whole. Adding
         // system.source.rules breaks Foundry's server-side projection.
-        const [index, translation] = await Promise.all([
-            pack.getIndex(), isCpr(pack.collection) && hasRussianNames ? loadTranslation?.(pack.collection) : undefined
-        ]);
+        const index = await pack.getIndex();
+        const wantsTranslation = isCpr(pack.collection) && hasRussianNames;
+        const translation = wantsTranslation ? await loadTranslation?.(pack.collection) : undefined;
+        if (wantsTranslation && !translation?.entries) missingTranslations.push(pack.collection);
         const translations = translationNames(translation);
         const uuidFor = id => `Compendium.${pack.collection}.Item.${id}`;
         const candidates = new Map();
@@ -155,7 +157,7 @@ export async function readLegacyCatalog(packs, actor, cprVersion, loadTranslatio
     }));
     const entries = results.flatMap(result => result.status === "fulfilled" ? result.value : []);
     entries.sort((a, b) => Number(isCpr(b.pack)) - Number(isCpr(a.pack)));
-    return {entries, incomplete: results.some(result => result.status === "rejected")};
+    return {entries, missingTranslations: missingTranslations.sort(), incomplete: results.some(result => result.status === "rejected")};
 }
 
 export function automationCount(item, lookup) {
@@ -196,6 +198,8 @@ export function scanActor(actor, catalog, lookup) {
                 const match = matched(row, matches[0]);
                 return catalog.incomplete && match.status === "match" ? {...row, status: "incomplete"} : match;
             }
+            const aliases = candidates.filter(entry => hasTranslation(hints, entry.aliases));
+            if (new Set(aliases.map(identifier)).size > 1) return {...row, status: "ambiguous"};
             return candidates.length ? {...row, status: "unverified"} : row;
         });
 }

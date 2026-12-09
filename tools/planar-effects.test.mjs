@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {arcadiaTime} from "../scripts/planar-effects/canvas-effects.js";
-import {arcadiaPhase, arcadiaShapes, modernArcadiaPhase} from "../scripts/planar-effects/arcadia-lighting.js";
+import {arcadiaPhase, arcadiaShapes, modernArcadiaPhase, registerArcadiaLighting} from "../scripts/planar-effects/arcadia-lighting.js";
 import {averageTerms, finalizeAverageDamage, restoreAverageDice} from "../scripts/planar-effects/mechanus.js";
 import {isHarmfulEffect, ysgardCreatures} from "../scripts/planar-effects/ysgard.js";
 
@@ -153,4 +153,82 @@ test("Ysgard includes dead and zero-HP creatures once and leaves the living, con
     assert.ok(creatures.has(dead.uuid));
     assert.ok(!creatures.has(wounded.uuid));
     assert.deepEqual([...creatures.get(living.uuid).tokenIds], ["left", "right"]);
+});
+
+test("Mechanus shares the fractional remainder with nested additive terms", () => {
+    const group = (...terms) => new ParentheticalTerm({terms}, {});
+    const die = () => new DiceTerm(1, 6, [], "fire");
+    const values = (...terms) => {
+        const dice = [];
+        averageTerms(terms, api, dice);
+        return dice.map(({total}) => total);
+    };
+    assert.deepEqual(values(die(), {operator: "+"}, group(die())), [3, 4]);
+    assert.deepEqual(values(die(), {operator: "-"}, group(die())), [3, 3]);
+    assert.deepEqual(values(die(), {operator: "-"}, group(die(), {operator: "-"}, group(die()))), [3, 3, 3]);
+    assert.deepEqual(values(die(), {operator: "+"}, group(die(), {operator: "*"}, new NumericTerm({number: 2}))), [3, 3]);
+});
+
+test("Arcadia's real-time tick updates watched scenes and catches up when a player views another scene", async () => {
+    const makeScene = id => {
+        const writes = [];
+        const regions = new Map();
+        const state = {outerPlane: "arcadia", arcadiaLighting: "modern", arcadiaLightClock: "real",
+            arcadiaLightAnchor: 1_000_000, arcadiaLightMinute: 0};
+        return {id, writes, regions, dimensions: {sceneRect: {x: 0, y: 0, width: 100, height: 100}},
+            getFlag: () => state,
+            async createEmbeddedDocuments(_kind, entries) {
+                for (const [index, entry] of entries.entries()) {
+                    regions.set(index, {id: index, shapes: entry.shapes, getFlag: (_, key) => entry.flags["master-module"][key]});
+                }
+            },
+            async updateEmbeddedDocuments(_kind, entries) {
+                writes.push(entries);
+                for (const entry of entries) regions.get(entry._id).shapes = entry.shapes;
+            }};
+    };
+    const first = makeScene("gm");
+    const second = makeScene("other");
+    const gm = {id: "gm", isGM: true, active: true, viewedScene: first.id};
+    const player = {id: "player", active: true, viewedScene: first.id};
+    globalThis.game = {
+        user: gm, users: Object.assign(new Map([[gm.id, gm], [player.id, player]]), {activeGM: gm}),
+        scenes: new Map([[first.id, first], [second.id, second]]), settings: {get: () => "scene"},
+        i18n: {localize: key => key}
+    };
+    globalThis.canvas = {scene: first};
+    const hooks = new Map();
+    globalThis.Hooks = {once: (name, fn) => hooks.set(name, fn), on() {}};
+    let now = 1_000_000, tick;
+    const originalNow = Date.now, originalInterval = globalThis.setInterval;
+    Date.now = () => now;
+    globalThis.setInterval = fn => { tick = fn; };
+    try {
+        registerArcadiaLighting();
+        hooks.get("ready")();
+        await new Promise(resolve => setImmediate(resolve));
+        now += 1_000;
+        tick();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual([first.writes.length, second.writes.length], [1, 0]);
+        player.viewedScene = second.id;
+        now += 1_000;
+        tick();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual([first.writes.length, second.writes.length], [2, 1]);
+    } finally {
+        Date.now = originalNow;
+        globalThis.setInterval = originalInterval;
+    }
+});
+
+test("Mechanus keeps the dice display for a group simplified by Foundry", () => {
+    const dice = [];
+    const nested = new ParentheticalTerm({terms: [new DiceTerm(1, 6, [], "fire")]});
+    const terms = averageTerms([new DiceTerm(1, 6, [], "fire"), {operator: "+"}, nested], api, dice);
+    terms[2] = new NumericTerm({number: terms[2].roll.terms[0].number});
+    const roll = {terms, options: {masterModuleAverageDice: dice}, resetFormula() {}};
+    restoreAverageDice(roll, {Die, NumericTerm});
+    assert.equal(roll.terms[0].total, 3);
+    assert.deepEqual(roll.options.masterModuleAverageDice, [{count: 1, faces: 6, total: 4}]);
 });

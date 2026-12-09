@@ -12,7 +12,7 @@
         </select>
     </label>
     <div class="ih-box ih-actor-box" {{#unless useActor}}hidden{{/unless}}
-         title="{{localize "master-module.imageHelper.choosenActorTooltip"}}">
+         title="{{#if usePlayer}}{{localize "master-module.imageHelper.playerActorTooltip"}}{{else}}{{localize "master-module.imageHelper.choosenActorTooltip"}}{{/if}}">
         <span>{{actorLabel}}</span>
         <div class="ih-actor">
             {{#if hasActor}}

@@ -26,6 +26,12 @@
             </button>
             {{#if scanned}}
                 {{#if incomplete}}<p role="status">{{localize "master-module.troubleshooter.catalogIncomplete"}}</p>{{/if}}
+                {{#if missingTranslations.length}}
+                    <details>
+                        <summary>{{localize "master-module.troubleshooter.translationsUnavailable"}}</summary>
+                        <ul>{{#each missingTranslations}}<li>{{this}}</li>{{/each}}</ul>
+                    </details>
+                {{/if}}
                 {{#if rows}}
                     {{#if hasMatches}}
                         <div class="cat-id-selection">

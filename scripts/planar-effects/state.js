@@ -73,15 +73,10 @@ export function planeMode(plane, state, now = Date.now()) {
 export async function activatePlane(scene, plane) {
     if (!canEditScene(scene) || !isDnd5e()) return;
     const state = sceneEffects(scene);
-    const previousPlane = state.outerPlane;
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
         arboreaStarted: plane === "arborea" ? game.time.worldTime : null
     });
-    if (worldScope()) return;
-    if (plane === "ysgard" && !heroicRest()) await toggleHeroicRest();
-    else if (plane !== "ysgard" && previousPlane === "ysgard" && heroicRest()
-        && game.settings.get(C.ID, restBeforeKey)) await toggleHeroicRest();
 }
 
 export function isDnd5e() {
@@ -101,18 +96,14 @@ export function canEditScene(scene) {
         && (!worldScope() || scene.id === game.scenes?.active?.id);
 }
 
-export async function toggleHeroicRest() {
-    if (!game.user.isGM || !hasRestVariants()) return;
-    const variant = game.settings.get("dnd5e", "restVariant");
-    if (variant !== "epic") {
-        await game.settings.set(C.ID, restBeforeKey, variant);
-        await game.settings.set("dnd5e", "restVariant", "epic");
-        return;
-    }
+export async function restoreLegacyHeroicRest() {
+    if (!game.user.isActiveGM || !hasRestVariants()) return;
     const previous = game.settings.get(C.ID, restBeforeKey);
+    if (!previous) return;
     const {choices} = game.settings.settings.get("dnd5e.restVariant");
-    await game.settings.set("dnd5e", "restVariant", previous !== "epic" && Object.hasOwn(choices, previous)
-        ? previous : "normal");
+    if (heroicRest() && previous !== "epic" && Object.hasOwn(choices, previous)) {
+        await game.settings.set("dnd5e", "restVariant", previous);
+    }
     await game.settings.set(C.ID, restBeforeKey, "");
 }
 

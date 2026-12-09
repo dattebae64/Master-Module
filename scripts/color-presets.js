@@ -58,6 +58,7 @@ export const colorMenuKeys = Object.values(paletteKeys);
 const colorSelectors = "color-picker, input[type=color], input:not([type]), input[type=text]";
 const colorName = /(?:colou?r|tint|hex)$/i;
 const hexValue = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const hexExample = /^#?(?:RRGGBB(?:AA)?|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const mounted = new WeakMap();
 const mountedPalettes = new Set();
 
@@ -85,7 +86,7 @@ Hooks.once("init", () => {
 
 function isHexInput(field) {
     if (/^color$/i.test(field.dataset.dtype ?? field.dataset.type ?? "")) return true;
-    if (/^#(?:RRGGBB(?:AA)?|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(field.placeholder)) return true;
+    if (hexExample.test(field.placeholder) && /^(?:#|RRGGBB)/i.test(field.placeholder)) return true;
     if (![field.name, field.id].some(name => colorName.test(name))) return false;
     return !field.value || [field.value, field.placeholder].some(value => hexValue.test(value))
         || /#|a-f/i.test(field.pattern);
@@ -126,15 +127,24 @@ function button(doc, name, className) {
     return control;
 }
 
-function applyColor(field, companion, hex) {
+function textColor(field, hex) {
     const current = String(field.value ?? "").trim();
-    let value = hex;
-    if (field.matches("input:not([type]), input[type=text]")) {
-        if (field.maxLength === 6 || (hexValue.test(current) && !current.startsWith("#"))) value = value.slice(1);
-        if (current.replace(/^#/, "").length === 8 && hexValue.test(current)) value += current.slice(-2);
-    }
+    const example = hexValue.test(current) ? current : field.placeholder.trim();
+    const keepAlpha = hexValue.test(current) && current.replace(/^#/, "").length === 8;
+    const preferAlpha = keepAlpha || (hexExample.test(example) && example.replace(/^#/, "").length === 8);
+    const plain = field.maxLength === 6 || (hexExample.test(example) && !example.startsWith("#"));
+    const alpha = keepAlpha ? current.slice(-2) : "FF";
+    const variants = preferAlpha ? [hex + alpha, hex] : [hex, hex + alpha];
+    const candidates = variants.flatMap(value => plain ? [value.slice(1), value] : [value, value.slice(1)]);
+    let pattern;
+    try { if (field.pattern) pattern = new RegExp(`^(?:${field.pattern})$`, "v"); }
+    catch { /* The browser also ignores invalid patterns. */ }
+    return candidates.find(value => (field.maxLength < 0 || value.length <= field.maxLength)
+        && (field.minLength < 0 || value.length >= field.minLength) && (!pattern || pattern.test(value))) ?? candidates[0];
+}
 
-    field.value = value;
+function applyColor(field, companion, hex) {
+    field.value = field.matches("input:not([type]), input[type=text]") ? textColor(field, hex) : hex;
     const targets = [field];
     if (companion && !companion.matches(":disabled, [disabled], [readonly]")) {
         companion.value = hex;

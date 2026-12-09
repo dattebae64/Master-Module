@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {appearanceUpdate, captureAppearance, currentPresetId, presetFlag, readPresets, resizeAppearance} from "./presets.js";
+import {appearanceUpdate, captureAppearance, currentPresetId, presetChanges, presetFlag, readPresets, resizeAppearance} from "./presets.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const label = key => localize(`tokenFlip.${key}`);
@@ -168,15 +168,14 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         const chosen = presets.find(preset => preset.id === chosenId);
         const activeId = chosen?.id ?? (presets.some(preset => preset.id === saved.activeId) ? saved.activeId : null);
-        const changes = chosen ? appearanceUpdate(token, chosen) : {};
-        if (activeId !== saved.activeId || JSON.stringify(presets) !== this.snapshot) {
-            changes.flags = {[C.ID]: {[presetFlag]: {presets, activeId}}};
-        }
+        const changes = {...(chosen && appearanceUpdate(token, chosen)), ...presetChanges(saved.presets, presets)};
+        if (activeId !== saved.activeId) changes[`flags.${C.ID}.${presetFlag}.activeId`] = activeId;
         if (!Object.keys(changes).length) return;
         this.busy = true;
         updating.add(this.key);
-        const buttons = [...form.querySelectorAll("button[data-action], button[type=submit]")];
-        for (const button of buttons) button.disabled = true;
+        const editor = form.querySelector(".tf-editor");
+        editor.inert = true;
+        form.setAttribute("aria-busy", "true");
         try {
             await token.update(changes);
             const hud = globalThis.canvas?.hud?.token;
@@ -191,7 +190,8 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
         } finally {
             this.busy = false;
             updating.delete(this.key);
-            for (const button of buttons) button.disabled = false;
+            editor.inert = false;
+            form.removeAttribute("aria-busy");
         }
     }
 }

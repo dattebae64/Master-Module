@@ -2,15 +2,17 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {opposingTokens, registerBloodlust} from "../scripts/planar-effects/acheron.js";
-import {healthyBeastData} from "../scripts/planar-effects/beastlands.js";
+import {healthyBeastData, registerBeastlands, restoreBeastForm} from "../scripts/planar-effects/beastlands.js";
 import {damageSource} from "../scripts/planar-effects/damage-source.js";
 import {despairVariant, replaceDespair} from "../scripts/planar-effects/despair.js";
 import {feyMemoryImmune, timeWarpRatio, timeWarpSeconds} from "../scripts/planar-effects/feywild.js";
 import {isBeneficialSpell, registerSpellInterference} from "../scripts/planar-effects/spell-interference.js";
-import {larvaData, protectHadesRest} from "../scripts/planar-effects/hades.js";
+import {hadesFailure, larvaData, protectHadesRest} from "../scripts/planar-effects/hades.js";
 import {outlandsContext, outlandsSuppression} from "../scripts/planar-effects/outlands.js";
 import {imposePlanarAlignment, trackPlanarAlignment} from "../scripts/planar-effects/outer-effects.js";
-import {currentPlanarRequest} from "../scripts/planar-effects/outer-planes.js";
+import {currentPlanarRequest, registerOuterPlanes} from "../scripts/planar-effects/outer-planes.js";
+
+import {activatePlane} from "../scripts/planar-effects/state.js";
 
 const translations = JSON.parse(readFileSync(new URL("../language/ru.json", import.meta.url), "utf8"));
 const getProperty = (object, path) => path.split(".").reduce((value, key) => value?.[key], object);
@@ -342,5 +344,104 @@ test("Feywild time ratios and memory exceptions use the published table boundari
     assert.equal(timeWarpSeconds(1, "__proto__"), undefined);
     assert.ok(feyMemoryImmune({system: {details: {type: {value: "fey"}}}}));
     assert.ok(feyMemoryImmune({system: {}, items: [{name: "Fey Ancestry", system: {identifier: "fey-ancestry"}}]}));
+    assert.ok(feyMemoryImmune({system: {}, items: [{name: "Наследие фей / Fey Ancestry",
+        system: {identifier: "naslediye-fey"}}]}));
     assert.equal(feyMemoryImmune({system: {}, items: []}), false);
+});
+
+test("selecting Ysgard and resting changes only the duration for actors in that scene", async () => {
+    const makeScene = id => {
+        const flags = {};
+        return {id, getFlag: () => flags, canUserModify: () => true, async update(changes) {
+            for (const [path, value] of Object.entries(changes)) flags[path.split(".").at(-1)] = value;
+        }};
+    };
+    const ysgard = makeScene("ysgard");
+    const other = makeScene("other");
+    const hooks = new Map();
+    game.user = {isGM: true};
+    game.system = {id: "dnd5e"};
+    game.scenes = {active: other};
+    game.settings = {get: () => "scene", set: () => assert.fail("scene selection must not write D&D settings")};
+    globalThis.foundry = {documents: {modifyBatch() {}}};
+    globalThis.CONFIG = {DND5E: {requests: {}, restTypes: {long: {duration: {epic: 3600}}}}, ActiveEffect: {}};
+    globalThis.Hooks = {once() {}, on: (name, callback) => hooks.set(name, callback)};
+    registerOuterPlanes();
+    await activatePlane(ysgard, "ysgard");
+    const local = {duration: 28800}, distant = {duration: 28800};
+    const preRest = hooks.get("dnd5e.preLongRest");
+    preRest({token: {parent: ysgard}}, local);
+    preRest({token: {parent: other}}, distant);
+    assert.deepEqual([local.duration, distant.duration], [3600, 28800]);
+});
+
+test("a failed Beastlands restoration reuses the already restored unlinked token", async () => {
+    const flag = "pendingBeastTokenRestore";
+    const tokens = [];
+    let createCount = 0, deleteFailed = false;
+    function token(id, isPolymorphed) {
+        const flags = new Map();
+        const doc = {id, actorId: "base", uuid: `Scene.scene.Token.${id}`, parent: {tokens},
+            getFlag: (_, key) => flags.get(key), async setFlag(_, key, value) {flags.set(key, value);},
+            async unsetFlag(_, key) {flags.delete(key);},
+            actor: {isPolymorphed}};
+        tokens.push(doc);
+        return doc;
+    }
+    const original = token("cursed", true);
+    original.delete = async ({replacements}) => {
+        assert.equal(replacements.cursed, "Scene.scene.Token.replacement");
+        if (!deleteFailed) {
+            deleteFailed = true;
+            throw new Error("Temporary database failure");
+        }
+        tokens.splice(tokens.indexOf(original), 1);
+    };
+    class Actor {
+        async revertOriginalForm() {
+            createCount++;
+            const replacement = token("replacement", false);
+            await replacement.setFlag("master-module", flag, original.getFlag("master-module", flag));
+            await original.delete({replacements: {cursed: replacement.uuid}});
+            return replacement;
+        }
+    }
+    game.user = {isGM: true};
+    globalThis.CONFIG = {Actor: {documentClass: Actor}};
+    globalThis.Hooks = {once() {}, on() {}};
+    registerBeastlands(() => {});
+    const actor = Object.assign(new Actor(), {uuid: "Scene.scene.Token.cursed.Actor.base", token: original,
+        isToken: true, isPolymorphed: true, effects: [{getFlag: () => ({kind: "beastCurse"})}]});
+    original.actor = actor;
+    await assert.rejects(restoreBeastForm(actor), /Temporary database failure/);
+    assert.equal(tokens.length, 2);
+    assert.equal(await restoreBeastForm(actor), true);
+    assert.equal(tokens.length, 1);
+    assert.equal(tokens[0].getFlag("master-module", flag), undefined);
+    assert.equal(createCount, 1);
+});
+
+test("retrying a Hades transformation reuses the staged Larva's actor ID", async () => {
+    const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", ownership: {}, effects: new Map()};
+    hero.effects.set("exhaustion", {system: {level: 5}});
+    game.actors = new Map();
+    game.scenes = new Map([["scene", {tokens: [{id: "token", actor: hero}]}]]);
+    game.users = [];
+    globalThis.foundry = {utils: {deepClone: structuredClone}};
+    let created = 0;
+    globalThis.CONFIG = {
+        ActiveEffect: {documentClass: {ID: {EXHAUSTION: "exhaustion"}}},
+        Actor: {documentClass: {async create(data) {
+            created++;
+            const larva = {id: data._id, name: data.name, img: data.img, prototypeToken: {toObject: () => data.prototypeToken},
+                getFlag: (scope, key) => data.flags[scope][key]};
+            game.actors.set(larva.id, larva);
+            return larva;
+        }}}
+    };
+    const first = await hadesFailure(hero, "larva", true);
+    const retry = await hadesFailure(hero, "larva", true);
+    assert.equal(created, 1);
+    assert.deepEqual(retry, first);
+    assert.equal(retry[0].updates[0].actorId, "larva");
 });

@@ -1,4 +1,5 @@
 import {Constants as C} from "../requests/constants.js";
+import {settingOperation} from "../world-settings/setting-operation.js";
 import {commitPlanarUpdates, day} from "./outer-effects.js";
 import {format, label, report} from "./state.js";
 
@@ -38,20 +39,14 @@ function datesText(before, after, applied) {
 export function feyMemoryImmune(actor) {
     return actor.system.details?.type?.value === "fey" || actor.system.details?.type === "fey"
         || actor.items?.some(item => item.system.identifier === "fey-ancestry"
-            || ["fey ancestry", "наследие фей"].includes(item.name.trim().toLowerCase()));
+            || [item.name, item.originalName, item.flags?.babele?.originalName].some(name => name?.split("/").some(part =>
+                ["fey ancestry", "наследие фей"].includes(part.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ")))));
 }
 
 const canChangeClock = () => game.user.isGM && (game.users.activeGM ?? game.user) === game.user;
 const ledger = () => game.settings.get(C.ID, ledgerKey) ?? {};
 const resultOf = message => message?.author?.isGM && message.getFlag(C.ID, messageFlag);
 
-function settingChange(key, value) {
-    const stored = game.settings.storage.get("world").getSetting(key);
-    const data = {key, value: JSON.stringify(value)};
-    return stored
-        ? {action: "update", documentName: "Setting", updates: [{_id: stored.id, value: data.value}]}
-        : {action: "create", documentName: "Setting", data: [data]};
-}
 
 function latestEntry(entries) {
     return Object.entries(entries).filter(([, entry]) => entry.applied)
@@ -81,8 +76,8 @@ function changeClock(message, action) {
         const sequence = Object.values(entries).reduce((max, entry) => Math.max(max, entry.sequence), 0) + 1;
         const history = {...entries, [id]: {applied: apply, cancelled: wish, seconds, sequence, ...(apply ? {before, after: next} : {})}};
         // Keep the receipt and world clock in one write so either can be recovered after chat deletion.
-        const operations = delta ? [settingChange("core.time", next)] : [];
-        await commitPlanarUpdates([...operations, settingChange(`${C.ID}.${ledgerKey}`, history)]);
+        const operations = delta ? [settingOperation("core.time", next)] : [];
+        await commitPlanarUpdates([...operations, settingOperation(`${C.ID}.${ledgerKey}`, history)]);
         ui.notifications.info(text(wish ? "wishResolved" : apply ? "applied" : "undone"));
     });
     clockWrites = operation.catch(() => {});

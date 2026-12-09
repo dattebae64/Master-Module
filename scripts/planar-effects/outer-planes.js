@@ -2,6 +2,7 @@ import {Constants as C, localize} from "../requests/constants.js";
 import {abyssLocation, abyssOutcome, canBeCorrupted, clearAbyss, registerAbyss, trackAbyss} from "./abyss.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
 import {syncArcadiaVitality} from "./arcadia.js";
+import {clearArcadiaRegions} from "./arcadia-lighting.js";
 import {grantHunter, hunterEnabled, isBeast, mayRepeatBeastSave, registerBeastlands, repeatBeastSave, restoreBeastForm, startBeastCurse} from "./beastlands.js";
 import {clearDespair, despairOutcome, registerCalmEmotions, replaceDespair} from "./despair.js";
 import {feyMemoryImmune, wishAwayFeywildTime} from "./feywild.js";
@@ -15,7 +16,7 @@ import {
     lesserRestoration, migrateArboreaLonging, planarEffect, removePlanarExhaustion, startExistingBytopiaTimer,
     syncCelestiaBless, trackExhaustionRecovery, trackPlanarAlignment
 } from "./outer-effects.js";
-import {canEditScene, flag, format, heroicRest, isDnd5e, label, report, restBeforeKey, rollMode, rollsKey, rulesChanged, sceneEffects, setSceneEffect, toggleHeroicRest, viewedScene, worldRulesKey, worldScope} from "./state.js";
+import {canEditScene, flag, format, isDnd5e, label, report, rollMode, rollsKey, rulesChanged, sceneEffects, setSceneEffect, viewedScene, worldRulesKey, worldScope} from "./state.js";
 
 const requestHandler = `${C.ID}.outerPlanes`;
 export const resetWorldKey = "planarEffectsReset";
@@ -362,7 +363,8 @@ function processGMResult(result) {
     const mark = result.getFlag(C.ID, resultFlag);
     const request = mark && game.messages.get(mark.requestId);
     const data = request?.type === "request" && request.system.handler === requestHandler && request.system.data;
-    if (!data || !requiresGM(data) || result.id !== data.resultId) return;
+    if (!data || !requiresGM(data) || result.id !== data.resultId
+        || result.type !== "save" || result.system?.ability !== tests[data.kind]?.ability) return;
     const entry = request.system.targets.find(target => target.actor === mark.actorUuid);
     const owner = result.author;
     if (!allowedRoller(owner, request.author, entry, data.kind)) return;
@@ -373,6 +375,13 @@ function processGMResult(result) {
         const actor = fromUuidSync(mark.actorUuid, {strict: false});
         if (isCreature(actor) && actor.testUserPermission(owner, "OWNER")) {
             if (hadesSave(data)) {
+                if (!request.author.isGM) {
+                    const scene = game.scenes.get(data.sceneId);
+                    const present = scene && (onScene(actor, scene)
+                        || (!worldScope() && scene.id === game.scenes.active?.id && partyActor(actor)));
+                    if (!present || !sceneEffects(scene).hadesTransformation
+                        || (data.kind === "dissonance" && !eligible("dissonance", actor, scene))) return;
+                }
                 const updates = total < defaultDC ? await hadesFailure(actor, result.id, data.kind === "hadesTransformation") : [];
                 await commitPlanarUpdates([...updates, saveReceipt(result, request, mark.actorUuid)]);
                 return;
@@ -440,6 +449,7 @@ export async function dispelSelected() {
 }
 
 const resetSceneFlags = {
+    heroicRest: false,
     outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
     arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null, arcadiaLighting: "legacy",
@@ -460,10 +470,10 @@ async function clearCreatureInfluences(actor) {
     await commitPlanarUpdates([...operations, ...removePlanarExhaustion(actor)]);
 }
 
-export async function resetPlanarInfluences(scene = viewedScene()) {
+export async function resetPlanarInfluences(scene = viewedScene(), scope) {
     if (!game.user.isGM || !foundry.documents?.modifyBatch) return;
     const title = text("planarReset");
-    const choice = await foundry.applications.api.DialogV2.wait({
+    const choice = scope ?? await foundry.applications.api.DialogV2.wait({
         window: {title}, modal: true, rejectClose: false,
         content: `<p>${text("planarResetScope")}</p><p>${text("planarResetConsequences")}</p>`,
         buttons: [
@@ -488,6 +498,7 @@ export async function resetPlanarInfluences(scene = viewedScene()) {
     await maintenance;
     await gmResults;
     await commitPlanarUpdates(limboLightRemovals(scenes));
+    await clearArcadiaRegions(scenes);
     const failures = [];
     if (isDnd5e()) {
         const actors = worldCreatures().filter(actor => world || onScene(actor, scene) || (scene === game.scenes.active && partyActor(actor)));
@@ -498,13 +509,14 @@ export async function resetPlanarInfluences(scene = viewedScene()) {
                 failures.push(new Error(actor.name, {cause: error}));
             }
         }
-        if (world && heroicRest() && game.settings.get(C.ID, restBeforeKey)) await toggleHeroicRest();
     }
     if (failures.length) {
         console.error(`${C.ID} | Planar Effects`, new AggregateError(failures));
-        return ui.notifications.warn(format("outer.planarResetPartial", {count: failures.length}));
+        ui.notifications.warn(format("outer.planarResetPartial", {count: failures.length}));
+        return false;
     }
     ui.notifications.info(text(world ? "planarResetWorldDone" : "planarResetSceneDone"));
+    return true;
 }
 
 function restLocation(actor) {
@@ -714,9 +726,8 @@ export function registerOuterPlanes() {
     ));
     for (const [type, event] of [["short", "preShortRest"], ["long", "preLongRest"]]) {
         Hooks.on(`dnd5e.${event}`, (actor, config) => {
-            if (!worldScope()) return;
             const state = sceneEffects(restLocation(actor) ?? null);
-            if (state.outerPlane !== "ysgard" || !state.heroicRest) return;
+            if (!state.heroicRest) return;
             const duration = CONFIG.DND5E.restTypes?.[type]?.duration?.epic;
             if (Number.isFinite(duration)) config.duration = duration;
         });

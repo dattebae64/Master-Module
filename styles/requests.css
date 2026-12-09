@@ -7,6 +7,8 @@
   padding: 4px;
   border: 1px solid var(--ar-line);
   border-radius: 6px;
+  background: color-mix(in srgb, var(--color-cool-5, #17191e) 96%, transparent);
+  color: var(--color-light-2, #e7e3da);
   min-width: 0;
 }
 
@@ -37,8 +39,6 @@
   max-height: inherit;
   max-width: 100%;
   padding-inline-end: 16px;
-  background: color-mix(in srgb, var(--color-cool-5, #17191e) 80%, transparent);
-  color: var(--color-light-2, #e7e3da);
   pointer-events: auto;
 }
 

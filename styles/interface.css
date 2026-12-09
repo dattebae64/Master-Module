@@ -1,0 +1,85 @@
+/* Interface pass informed by Unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
+   https://heydamir.design/unslop */
+:is(.master-settings-menu, .master-macros, .dungeon-mule, .world-settings, .planar-portals,
+    .master-planar-effects, .master-token-flip, .advanced-requests-image-helper,
+    .advanced-requests-chat-body, .advanced-requests-freeScreen-body, .master-color-presets,
+    .mm-stage-switcher, :where(#mm-limbo-toolbar)) {
+  --mm-paper: light-dark(#f7f5f0, #211f1d);
+  --mm-surface: light-dark(#fffdfa, #292724);
+  --mm-raised: light-dark(#eeebe4, #34312d);
+  --mm-ink: light-dark(#26221d, #f1ede5);
+  --mm-secondary: light-dark(#514b43, #c0b9ad);
+  --mm-muted: light-dark(#6b6155, #aaa092);
+  --mm-line: light-dark(#26221d1f, #f1ede520);
+  --mm-control-line: light-dark(#777065, #817669);
+  --mm-accent: light-dark(#78501e, #dfb678);
+  --mm-focus: light-dark(#78501e, #f1c885);
+  --mm-hover: color-mix(in srgb, var(--mm-ink) 7%, var(--mm-surface));
+  --mm-selected: color-mix(in srgb, var(--mm-accent) 10%, var(--mm-surface));
+  --mm-control-radius: 6px;
+  --mm-panel-radius: 12px;
+  color-scheme: light dark;
+  :where(.theme-light) & { color-scheme: light; }
+  :where(.theme-dark) & { color-scheme: dark; }
+  &.theme-light { color-scheme: light; }
+  &.theme-dark { color-scheme: dark; }
+
+  :is(button, input, select, summary, a, [tabindex="0"]):focus-visible {
+    outline: 2px solid var(--mm-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+}
+
+:is(.master-settings-menu, .master-macros, .dungeon-mule, .world-settings, .planar-portals,
+    .master-planar-effects, .master-token-flip, .advanced-requests-image-helper) {
+  max-inline-size: calc(100vw - 16px);
+  font-variant-numeric: tabular-nums;
+
+  .window-content {
+    min-block-size: 0;
+    background: var(--mm-paper);
+    color: var(--mm-ink);
+    line-height: 1.4;
+  }
+
+  :where(.window-content, .mm-launcher, .pe-content, .dm-content, .pp-content,
+      .mw-content, .tf-editor, .image-helper, .master-settings-body) {
+    :is(button:not(.pp-node, .mm-card, .pe-nav-button), select,
+        input:not([type="checkbox"], [type="range"], [type="radio"])) {
+      min-block-size: 32px;
+      border: 1px solid var(--mm-control-line);
+      border-radius: var(--mm-control-radius);
+      background: var(--mm-surface);
+      color: var(--mm-ink);
+      box-shadow: none;
+      font-family: var(--font-primary, system-ui, sans-serif);
+      line-height: 1.3;
+    }
+
+    button:not(.pp-node, .mm-card, .pe-nav-button) {
+      padding: 4px 8px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    button:not(.pp-node, .mm-card, .pe-nav-button):hover:not(:disabled) {
+      background: var(--mm-hover);
+      color: var(--mm-ink);
+    }
+
+    button:disabled {
+      color: var(--mm-muted);
+      border-color: var(--mm-line);
+      background: var(--mm-paper);
+      cursor: default;
+      opacity: 1;
+    }
+
+    input::placeholder { color: var(--mm-muted); opacity: 1; }
+
+    :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+      accent-color: var(--mm-accent);
+    }
+  }
+}

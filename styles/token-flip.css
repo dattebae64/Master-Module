@@ -1,19 +1,46 @@
-.master-token-flip { max-width: calc(100vw - 12px); }
-.master-token-flip .tf-editor { display: grid; gap: 10px; }
+.master-token-flip .tf-editor { display: grid; gap: 16px; color: var(--mm-ink); }
 .master-token-flip h3,
 .master-token-flip .hint { margin: 0; }
+.master-token-flip h3 { font: 600 16px/1.4 var(--font-primary, system-ui, sans-serif); }
+.master-token-flip .hint { color: var(--mm-secondary); }
 .master-token-flip .tf-presets {
   display: grid;
   gap: 12px;
   max-height: 65vh;
   overflow: auto;
-  padding: 2px;
+  padding: 4px;
 }
 .master-token-flip .tf-presets:empty { display: none; }
-.master-token-flip fieldset { display: grid; gap: 8px; min-width: 0; }
+.master-token-flip fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-panel-radius);
+  background: var(--mm-surface);
+}
+.master-token-flip legend { padding-inline: 4px; font-weight: 600; }
 .master-token-flip fieldset label { display: grid; gap: 4px; min-width: 0; }
+.master-token-flip fieldset label > span { color: var(--mm-secondary); }
 .master-token-flip .tf-scales,
-.master-token-flip .tf-actions { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.master-token-flip .tf-current { margin-inline-start: 5px; font-size: .85em; font-weight: normal; }
+.master-token-flip .tf-actions { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); }
+.master-token-flip .tf-current {
+  margin-inline-start: 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--mm-accent);
+  color: var(--mm-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
 .master-token-flip .tf-current[hidden] { display: none; }
-.master-token-flip summary { cursor: pointer; }
+.master-token-flip summary { cursor: pointer; padding-block: 4px; }
+.master-token-flip .tf-editor button[type="submit"]:not(:disabled) {
+  background: var(--mm-ink);
+  color: var(--mm-paper);
+}
+.master-token-flip .tf-editor button[type="submit"]:hover:not(:disabled) {
+  background: var(--mm-secondary);
+  color: var(--mm-paper);
+}

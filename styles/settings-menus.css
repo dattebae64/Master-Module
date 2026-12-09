@@ -1,31 +1,101 @@
-.master-settings-menu .window-content {
-  min-height: 0;
-}
-
 .master-settings-menu .master-settings-body {
   display: grid;
-  gap: 12px;
+  gap: 16px;
+  min-width: 0;
+  color: var(--mm-ink);
 }
 
+.master-settings-menu .master-settings-body :is(h2, p) { margin: 0; }
+.master-settings-menu .master-settings-body p { color: var(--mm-secondary); }
+.master-settings-menu .master-settings-body summary { cursor: pointer; }
 .master-settings-menu .master-settings-fields {
   display: grid;
   gap: 8px;
   max-height: 60vh;
   overflow-y: auto;
-  padding-inline-end: 4px;
+  padding: 4px;
+}
+.master-settings-menu .master-settings-fields > .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 32px;
+  padding-inline: 8px;
+  border-block-end: 1px solid var(--mm-line);
+}
+.master-settings-menu .master-settings-body :is(.form-footer button[type="submit"], button[data-action="apply"]):not(:disabled) {
+  background: var(--mm-ink);
+  color: var(--mm-paper);
+}
+.master-settings-menu .master-settings-body :is(.form-footer button[type="submit"], button[data-action="apply"]):hover:not(:disabled) {
+  background: var(--mm-secondary);
+  color: var(--mm-paper);
 }
 
 .master-troubleshooter .cat-id-fixer {
+  container: cat-id-fixer / inline-size;
   display: grid;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--mm-line);
 }
-
-.master-troubleshooter .cat-id-fixer :is(h2, p) { margin: 0; }
-.master-troubleshooter .cat-id-fixer select { width: 100%; }
-.master-troubleshooter .cat-id-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.master-troubleshooter .cat-id-selection label { display: flex; align-items: center; gap: .4rem; }
-.master-troubleshooter .cat-id-results { max-height: 50vh; overflow: auto; }
+.master-troubleshooter .cat-id-fixer h2 {
+  border: 0;
+  font: 600 18px/1.3 var(--font-primary, system-ui, sans-serif);
+}
+.master-troubleshooter .cat-id-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.master-troubleshooter .cat-id-scan label { display: grid; gap: 4px; min-width: 0; }
+.master-troubleshooter .cat-id-fixer select { width: 100%; min-width: 0; }
+.master-troubleshooter .cat-id-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.master-troubleshooter .cat-id-selection label { display: flex; align-items: center; gap: 8px; }
+.master-troubleshooter .cat-id-selected { color: var(--mm-secondary); }
+.master-troubleshooter .cat-id-results {
+  max-height: 50vh;
+  overflow: auto;
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-panel-radius);
+  background: var(--mm-surface);
+}
+.master-troubleshooter .cat-id-results table {
+  width: 100%;
+  min-width: 520px;
+  margin: 0;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--mm-surface);
+  color: var(--mm-ink);
+}
+.master-troubleshooter .cat-id-results :is(th, td) {
+  padding: 8px;
+  border-block-end: 1px solid var(--mm-line);
+  vertical-align: top;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.master-troubleshooter .cat-id-results thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--mm-raised);
+  color: var(--mm-ink);
+  font-weight: 600;
+  text-shadow: none;
+}
+.master-troubleshooter .cat-id-results tbody tr { background: var(--mm-surface); }
+.master-troubleshooter .cat-id-results tbody tr:has(:checked) { background: var(--mm-selected); }
+.master-troubleshooter .cat-id-results tr:has(:checked) > :first-child { box-shadow: inset 2px 0 var(--mm-accent); }
 .master-troubleshooter .cat-id-results th[scope="row"] { font-weight: 600; }
-.master-troubleshooter .cat-id-results td { vertical-align: top; }
-.master-troubleshooter .cat-id-results small { display: block; overflow-wrap: anywhere; }
+.master-troubleshooter .cat-id-results small { display: block; color: var(--mm-muted); font-size: 12px; }
+.master-troubleshooter .cat-id-results code { font-size: 12px; }
+.master-troubleshooter .cat-id-results td:last-child { font-variant-numeric: tabular-nums; }
+
+@container cat-id-fixer (max-width: 400px) {
+  .master-troubleshooter .cat-id-scan { grid-template-columns: minmax(0, 1fr); }
+}

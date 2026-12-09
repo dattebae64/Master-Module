@@ -1,11 +1,10 @@
 .advanced-requests-chat-body,
 .advanced-requests-freeScreen-body {
-  --ar-line: color-mix(in srgb, currentColor 18%, transparent);
   display: flex;
   align-items: stretch;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--ar-line);
+  border: 1px solid var(--mm-line);
   border-radius: 6px;
   min-width: 0;
 }
@@ -37,8 +36,8 @@
   max-height: inherit;
   max-width: 100%;
   padding-inline-end: 16px;
-  background: color-mix(in srgb, var(--color-cool-5, #17191e) 80%, transparent);
-  color: var(--color-light-2, #e7e3da);
+  background: var(--mm-paper);
+  color: var(--mm-ink);
   pointer-events: auto;
 }
 
@@ -69,7 +68,7 @@
 
 .ar-controls {
   padding-inline-start: 4px;
-  border-inline-start: 1px solid var(--ar-line);
+  border-inline-start: 1px solid var(--mm-line);
 }
 
 :is(.advanced-requests-chat-body, .advanced-requests-freeScreen-body) .ar-icon-button {
@@ -90,8 +89,8 @@
 }
 
 :is(.advanced-requests-chat-body, .advanced-requests-freeScreen-body) .ar-icon-button:hover {
-  border-color: var(--ar-line);
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  border-color: var(--mm-line);
+  background: var(--mm-hover);
 }
 
 .ar-request {
@@ -104,14 +103,14 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  border: 2px solid var(--ar-line);
-  border-radius: 50%;
+  border: 2px solid var(--mm-control-line);
+  border-radius: 8px;
   background: transparent;
   box-shadow: none;
 }
 
-.ar-request.ar-level-1 { border-color: #bd8445; }
-.ar-request.ar-level-2 { border-color: #c95855; }
+.ar-request.ar-level-1 { border-color: var(--mm-accent); }
+.ar-request.ar-level-2 { border-color: light-dark(#9e4638, #e28779); }
 .ar-request > img { display: block; border: none; }
 
 .ar-request > img:first-child {
@@ -154,7 +153,9 @@
 
 .advanced-requests-image-helper .image-helper {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  color: var(--mm-ink);
+  container: requests-image / inline-size;
 }
 
 .advanced-requests-image-helper .ih-box {
@@ -170,8 +171,8 @@
 .advanced-requests-image-helper .ih-status {
   margin: 0;
   padding: 8px;
-  border-inline-start: 2px solid #b68449;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-inline-start: 2px solid var(--mm-accent);
+  background: var(--mm-surface);
 }
 
 .advanced-requests-image-helper .ih-status i { margin-inline-end: 4px; }
@@ -189,8 +190,8 @@
 .advanced-requests-image-helper .ih-actor {
   min-height: 36px;
   padding: 4px 8px;
-  border: 1px dashed color-mix(in srgb, currentColor 28%, transparent);
-  border-radius: 4px;
+  border: 1px dashed var(--mm-control-line);
+  border-radius: var(--mm-control-radius);
 }
 
 .advanced-requests-image-helper .ih-actor img {
@@ -199,4 +200,8 @@
   border: none;
   border-radius: 4px;
   object-fit: cover;
+}
+
+@container requests-image (max-width: 380px) {
+  .advanced-requests-image-helper .ih-box { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }

@@ -2,7 +2,7 @@
 
 .world-settings :is(.mw-content, .mw-review, .mw-summary) {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .world-settings :is(.mw-transfer, .mw-actions, .mw-file) {
@@ -13,24 +13,27 @@
 }
 
 .world-settings .mw-transfer { justify-content: space-between; }
-.world-settings .mw-file input { max-width: 260px; }
+.world-settings .mw-file input { max-inline-size: min(100%, 256px); }
 .world-settings .mw-actions { justify-content: flex-end; }
 
 .world-settings :is(h2, p) { margin: 0; }
-.world-settings h2 { overflow-wrap: anywhere; }
+.world-settings h2 { overflow-wrap: anywhere; border: 0; font: 600 18px/1.3 var(--font-primary, system-ui, sans-serif); }
 
 .world-settings .mw-groups {
   max-height: min(45vh, 380px);
   overflow: auto;
-  border-block: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border: 1px solid var(--mm-line);
+  border-radius: var(--mm-panel-radius);
+  background: var(--mm-surface);
+  padding-inline: 12px;
 }
 
 .world-settings .mw-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   gap: 8px;
-  padding: 4px 0;
-  border-block-end: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  padding: 8px 0;
+  border-block-end: 1px solid var(--mm-line);
 }
 
 .world-settings .mw-group:last-child { border-block-end: 0; }
@@ -38,30 +41,36 @@
 .world-settings :is(.mw-package, .mw-item) {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  gap: 8px;
+  min-height: 32px;
   overflow-wrap: anywhere;
 }
 
-.world-settings .mw-item small { margin-inline-start: auto; }
+.world-settings .mw-item small { margin-inline-start: auto; color: var(--mm-muted); font-size: 12px; }
+.world-settings .mw-review header p { color: var(--mm-secondary); }
 .world-settings summary { cursor: pointer; padding-block: 4px; }
 .world-settings .mw-issues { max-height: 20vh; overflow: auto; overflow-wrap: anywhere; }
 .world-settings .mw-issues span { color: var(--color-text-secondary, inherit); }
 
 .world-settings .mw-notice {
   padding: 8px;
-  border-inline-start: 2px solid var(--color-warm-2, #a87d40);
+  border-inline-start: 2px solid var(--mm-accent);
+  background: var(--mm-surface);
 }
 
 .world-settings .mw-content {
+  container: world-settings / inline-size;
   max-height: 75vh;
   overflow-y: auto;
+  padding: 4px;
+  min-width: 0;
+  color: var(--mm-ink);
 }
 
 .world-settings .mw-values {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px 6px;
+  gap: 4px 8px;
   margin: 0 0 8px 20px;
 }
 
@@ -71,4 +80,20 @@
   overflow: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.world-settings .mw-values dt { color: var(--mm-muted); font-size: 12px; }
+.world-settings .mw-content :is([data-action="applySettings"], [data-action="exportSettings"]):not(:disabled) {
+  background: var(--mm-ink);
+  color: var(--mm-paper);
+}
+.world-settings .mw-content :is([data-action="applySettings"], [data-action="exportSettings"]):hover:not(:disabled) {
+  background: var(--mm-secondary);
+  color: var(--mm-paper);
+}
+
+@container world-settings (max-width: 440px) {
+  .world-settings .mw-group { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .world-settings .mw-file { width: 100%; }
+  .world-settings .mw-values { grid-template-columns: minmax(0, 1fr); margin-inline-start: 24px; }
 }

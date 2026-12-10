@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {applySettings, collectProfile, planImport, readProfile} from "../scripts/world-settings/profiles.js";
+import {activateProfileModules, planModuleActivation} from "../scripts/world-settings/modules.js";
 
 function setup() {
     const settings = new Map();
@@ -66,4 +67,35 @@ test("World Settings stages a complete rollback copy and defers the CPR reload",
     assert.equal(result.applied, 2);
     assert.deepEqual(writes, ["master-module.showPlanes", "ru-ru.translateCPR"]);
     assert.deepEqual(planImport(copy).changes.map(({incoming}) => incoming), [true, true]);
+});
+
+test("A template activates compatible installed modules, then imports their settings after reload", async () => {
+    const {register, values, writes} = setup();
+    game.user.isGM = true;
+    register("core.moduleConfiguration", {"master-module": true, unrelated: true}, Object);
+    globalThis.CONST = {PACKAGE_AVAILABILITY_CODES: {VERIFIED: 1, REQUIRES_CORE_UPGRADE_STABLE: 8}};
+    globalThis.foundry = {packages: {Module: {testDependencyCompatibility: ({minimum}, pkg) => pkg.version >= minimum}}};
+    const add = (id, properties = {}) => game.modules.set(id, {id, availability: 1, ...properties});
+    add("loot", {relationships: {requires: [{id: "library"}]}});
+    add("library");
+    add("future", {availability: 8});
+    add("addon", {relationships: {requires: [{id: "future"}]}});
+    add("other-system", {relationships: {systems: [{id: "pf2e"}]}});
+    const profile = readProfile(JSON.stringify({
+        format: "master-world", version: 1, source: {system: "dnd5e"},
+        modules: ["loot", "library", "future", "addon", "other-system", "missing"],
+        settings: [{namespace: "loot", key: "quantity", scope: "world", value: 8}]
+    }));
+    assert.deepEqual(planModuleActivation(profile), {enable: ["loot", "library"], blocked: ["future", "addon", "other-system"]});
+    assert.deepEqual(planImport(profile).missing, ["missing"]);
+    assert.equal(planImport(profile).changes.length, 0);
+    await assert.rejects(activateProfileModules(profile, () => { throw new Error("storage"); }), /storage/);
+    assert.deepEqual(writes, []);
+    assert.equal(await activateProfileModules(profile, () => assert.deepEqual(writes, [])), true);
+    assert.deepEqual(values.get("core.moduleConfiguration"), {"master-module": true, unrelated: true, loot: true, library: true});
+    register("loot.quantity", 2, Number);
+    await applySettings(planImport(profile).changes, backup => assert.equal(backup.settings[0].value, 2));
+    assert.equal(values.get("loot.quantity"), 8);
+    game.user.isGM = false;
+    assert.equal(await activateProfileModules(profile, () => assert.fail()), false);
 });

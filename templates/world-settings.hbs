@@ -1,5 +1,8 @@
 <div class="mw-content">
     <div class="mw-transfer">
+        <button type="button" data-action="exportTemplate" {{#if busy}}disabled{{/if}}>
+            <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.exportTemplate"}}
+        </button>
         <button type="button" data-action="reviewExport" {{#if busy}}disabled{{/if}}>
             <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.reviewExport"}}
         </button>
@@ -46,6 +49,17 @@
                 <p>{{summary}}</p>
                 {{#if otherSystem}}<p class="mw-notice">{{otherSystem}}</p>{{/if}}
             </header>
+            {{#if enableModules.length}}
+                <section class="mw-summary">
+                    <p>{{localize "master-module.worldSettings.enableHelp"}}</p>
+                    <ul>{{#each enableModules}}<li><code>{{this}}</code></li>{{/each}}</ul>
+                    <button type="button" data-action="activateModules" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.enableModules"}}</button>
+                </section>
+            {{/if}}
+            {{#if blockedModules.length}}
+                <p>{{localize "master-module.worldSettings.blockedModules"}}</p>
+                <ul>{{#each blockedModules}}<li><code>{{this}}</code></li>{{/each}}</ul>
+            {{/if}}
             {{#if inactive.length}}
                 <details>
                     <summary>{{localize "master-module.worldSettings.inactive"}} ({{inactive.length}})</summary>
@@ -86,6 +100,9 @@
                     {{/each}}
                 </div>
                 <footer class="mw-actions">
+                    {{#unless enableModules.length}}
+                        <button type="button" data-action="applyTemplate" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.applyTemplate"}}</button>
+                    {{/unless}}
                     <button type="button" data-action="applySettings" disabled>
                         <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.worldSettings.apply"}}
                     </button>

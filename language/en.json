@@ -101,6 +101,11 @@
             "skipped": "Skipped settings",
             "inactive": "Modules to enable",
             "missing": "Modules to install",
+            "exportTemplate": "Download world template",
+            "enableHelp": "Enable these installed modules from the template. After reloading Foundry, the template reopens for review.",
+            "enableModules": "Enable template modules",
+            "blockedModules": "Modules that require manual setup or a compatible system or dependency",
+            "applyTemplate": "Apply all available settings",
             "manageModules": "Manage modules",
             "partialExport": "Could not export {count} settings.",
             "preview": "{changes} to change · {unchanged} already match · {skipped} skipped",
@@ -123,6 +128,7 @@
                 "sensitive": "May contain credentials"
             },
             "error": {
+                "activationFailed": "Could not save the selected modules for this world.",
                 "invalidFile": "Choose a valid settings JSON from World Settings, Forien’s Copy Environment, or World Setting Sync.",
                 "unsupportedVersion": "This profile was saved in an unsupported World Settings format.",
                 "duplicateSettings": "The profile contains repeated settings. Export a fresh profile.",

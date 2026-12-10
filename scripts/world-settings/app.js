@@ -2,6 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {applySettings, collectProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
+import {activateProfileModules, planModuleActivation} from "./modules.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const prefix = `${C.ID}.worldSettings`;
@@ -10,6 +11,7 @@ const format = (key, vars) => game.i18n.format(`${prefix}.${key}`, vars);
 const displayValue = value => JSON.stringify(value, null, 2) ?? "—";
 const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
 const recoveryKey = () => `${C.ID}.world-settings.recovery.${game.world.id}.${game.user.id}`;
+const stagedKey = () => `${recoveryKey()}.template`;
 
 function readRecovery() {
     try {
@@ -22,6 +24,10 @@ function readRecovery() {
     }
 }
 
+function stageTemplate(app) {
+    sessionStorage.setItem(stagedKey(), JSON.stringify({text: app.profileText, filename: app.filename}));
+}
+
 export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-module-world-settings",
@@ -30,8 +36,11 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         window: {title: `${prefix}.title`, resizable: true, contentClasses: ["standard-form"]},
         actions: {
             reviewExport: WorldSettingsApp.reviewExport,
+            exportTemplate: WorldSettingsApp.exportTemplate,
             exportSettings: WorldSettingsApp.exportSettings,
             applySettings: WorldSettingsApp.applySelected,
+            applyTemplate() { return this.applyProfile(() => true); },
+            activateModules: WorldSettingsApp.activateModules,
             downloadBackup: WorldSettingsApp.backup,
             manageModules: WorldSettingsApp.manageModules,
             reload: WorldSettingsApp.reload
@@ -41,6 +50,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static PARTS = {body: {template: `${ROOT}/templates/world-settings.hbs`}};
 
     profile = null;
+    profileText = "";
     exportDraft = null;
     result = null;
     busy = false;
@@ -79,6 +89,11 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         context.skipped = issues(plan.skipped);
         context.missing = plan.missing;
         context.inactive = plan.inactive;
+        if (game.user.isGM && context.canManageModules && plan.inactive.length) {
+            const modules = planModuleActivation(this.profile);
+            context.enableModules = modules.enable;
+            context.blockedModules = modules.blocked;
+        }
         context.sourceWorld = typeof this.profile.source.world === "string" ? this.profile.source.world : "";
         const sourceSystem = this.profile.source.system;
         if (typeof sourceSystem === "string" && sourceSystem !== game.system.id) {
@@ -118,10 +133,13 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.busy = true;
         this.error = "";
         this.profile = null;
+        this.profileText = "";
         this.result = null;
         this.filename = file.name;
         try {
-            this.profile = readProfile(await file.text());
+            const text = await file.text();
+            this.profile = readProfile(text);
+            this.profileText = text;
         } catch (error) {
             this.error = label(`error.${["unsupportedVersion", "duplicateSettings"].includes(error.message) ? error.message : "invalidFile"}`);
         } finally {
@@ -139,6 +157,41 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             ui.notifications.error(label("error.exportFailed"));
         }
         await this.render();
+    }
+
+    static exportTemplate() {
+        if (this.busy) return;
+        try {
+            const {profile, unreadable} = collectProfile();
+            downloadProfile(profile, "template");
+            if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+            ui.notifications.error(label("error.exportFailed"));
+        }
+    }
+
+    static async activateModules() {
+        if (this.busy || !this.profileText) return;
+        this.busy = true;
+        this.error = "";
+        let staged = false;
+        try {
+            const enabled = await activateProfileModules(this.profile, () => {
+                stageTemplate(this);
+                staged = true;
+            });
+            if (!enabled) return;
+        } catch (error) {
+            if (staged) sessionStorage.removeItem(stagedKey());
+            console.error(`${C.ID} | World Settings`, error);
+            this.error = label("error.activationFailed");
+            return;
+        } finally {
+            this.busy = false;
+            await this.render();
+        }
+        await foundry.applications.settings.SettingsConfig.reloadConfirm({world: true});
     }
 
     static exportSettings() {
@@ -160,7 +213,12 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static async applySelected() {
         if (this.busy || !this.profile) return;
         const selected = new Set([...this.element.querySelectorAll("[data-setting]:checked")].map(input => input.value));
-        const changes = planImport(this.profile).changes.filter(item => selected.has(item.id));
+        return this.applyProfile(item => selected.has(item.id));
+    }
+
+    async applyProfile(include) {
+        if (this.busy || !this.profile) return;
+        const changes = planImport(this.profile).changes.filter(include);
         if (!changes.length) return;
         this.busy = true;
         this.element.querySelector("[data-profile-file]").disabled = true;
@@ -173,12 +231,16 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 recovery = {backup, pending: true};
                 try {
                     sessionStorage.setItem(recoveryKey(), JSON.stringify(recovery));
+                    stageTemplate(this);
                 } catch (error) {
                     this.error = label("error.backupFailed");
                     throw error;
                 }
             });
-            if (recovery) sessionStorage.setItem(recoveryKey(), JSON.stringify({...recovery, pending: false}));
+            if (recovery) {
+                sessionStorage.setItem(recoveryKey(), JSON.stringify({...recovery, pending: false}));
+                sessionStorage.removeItem(stagedKey());
+            }
             this.result = {summary: format("applied", {applied, failed: failed.length}), failed: issues(failed)};
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
@@ -207,5 +269,20 @@ onComponentSetup("worldSettings", () => {
     game.settings.registerMenu(C.ID, "worldSettings", {
         name: `${prefix}.title`, label: `${prefix}.open`,
         hint: `${prefix}.hint`, icon: "fa-solid fa-right-left", type: WorldSettingsApp, restricted: false
+    });
+    Hooks.once("ready", async () => {
+        if (!game.user.isGM || !game.user.can("SETTINGS_MODIFY")) return;
+        try {
+            const staged = JSON.parse(sessionStorage.getItem(stagedKey()));
+            if (!staged) return;
+            const app = new WorldSettingsApp();
+            app.profile = readProfile(staged.text);
+            app.profileText = staged.text;
+            app.filename = staged.filename;
+            await app.render({force: true});
+            sessionStorage.removeItem(stagedKey());
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+        }
     });
 });

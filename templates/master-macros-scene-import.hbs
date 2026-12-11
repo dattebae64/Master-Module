@@ -6,7 +6,18 @@
         </button>
         {{#if folder}}<code>{{folder}}</code>{{/if}}
     </div>
-    {{#if background}}
+    {{#if separateScenes}}
+        {{#if images.length}}
+            <ol class="mm-image-list">
+                {{#each images}}<li>{{name}}</li>{{/each}}
+            </ol>
+            <footer class="form-footer">
+                <button type="button" data-action="createScene" {{#unless canSubmit}}disabled{{/unless}}>
+                    {{localize "master-module.masterMacros.sceneImport.batchCreate"}} ({{images.length}})
+                </button>
+            </footer>
+        {{/if}}
+    {{else if background}}
         <label class="mm-scene-name">
             <span>{{localize "master-module.masterMacros.sceneImport.sceneName"}}</span>
             <input type="text" name="sceneName" value="{{sceneName}}" {{#if busy}}disabled{{/if}}>

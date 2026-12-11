@@ -16,7 +16,7 @@
 .world-settings .mw-file input { max-width: 260px; }
 .world-settings .mw-actions { justify-content: flex-end; }
 
-.world-settings :is(h2, p) { margin: 0; }
+.world-settings :is(h2, h3, p) { margin: 0; }
 .world-settings h2 { overflow-wrap: anywhere; }
 
 .world-settings .mw-groups {

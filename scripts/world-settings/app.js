@@ -1,7 +1,8 @@
 import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {applySettings, collectProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
+import {applySettings, collectProfile, compendiumBackupProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
+import {applyCompendiumLayout, canManageCompendiums, planCompendiumLayout} from "./compendiums.js";
 import {activateProfileModules, planModuleActivation} from "./modules.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
@@ -12,6 +13,7 @@ const displayValue = value => JSON.stringify(value, null, 2) ?? "—";
 const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
 const recoveryKey = () => `${C.ID}.world-settings.recovery.${game.world.id}.${game.user.id}`;
 const stagedKey = () => `${recoveryKey()}.template`;
+const compendiumBackupKey = () => `${recoveryKey()}.compendiums`;
 
 function readRecovery() {
     try {
@@ -28,6 +30,12 @@ function stageTemplate(app) {
     sessionStorage.setItem(stagedKey(), JSON.stringify({text: app.profileText, filename: app.filename}));
 }
 
+function readCompendiumBackup() {
+    if (!canManageCompendiums()) return;
+    try { return JSON.parse(sessionStorage.getItem(compendiumBackupKey())); }
+    catch { return undefined; }
+}
+
 export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-module-world-settings",
@@ -36,12 +44,16 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         window: {title: `${prefix}.title`, resizable: true, contentClasses: ["standard-form"]},
         actions: {
             reviewExport: WorldSettingsApp.reviewExport,
-            exportTemplate: WorldSettingsApp.exportTemplate,
+            exportTemplate() { this.exportProfile("template"); },
+            exportModules() { this.exportProfile("modules"); },
+            exportWorldSettings() { this.exportProfile("settings"); },
             exportSettings: WorldSettingsApp.exportSettings,
             applySettings: WorldSettingsApp.applySelected,
             applyTemplate() { return this.applyProfile(() => true); },
             activateModules: WorldSettingsApp.activateModules,
             downloadBackup: WorldSettingsApp.backup,
+            downloadCompendiumBackup: WorldSettingsApp.compendiumBackup,
+            applyCompendiums: WorldSettingsApp.applyCompendiums,
             manageModules: WorldSettingsApp.manageModules,
             reload: WorldSettingsApp.reload
         }
@@ -53,15 +65,19 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     profileText = "";
     exportDraft = null;
     result = null;
+    compendiumResult = "";
     busy = false;
     filename = "";
     error = "";
 
     async _prepareContext() {
         const recovery = readRecovery();
+        const hasBackup = Boolean(recovery?.backup.settings.length);
+        const hasCompendiumBackup = Boolean(readCompendiumBackup());
         const context = {
             busy: this.busy, error: this.error, filename: this.filename, imported: Boolean(this.profile),
-            result: this.result, hasBackup: Boolean(recovery?.backup.settings.length),
+            result: this.result, hasBackup, hasCompendiumBackup, hasBackups: hasBackup || hasCompendiumBackup,
+            compendiumResult: this.compendiumResult,
             interrupted: recovery?.pending && !this.busy,
             canManageModules: game.user.can("SETTINGS_MODIFY"),
             exportItems: this.exportDraft?.profile.settings.map(({namespace, key, scope}) => ({
@@ -86,6 +102,8 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             changes: plan.changes.length, unchanged: plan.unchanged, skipped: plan.skipped.length
         });
         context.hasChanges = Boolean(plan.changes.length);
+        context.hasSettings = Boolean(this.profile.settings.length);
+        context.modulesReady = Boolean(this.profile.modules.length && !plan.missing.length && !plan.inactive.length);
         context.skipped = issues(plan.skipped);
         context.missing = plan.missing;
         context.inactive = plan.inactive;
@@ -94,6 +112,13 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             context.enableModules = modules.enable;
             context.blockedModules = modules.blocked;
         }
+        const layout = planCompendiumLayout(this.profile);
+        if (layout) context.compendiumLayout = {
+            summary: format("compendiumPreview", {folders: layout.creates.length, packs: layout.placements.length}),
+            placements: layout.placements.map(({id, path}) => ({id, path: path.join(" / ") || label("compendiumRoot")})),
+            skipped: issues(layout.skipped),
+            canApply: Boolean(layout.placements.length && !context.enableModules?.length)
+        };
         context.sourceWorld = typeof this.profile.source.world === "string" ? this.profile.source.world : "";
         const sourceSystem = this.profile.source.system;
         if (typeof sourceSystem === "string" && sourceSystem !== game.system.id) {
@@ -135,6 +160,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.profile = null;
         this.profileText = "";
         this.result = null;
+        this.compendiumResult = "";
         this.filename = file.name;
         try {
             const text = await file.text();
@@ -151,7 +177,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static async reviewExport() {
         if (this.busy) return;
         try {
-            this.exportDraft = this.exportDraft ? null : collectProfile();
+            this.exportDraft = this.exportDraft ? null : collectProfile("selection");
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
             ui.notifications.error(label("error.exportFailed"));
@@ -159,11 +185,11 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         await this.render();
     }
 
-    static exportTemplate() {
+    exportProfile(kind) {
         if (this.busy) return;
         try {
-            const {profile, unreadable} = collectProfile();
-            downloadProfile(profile, "template");
+            const {profile, unreadable} = collectProfile(kind);
+            downloadProfile(profile, kind);
             if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
@@ -199,7 +225,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         try {
             const selected = new Set([...this.element.querySelectorAll("[data-export-setting]:checked")].map(input => input.value));
             if (!selected.size) return;
-            const {profile, unreadable} = collectProfile();
+            const {profile, unreadable} = collectProfile("selection");
             const settings = profile.settings.filter(({namespace, key}) => selected.has(`${namespace}.${key}`));
             if (settings.length) downloadProfile({...profile, settings});
             else ui.notifications.warn(label("error.exportFailed"));
@@ -254,6 +280,35 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static backup() {
         const backup = readRecovery()?.backup;
         if (backup?.settings.length) downloadProfile(backup, "before-import");
+    }
+
+    static compendiumBackup() {
+        const backup = readCompendiumBackup();
+        if (backup) downloadProfile(backup, "compendiums-before-import");
+    }
+
+    static async applyCompendiums() {
+        if (this.busy || !this.profile || !canManageCompendiums()) return;
+        this.busy = true;
+        this.error = "";
+        this.compendiumResult = "";
+        try {
+            const {folders, packs} = await applyCompendiumLayout(this.profile, prior => {
+                try {
+                    sessionStorage.setItem(compendiumBackupKey(), JSON.stringify(compendiumBackupProfile(prior)));
+                } catch (error) {
+                    this.error = label("error.backupFailed");
+                    throw error;
+                }
+            });
+            this.compendiumResult = format("compendiumApplied", {folders, packs});
+        } catch (error) {
+            console.error(`${C.ID} | World Settings`, error);
+            this.error ||= label("error.compendiumsFailed");
+        } finally {
+            this.busy = false;
+            await this.render();
+        }
     }
 
     static manageModules() {

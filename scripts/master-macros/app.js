@@ -1,7 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {canCreateScene, SceneImportApp} from "./scene-import.js";
+import {BatchSceneImportApp, canCreateScene, SceneImportApp} from "./scene-import.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const sourceId = "worldbuilding-macroses";
@@ -41,7 +41,8 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         window: {title, icon, resizable: true},
         actions: {
             runMacro: MasterMacrosApp.runMacro,
-            importScene: () => SceneImportApp.open().catch(reportError)
+            importScene: () => SceneImportApp.open().catch(reportError),
+            importScenes: () => BatchSceneImportApp.open().catch(reportError)
         }
     };
 

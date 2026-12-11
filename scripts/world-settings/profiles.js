@@ -1,11 +1,12 @@
 import {Constants as C} from "../requests/constants.js";
+import {canManageCompendiums, collectCompendiumLayout, compendiumSetting, readCompendiumLayout} from "./compendiums.js";
 
 // Keep the original format identifier so existing profile files still work.
 const PROFILE_FORMAT = "master-world";
 export const SCOPES = ["world", "user", "client"];
 
 const excluded = new Set([
-    "core.moduleConfiguration", "core.time", "core.worldTime",
+    "core.moduleConfiguration", `core.${compendiumSetting}`, "core.time", "core.worldTime",
     "master-module.queue", "master-module.requestMigrationworld", "master-module.requestMigrationclient",
     // These are live state and recovery data. Scope and roll-mode preferences are portable.
     "master-module.feywildTime", "master-module.planarEffectsWorldRules",
@@ -56,13 +57,19 @@ function profileHeader() {
     return {
         format: PROFILE_FORMAT, version: 1, exportedAt: new Date().toISOString(),
         source: {world: game.world.title, system: game.system.id, core: game.version},
-        modules: Array.from(game.modules.values()).filter(module => module.active && module.id !== PROFILE_FORMAT).map(module => module.id)
+        modules: [], settings: []
     };
 }
 
-export function collectProfile() {
-    const settings = [];
+export function collectProfile(kind = "template") {
+    const profile = profileHeader();
     const unreadable = [];
+    if (kind === "template" || kind === "modules") {
+        profile.modules = Array.from(game.modules.values()).filter(module => module.active && module.id !== PROFILE_FORMAT)
+            .map(module => module.id);
+    }
+    if (kind === "modules") return {profile, unreadable};
+
     for (const config of registry().values()) {
         const {namespace, key, scope} = config;
         if (!isPortable(namespace, key) || !supportedScope(scope) || !writable(scope)) continue;
@@ -71,13 +78,25 @@ export function collectProfile() {
             if (value === undefined) unreadable.push(`${namespace}.${key}`);
             else {
                 const serialized = copy(value);
-                if (!isSensitive(key, serialized)) settings.push({namespace, key, scope, value: serialized});
+                if (!isSensitive(key, serialized)) profile.settings.push({namespace, key, scope, value: serialized});
             }
         } catch {
             unreadable.push(`${namespace}.${key}`);
         }
     }
-    return {profile: {...profileHeader(), settings}, unreadable};
+    if (kind !== "selection" && canManageCompendiums()) {
+        try {
+            const layout = collectCompendiumLayout();
+            if (layout.packs.length) profile.compendiumLayout = layout;
+        } catch {
+            unreadable.push(`core.${compendiumSetting}`);
+        }
+    }
+    return {profile, unreadable};
+}
+
+export function compendiumBackupProfile(compendiumLayout) {
+    return {...profileHeader(), compendiumLayout};
 }
 
 function legacyEntries(groups, scope) {
@@ -146,7 +165,8 @@ export function readProfile(text) {
     return {
         settings: profile.settings,
         modules: Array.isArray(profile.modules) ? [...new Set(profile.modules.filter(validID))] : [],
-        source: isRecord(profile.source) ? profile.source : {}
+        source: isRecord(profile.source) ? profile.source : {},
+        compendiumLayout: profile.compendiumLayout === undefined ? undefined : readCompendiumLayout(profile.compendiumLayout)
     };
 }
 
@@ -182,23 +202,11 @@ function validValue(config, value) {
     return true;
 }
 
-function destinationValue(entry, current) {
-    if (entry.namespace !== "core" || entry.key !== "compendiumConfiguration" || !isRecord(entry.value)) {
-        return entry.value;
-    }
-    const value = copy(entry.value);
-    for (const [pack, settings] of Object.entries(value)) {
-        if (!isRecord(settings) || !settings.folder || game.folders?.get(settings.folder)?.type === "Compendium") continue;
-        const existing = current?.[pack]?.folder;
-        settings.folder = game.folders?.get(existing)?.type === "Compendium" ? existing : null;
-    }
-    return value;
-}
-
 function inspectSetting(entry) {
     const {namespace, key, scope, value} = entry;
     const id = `${namespace}.${key}`;
     const config = registry().get(id);
+    if (namespace === "core" && key === compendiumSetting) return {id, reason: "compendiumDirectory"};
     if (!isPortable(namespace, key)) return {id, reason: "excluded"};
     if (!config) return {id, reason: "unregistered"};
     if (config.scope !== scope) return {id, reason: "scopeChanged"};
@@ -207,8 +215,7 @@ function inspectSetting(entry) {
     try {
         const current = game.settings.get(namespace, key);
         if (isSensitive(key, value) || isSensitive(key, copyDefined(current))) return {id, reason: "sensitive"};
-        const incoming = destinationValue(entry, current);
-        return {id, current, incoming, same: canonical(current) === canonical(incoming)};
+        return {id, current, incoming: value, same: canonical(current) === canonical(value)};
     } catch {
         return {id, reason: "readFailed"};
     }
@@ -236,7 +243,7 @@ export function planImport(profile) {
 }
 
 export async function applySettings(entries, saveBackup) {
-    const backup = {...profileHeader(), settings: []};
+    const backup = profileHeader();
     const failed = [];
     const writes = [];
     for (const entry of entries) {

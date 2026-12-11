@@ -40,20 +40,21 @@ async function imageDimensions(src) {
     return {width, height};
 }
 
+function sceneData(name, {src, width, height}, padding = 0) {
+    const levelId = foundry.utils.randomID();
+    return {
+        name, width, height, padding, initialLevel: levelId,
+        levels: [{_id: levelId, name: label("baseLevel"), background: {src}}]
+    };
+}
+
 async function createSceneFromImages(name, images) {
     const Scene = CONFIG.Scene.documentClass;
     const [background, ...overlays] = images;
-    const levelId = foundry.utils.randomID();
     const stageIds = overlays.map(() => foundry.utils.randomID());
-    const {width, height} = background;
-    const data = {
-        name, width, height, padding: overlays.length ? 0.1 : 0,
-        initialLevel: levelId,
-        levels: [{
-            _id: levelId, name: label("baseLevel"), background: {src: background.src},
-            flags: {[C.ID]: {[STAGE_TILES_FLAG]: stageIds}}
-        }]
-    };
+    const data = sceneData(name, background, overlays.length ? 0.1 : 0);
+    const {width, height, initialLevel: levelId} = data;
+    data.levels[0].flags = {[C.ID]: {[STAGE_TILES_FLAG]: stageIds}};
     // Foundry computes the playable area's origin from the canvas and grid dimensions.
     const {sceneX, sceneY} = new Scene(structuredClone(data)).getDimensions();
     const bounds = stageTileBounds({x: sceneX, y: sceneY, width, height});
@@ -65,7 +66,7 @@ async function createSceneFromImages(name, images) {
 }
 
 export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
-    static #openApp;
+    static #openApps = new Map();
 
     static DEFAULT_OPTIONS = {
         id: "master-module-scene-import",
@@ -89,13 +90,15 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     importCancelled = false;
     status = "";
     picker = null;
+    separateScenes = false;
 
     static async open() {
         if (!canCreateScene()) {
             ui.notifications.warn(localize("masterMacros.noScenePermission"));
             return;
         }
-        const app = this.#openApp ??= new this();
+        const app = SceneImportApp.#openApps.get(this) ?? new this();
+        SceneImportApp.#openApps.set(this, app);
         await app.render({force: true});
         app.bringToFront();
     }
@@ -105,7 +108,8 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
             folder: this.folder && (this.folder.path || "/"),
             background, tiles, sceneName: this.sceneName, busy: this.busy, status: this.status,
-            canSubmit: !this.busy && Boolean(this.sceneName.trim())
+            separateScenes: this.separateScenes, images: this.images,
+            canSubmit: !this.busy && Boolean(this.images.length && (this.separateScenes || this.sceneName.trim()))
         };
     }
 
@@ -121,7 +125,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     _onClose(options) {
         this.importCancelled = true;
         if (this.picker?.rendered) this.picker.close().catch(reportError);
-        if (SceneImportApp.#openApp === this) SceneImportApp.#openApp = undefined;
+        if (SceneImportApp.#openApps.get(this.constructor) === this) SceneImportApp.#openApps.delete(this.constructor);
         super._onClose(options);
     }
 
@@ -169,6 +173,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static async createScene() {
+        if (this.separateScenes) return this.createScenes();
         const name = this.sceneName.trim();
         if (this.busy || this.importCancelled || !this.images.length || !name || !canCreateScene()) return;
         const [background, ...overlays] = this.images;
@@ -207,6 +212,68 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         } catch (error) {
             reportError(error);
             ui.notifications.warn(label("viewFailed"));
+        }
+    }
+}
+
+export class BatchSceneImportApp extends SceneImportApp {
+    static DEFAULT_OPTIONS = {
+        ...SceneImportApp.DEFAULT_OPTIONS,
+        id: "master-module-batch-scene-import",
+        window: {title: `${prefix}.batchTitle`, icon: "fa-solid fa-images", resizable: true}
+    };
+
+    separateScenes = true;
+
+    async createScenes() {
+        if (this.busy || this.importCancelled || !this.images.length || !canCreateScene()) return;
+        this.busy = true;
+        this.status = label("batchCreating");
+        const entries = [];
+        let submitted = false;
+        let createdIds = new Set();
+        try {
+            await this.render();
+            for (const image of this.images) {
+                if (this.importCancelled) return;
+                let dimensions;
+                try {
+                    dimensions = await imageDimensions(image.src);
+                } catch (error) {
+                    reportError(error);
+                    this.status = format("imageFailed", {file: image.name});
+                    return;
+                }
+                const name = image.name.replace(/\.[^.]+$/, "").trim() || image.name;
+                entries.push({image, data: {_id: foundry.utils.randomID(), ...sceneData(name, {...image, ...dimensions})}});
+            }
+            if (this.importCancelled) return;
+            if (!canCreateScene()) {
+                this.status = localize("masterMacros.noScenePermission");
+                return;
+            }
+            submitted = true;
+            const created = await CONFIG.Scene.documentClass.createDocuments(entries.map(({data}) => data), {
+                keepId: true, keepEmbeddedIds: true
+            });
+            createdIds = new Set(created?.map(scene => scene.id));
+        } catch (error) {
+            reportError(error);
+            this.status = label("batchFailed");
+        } finally {
+            this.busy = false;
+            if (submitted) {
+                const remaining = entries.filter(({data}) => !createdIds.has(data._id) && !game.scenes?.has(data._id));
+                const count = entries.length - remaining.length;
+                this.images = remaining.map(({image}) => image);
+                if (count === entries.length) {
+                    ui.notifications.info(format("batchCreated", {count}));
+                    if (this.rendered) await this.close().catch(reportError);
+                } else {
+                    this.status = count ? format("batchPartial", {count, remaining: remaining.length}) : label("batchFailed");
+                }
+            }
+            if (this.rendered) await this.render();
         }
     }
 }

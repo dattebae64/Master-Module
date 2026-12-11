@@ -3,6 +3,8 @@
         <button type="button" data-action="exportTemplate" {{#if busy}}disabled{{/if}}>
             <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.exportTemplate"}}
         </button>
+        <button type="button" data-action="exportModules" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.exportModules"}}</button>
+        <button type="button" data-action="exportWorldSettings" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.exportWorldSettings"}}</button>
         <button type="button" data-action="reviewExport" {{#if busy}}disabled{{/if}}>
             <i class="fa-solid fa-download" aria-hidden="true"></i> {{localize "master-module.worldSettings.reviewExport"}}
         </button>
@@ -24,11 +26,13 @@
     {{/if}}
     {{#if error}}<p class="mw-notice" role="alert">{{error}}</p>{{/if}}
     {{#if interrupted}}<p class="mw-notice" role="status">{{localize "master-module.worldSettings.interrupted"}}</p>{{/if}}
-    {{#if hasBackup}}
+    {{#if hasBackups}}
         <div class="mw-actions">
-            <button type="button" data-action="downloadBackup">{{localize "master-module.worldSettings.backup"}}</button>
+            {{#if hasBackup}}<button type="button" data-action="downloadBackup">{{localize "master-module.worldSettings.backup"}}</button>{{/if}}
+            {{#if hasCompendiumBackup}}<button type="button" data-action="downloadCompendiumBackup">{{localize "master-module.worldSettings.compendiumBackup"}}</button>{{/if}}
         </div>
     {{/if}}
+    {{#if compendiumResult}}<p role="status">{{compendiumResult}}</p>{{/if}}
     {{#if result}}
         <section class="mw-summary">
             <p role="status">{{result.summary}}</p>
@@ -46,7 +50,8 @@
         <section class="mw-review">
             <header>
                 <h2>{{#if sourceWorld}}{{sourceWorld}}{{else}}{{filename}}{{/if}}</h2>
-                <p>{{summary}}</p>
+                {{#if hasSettings}}<p>{{summary}}</p>{{/if}}
+                {{#if modulesReady}}<p>{{localize "master-module.worldSettings.modulesReady"}}</p>{{/if}}
                 {{#if otherSystem}}<p class="mw-notice">{{otherSystem}}</p>{{/if}}
             </header>
             {{#if enableModules.length}}
@@ -72,6 +77,32 @@
                     <summary>{{localize "master-module.worldSettings.missing"}} ({{missing.length}})</summary>
                     <ul>{{#each missing}}<li><code>{{this}}</code></li>{{/each}}</ul>
                 </details>
+            {{/if}}
+            {{#if compendiumLayout}}
+                <section class="mw-summary">
+                    <h3>{{localize "master-module.worldSettings.compendiumFolders"}}</h3>
+                    <p>{{localize "master-module.worldSettings.compendiumHelp"}}</p>
+                    <p>{{compendiumLayout.summary}}</p>
+                    {{#if compendiumLayout.placements.length}}
+                        <details>
+                            <summary>{{localize "master-module.worldSettings.compendiumDestinations"}}</summary>
+                            <ul class="mw-issues">
+                                {{#each compendiumLayout.placements}}<li><code>{{id}}</code> → {{path}}</li>{{/each}}
+                            </ul>
+                        </details>
+                    {{/if}}
+                    {{#if compendiumLayout.skipped.length}}
+                        <details>
+                            <summary>{{localize "master-module.worldSettings.skippedCompendiums"}} ({{compendiumLayout.skipped.length}})</summary>
+                            <ul class="mw-issues">
+                                {{#each compendiumLayout.skipped}}<li><code>{{id}}</code> <span>{{reason}}</span></li>{{/each}}
+                            </ul>
+                        </details>
+                    {{/if}}
+                    {{#if compendiumLayout.canApply}}
+                        <button type="button" data-action="applyCompendiums" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.applyCompendiums"}}</button>
+                    {{/if}}
+                </section>
             {{/if}}
             {{#if skipped.length}}
                 <details>

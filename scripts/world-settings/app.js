@@ -1,7 +1,7 @@
-import {onComponentSetup} from "../module-selector.js";
+import {confirmComponentChange, onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {applySettings, collectProfile, compendiumBackupProfile, downloadProfile, planImport, readProfile} from "./profiles.js";
+import {applySettings, collectProfile, compendiumBackupProfile, downloadProfile, planImport, readProfile, stagedProfile} from "./profiles.js";
 import {applyCompendiumLayout, canManageCompendiums, planCompendiumLayout} from "./compendiums.js";
 import {activateProfileModules, planModuleActivation} from "./modules.js";
 
@@ -10,6 +10,12 @@ const prefix = `${C.ID}.worldSettings`;
 const label = key => game.i18n.localize(`${prefix}.${key}`);
 const format = (key, vars) => game.i18n.format(`${prefix}.${key}`, vars);
 const displayValue = value => JSON.stringify(value, null, 2) ?? "—";
+function reportSkipped(keys) {
+    if (!keys.length) return;
+    console.warn(C.ID + " | World Settings", keys);
+    ui.notifications.warn(format("partialExport", {count: keys.length}));
+}
+
 const issues = rows => rows.map(({id, reason}) => ({id, reason: label(`reason.${reason}`)}));
 const recoveryKey = () => `${C.ID}.world-settings.recovery.${game.world.id}.${game.user.id}`;
 const stagedKey = () => `${recoveryKey()}.template`;
@@ -27,7 +33,7 @@ function readRecovery() {
 }
 
 function stageTemplate(app) {
-    sessionStorage.setItem(stagedKey(), JSON.stringify({text: app.profileText, filename: app.filename}));
+    sessionStorage.setItem(stagedKey(), JSON.stringify({text: stagedProfile(app.profile), filename: app.filename}));
 }
 
 function readCompendiumBackup() {
@@ -87,12 +93,14 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (!this.profile) return context;
 
         const plan = planImport(this.profile);
+        const retry = recovery?.pending && recovery.template === stagedProfile(this.profile);
+        const selected = new Set(retry ? recovery.selected : []);
         const groups = new Map();
         for (const item of plan.changes) {
             const {namespace, key, scope, id, current, incoming} = item;
             const group = groups.get(namespace) ?? {id: namespace, items: []};
             group.items.push({
-                id, key, scope: label(`scope.${scope}`),
+                id, key, selected: selected.has(id), scope: label(`scope.${scope}`),
                 current: displayValue(current), incoming: displayValue(incoming)
             });
             groups.set(namespace, group);
@@ -131,6 +139,14 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         super._onRender(context, options);
         placeSettingsWindow(this);
         const part = this.element.querySelector(".mw-content");
+        for (const group of part.querySelectorAll(".mw-group")) {
+            const count = group.querySelectorAll("[data-setting]:checked").length;
+            const toggle = group.querySelector("[data-group]");
+            toggle.checked = count > 0 && count === group.querySelectorAll("[data-setting]").length;
+            toggle.indeterminate = count > 0 && !toggle.checked;
+        }
+        const apply = part.querySelector('[data-action="applySettings"]');
+        if (apply && !this.busy) apply.disabled = !part.querySelector("[data-setting]:checked");
         part.addEventListener("toggle", () => placeSettingsWindow(this), {capture: true});
         part.addEventListener("change", event => {
             const input = event.target;
@@ -190,7 +206,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         try {
             const {profile, unreadable} = collectProfile(kind);
             downloadProfile(profile, kind);
-            if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
+            reportSkipped(unreadable);
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
             ui.notifications.error(label("error.exportFailed"));
@@ -229,7 +245,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const settings = profile.settings.filter(({namespace, key}) => selected.has(`${namespace}.${key}`));
             if (settings.length) downloadProfile({...profile, settings});
             else ui.notifications.warn(label("error.exportFailed"));
-            if (unreadable.length) ui.notifications.warn(format("partialExport", {count: unreadable.length}));
+            reportSkipped(unreadable);
         } catch (error) {
             console.error(`${C.ID} | World Settings`, error);
             ui.notifications.error(label("error.exportFailed"));
@@ -252,19 +268,31 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.error = "";
         this.result = null;
         try {
+            const template = stagedProfile(this.profile);
+            const prior = readRecovery();
+            const retry = prior?.pending && prior.template === template;
+            const components = changes.find(row => row.id === C.ID + ".components");
+            if (components && !await confirmComponentChange(components.current, components.incoming)) return;
             let recovery;
             const {applied, failed} = await applySettings(changes, backup => {
-                recovery = {backup, pending: true};
+                const selected = new Set(changes.map(row => row.id));
+                if (retry) {
+                    const originals = new Map(prior.backup.settings.map(row => [row.namespace + "." + row.key, row]));
+                    for (const id of prior.selected) selected.add(id);
+                    backup.settings = [...originals.values(), ...backup.settings.filter(row => !originals.has(row.namespace + "." + row.key))];
+                }
+                recovery = {backup, pending: true, resume: true, template, filename: this.filename, selected: [...selected]};
                 try {
                     sessionStorage.setItem(recoveryKey(), JSON.stringify(recovery));
-                    stageTemplate(this);
+                    sessionStorage.removeItem(stagedKey());
                 } catch (error) {
                     this.error = label("error.backupFailed");
                     throw error;
                 }
             });
             if (recovery) {
-                sessionStorage.setItem(recoveryKey(), JSON.stringify({...recovery, pending: false}));
+                const pending = failed.length > 0 || planImport(this.profile).changes.some(row => recovery.selected.includes(row.id));
+                sessionStorage.setItem(recoveryKey(), JSON.stringify(pending ? {...recovery, resume: false} : {backup: recovery.backup, pending}));
                 sessionStorage.removeItem(stagedKey());
             }
             this.result = {summary: format("applied", {applied, failed: failed.length}), failed: issues(failed)};
@@ -328,12 +356,19 @@ onComponentSetup("worldSettings", () => {
     Hooks.once("ready", async () => {
         if (!game.user.isGM || !game.user.can("SETTINGS_MODIFY")) return;
         try {
-            const staged = JSON.parse(sessionStorage.getItem(stagedKey()));
+            const recovery = readRecovery();
+            const activation = JSON.parse(sessionStorage.getItem(stagedKey()));
+            const staged = activation ?? (recovery?.resume ? {text: recovery.template, filename: recovery.filename} : undefined);
             if (!staged) return;
             const app = new WorldSettingsApp();
             app.profile = readProfile(staged.text);
             app.profileText = staged.text;
             app.filename = staged.filename;
+            if (!activation) {
+                const remaining = planImport(app.profile).changes.some(row => recovery.selected.includes(row.id));
+                const snapshot = remaining ? {...recovery, resume: false} : {backup: recovery.backup, pending: false};
+                sessionStorage.setItem(recoveryKey(), JSON.stringify(snapshot));
+            }
             await app.render({force: true});
             sessionStorage.removeItem(stagedKey());
         } catch (error) {

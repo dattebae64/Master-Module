@@ -67,7 +67,7 @@ const outerCards = [
     ]}
 ];
 
-class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
+export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static #openApp;
 
     static DEFAULT_OPTIONS = {
@@ -136,11 +136,19 @@ class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     arcadiaDraft;
     rulePlane;
     expandedDetails = new Set();
+    renderQueue = Promise.resolve();
 
     async render(...args) {
         if (!game.user.isGM && !isDnd5e()) return this;
         const app = PlanarEffectsApp.#openApp ??= this;
-        if (app === this) return super.render(...args);
+        if (app === this) {
+            // updateScene and canvasReady can overlap. An old template must never win the race.
+            const next = this.renderQueue.then(() => {
+                if (PlanarEffectsApp.#openApp === this) return super.render(...args);
+            });
+            this.renderQueue = next.catch(() => {});
+            return next;
+        }
         await app.render(...args);
         app.bringToFront();
         return app;

@@ -99,6 +99,21 @@ export async function withdrawRequest(id, key) {
         : remaining && isNonempty(remaining) ? [remaining] : []));
 }
 
+// Keep every receipt referenced by a user flag, including partially approved containers.
+export function compactDecisions(ledger, users) {
+    const next = {};
+    for (const [userId, records] of Object.entries(ledger ?? {})) {
+        const user = users.get(userId);
+        if (!user) continue;
+        const requests = user.getFlag(C.ID, requestFlag);
+        const live = new Set(Array.isArray(requests) ? requests.map(row => row?.id) : []);
+        const entries = Object.entries(records);
+        const keep = entries.filter(([id], index) => live.has(id) || index >= entries.length - 64);
+        if (keep.length) next[userId] = Object.fromEntries(keep);
+    }
+    return next;
+}
+
 function resolutionOperations(user, id, result, destination, progress, partial, coins) {
     const content = document.createElement("p");
     content.textContent = destination ? format(partial ? "approvedPositionTo" : "approvedTo", {target: destination.name})
@@ -109,7 +124,7 @@ function resolutionOperations(user, id, result, destination, progress, partial, 
     }
     // Competing decisions for the same revision cannot create the same receipt twice.
     const receiptId = progress.revision === 1 ? id : id.slice(0, 10) + progress.revision.toString(36).padStart(6, "0");
-    const ledger = game.settings.get(C.ID, decisionLedger);
+    const ledger = compactDecisions(game.settings.get(C.ID, decisionLedger), game.users);
     const decisions = {...ledger?.[user.id], [id]: progress};
     return [
         {

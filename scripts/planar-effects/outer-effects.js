@@ -280,15 +280,22 @@ export function arboreaOutcome(actor, failed, {dc, effectId}) {
 export function dispelOuterEffects(actor) {
     const alignments = alignmentEffects(actor).reverse();
     const starting = characterAlignment(actor);
-    const original = alignments.reduce((current, effect) => {
-        const state = effectState(effect);
-        return sameAlignment(current, state.applied) ? state.original : current;
-    }, starting);
+    const abyss = actor.getFlag?.(C.ID, "abyssAlignment");
+    const history = alignments.map(effectState);
+    if (abyss?.applied) history.push(abyss);
+    // Each applied alignment identifies its predecessor, even for old Abyss flags without timestamps.
+    let original = starting;
+    while (history.length) {
+        const index = history.findIndex(state => sameAlignment(original, state.applied));
+        if (index < 0) break;
+        original = history.splice(index, 1)[0].original;
+    }
     const elysium = planarEffect(actor, "elysium");
     const arborea = planarEffect(actor, "arborea");
     return [
         ...(arborea ? [deleteEffect(arborea)] : []),
-        ...(original !== starting ? [alignmentUpdate(actor, original)] : []),
+        ...(original !== starting || abyss?.applied ? [alignmentUpdate(actor, original,
+            abyss?.applied ? {[`flags.${C.ID}.-=abyssAlignment`]: null} : {})] : []),
         ...alignments.map(deleteEffect),
         ...(actor.getFlag?.(C.ID, joyHistory) || elysium ? [saveJoyHistory(actor, 0)] : []),
         ...(elysium ? [deleteEffect(elysium)] : [])

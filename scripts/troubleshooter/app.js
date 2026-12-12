@@ -147,6 +147,9 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
             });
             if (result === "cancelled") return false;
             if (result === "updated") ui.notifications.info(label("updated"));
+            else if (result.failed) ui.notifications.warn(format("partialUpdate", {
+                names: foundry.utils.escapeHTML(result.failed.join(", "))
+            }));
             else ui.notifications.warn(label("stale"));
             this.preview = undefined;
             const preview = await this.load(actorUuid);

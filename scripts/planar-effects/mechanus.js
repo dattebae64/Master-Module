@@ -12,7 +12,14 @@ function sizeValue(number, formula, api) {
     return formula ? Math.trunc(api.Roll.fromTerms(averageTerms(formula.terms, api)).evaluateSync().total) : NaN;
 }
 
-export function averageTerms(terms, api, dice = [], sum = {mean: 0}, polarity = 1) {
+function needsExactMean(terms, api) {
+    return !isAdditive(terms) || terms.some(term => {
+        if (!(term instanceof api.terms.ParentheticalTerm)) return false;
+        return needsExactMean((term.roll ?? api.Roll.create(term.term)).terms, api);
+    });
+}
+
+export function averageTerms(terms, api, dice = [], sum = {mean: 0}, polarity = 1, exact = needsExactMean(terms, api)) {
     const {DiceTerm, FunctionTerm, NumericTerm, ParentheticalTerm, PoolTerm} = api.terms;
     const additive = isAdditive(terms);
     let sign = 1;
@@ -32,7 +39,7 @@ export function averageTerms(terms, api, dice = [], sum = {mean: 0}, polarity = 
             const min = Number.isFinite(term.minValue) ? term.minValue : 1;
             const mean = faces > 0 ? min + (faces - 1) / 2 : 0;
             let total = Math.floor(used * mean);
-            if (additive) {
+            if (additive && !exact) {
                 // Carry the fractional remainder between additive dice groups, ignoring flat modifiers.
                 const direction = polarity * sign * Math.sign(count);
                 const next = sum.mean + direction * used * mean;
@@ -42,21 +49,22 @@ export function averageTerms(terms, api, dice = [], sum = {mean: 0}, polarity = 
             const index = dice.length;
             if (used > 0) dice.push({count: used, faces, total});
             const options = {...term.options};
-            if (count > 0 && used > 0 && used <= 999 && Number.isInteger(faces) && faces >= 2 && min === 1) {
+            if (!exact && count > 0 && used > 0 && used <= 999 && Number.isInteger(faces) && faces >= 2 && min === 1) {
                 options[averageDie] = {count: used, faces, total, index};
             }
-            return new NumericTerm({number: Math.sign(count) * total, options});
+            return new NumericTerm({number: Math.sign(count) * (exact ? used * mean : total), options});
         }
         if (term instanceof ParentheticalTerm) {
             const roll = term.roll ?? api.Roll.create(term.term);
-            const childTerms = additive && isAdditive(roll.terms)
+            const childTerms = !exact && additive && isAdditive(roll.terms)
                 ? averageTerms(roll.terms, api, dice, sum, polarity * sign)
-                : averageTerms(roll.terms, api, dice);
+                : averageTerms(roll.terms, api, dice, {mean: 0}, 1, exact || needsExactMean(roll.terms, api));
             return ParentheticalTerm.fromTerms(childTerms, term.options);
         }
         if (term instanceof PoolTerm || term instanceof FunctionTerm) {
             const source = term.rolls?.length ? term.rolls : term.terms.map(formula => api.Roll.create(formula));
-            const rolls = source.map(roll => api.Roll.fromTerms(averageTerms(roll.terms, api, dice)));
+            const rolls = source.map(roll => api.Roll.fromTerms(averageTerms(roll.terms, api, dice,
+                {mean: 0}, 1, exact || needsExactMean(roll.terms, api))));
             const data = {rolls, terms: rolls.map(roll => roll.formula), options: term.options};
             return term instanceof PoolTerm
                 ? new PoolTerm({...data, modifiers: term.modifiers.filter(modifier => selection.test(modifier))})
@@ -87,7 +95,9 @@ function applyAverage(roll) {
         && !Object.hasOwn(CONFIG.DND5E.healingTypes, roll.options.type)
         && !roll._evaluated && !roll.isDeterministic) {
         const dice = [];
-        roll.terms = averageTerms(roll.terms, foundry.dice, dice);
+        const exact = needsExactMean(roll.terms, foundry.dice);
+        roll.terms = averageTerms(roll.terms, foundry.dice, dice, {mean: 0}, 1, exact);
+        if (exact && dice.length) roll.options.masterModuleExactMean = true;
         if (dice.length) roll.options.masterModuleAverageDice = dice;
         roll.resetFormula();
     }
@@ -138,6 +148,13 @@ export function finalizeAverageDamage(roll, terms) {
     restoreAverageDice(roll, terms);
     if (!Number.isFinite(total)) return roll;
     const rounded = Math.floor(total);
+    if (roll.options.masterModuleExactMean) {
+        // A single integer die cannot represent e.g. 3.5 × 2. Keep the integer breakdown in chat.
+        const flavor = roll.terms.find(term => term.options?.flavor)?.options.flavor;
+        roll.terms = [new terms.NumericTerm({number: rounded, options: flavor ? {flavor} : {}})];
+        delete roll.options.masterModuleExactMean;
+        roll.resetFormula?.();
+    }
     roll._total = rounded;
     return roll;
 }

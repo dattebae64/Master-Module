@@ -281,3 +281,15 @@ test("Mechanus keeps the dice display for a group simplified by Foundry", () => 
     assert.equal(roll.terms[0].total, 3);
     assert.deepEqual(roll.options.masterModuleAverageDice, [{count: 1, faces: 6, total: 4}]);
 });
+
+test("Mechanus delays rounding until after multiplication and division", () => {
+    for (const [op, factor, expected] of [["*", 2, 7], ["/", 0.5, 7], ["*", 3, 10]]) {
+        const die = new DiceTerm(1, 6, [], "fire");
+        const terms = averageTerms([new ParentheticalTerm({terms: [die]}, {}), {operator: op}, new NumericTerm({number: factor})], api);
+        const mean = terms[0].roll.terms[0].number;
+        const total = op === "*" ? mean * factor : mean / factor;
+        const roll = finalizeAverageDamage({terms, total, options: {masterModuleExactMean: true}}, {Die, NumericTerm});
+        assert.equal(roll._total, expected);
+        assert.equal(roll.terms[0].number, expected);
+    }
+});

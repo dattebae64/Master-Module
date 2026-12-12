@@ -43,6 +43,8 @@ const tests = {
     hadesDespair: {ability: "wis", eligible: () => true},
     despairRecovery: {ability: "wis"}
 };
+const visitSaves = new Set(["bytopia", "nineHells", "mechanusOrder", "elysium", "dissonance",
+    "abyssCorruption", "hadesTransformation", "madWind", "beastTransform", "gehennaInterference", "shadowDespair", "hadesDespair"]);
 const savePlanes = {
     dissonance: "general", bytopia: "bytopia", elysium: "elysium", beastTransform: "beastlands",
     beastRecovery: "beastlands", arboreaLonging: "arborea", madWind: "pandemonium",
@@ -133,7 +135,9 @@ async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
         system: {
             handler: requestHandler,
             button: {icon: "fa-solid fa-dice-d20", label: `${C.ID}.planarEffects.outer.rollSave`},
-            data: {kind, sceneId: scene?.id, resetId: scene && sceneEffects(scene).resetId,
+            data: {kind, sceneId: scene?.id,
+                ...(scene && visitSaves.has(kind) ? {visitId: sceneEffects(scene).visitId ?? null, plane: planeOf(scene) ?? ""} : {}),
+                resetId: scene && sceneEffects(scene).resetId,
                 worldResetId: game.settings.get(C.ID, resetWorldKey), worldScope: worldScope(), resultId: foundry.utils.randomID(), ...details},
             targets: [{actor: actor.uuid, user: user.id}]
         }
@@ -233,7 +237,7 @@ export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
 export async function requestFeyMemory(scene = viewedScene()) {
     if (!game.user.isGM || !scene) return;
     const selected = selectedActors();
-    const pairs = selected.length ? selected.map(actor => ({actor, user: ownerRecipient(actor)})) : playerPairs("feyMemory", scene);
+    const pairs = globalThis.canvas?.tokens?.controlled?.length ? selected.map(actor => ({actor, user: ownerRecipient(actor)})) : playerPairs("feyMemory", scene);
     if (!pairs.length) return ui.notifications.info(text("noRecipients"));
     const automatic = pairs.filter(({actor}) => feyMemoryImmune(actor));
     if (automatic.length) {
@@ -272,7 +276,14 @@ export function currentPlanarRequest(data) {
     if (data.worldScope !== undefined && data.worldScope !== worldScope()) return false;
     if (worldScope() && data.sceneId !== game.scenes.active?.id) return false;
     const scene = game.scenes.get(data.sceneId);
-    return Boolean(scene && (data.resetId ?? null) === (sceneEffects(scene).resetId ?? null));
+    if (!scene) return false;
+    const state = sceneEffects(scene);
+    if ((data.resetId ?? null) !== (state.resetId ?? null)) return false;
+    if (!visitSaves.has(data.kind)) return true;
+    if (data.visitId !== undefined) return data.visitId === (state.visitId ?? null) && data.plane === (state.outerPlane ?? "");
+    // Cards made before visit IDs were introduced.
+    const expected = {bytopia: "bytopia", nineHells: "nine-hells", mechanusOrder: "mechanus", elysium: "elysium"}[data.kind];
+    return !state.visitId && (!expected || !state.outerPlane || expected === state.outerPlane);
 }
 
 function verifyRecipient(actor, request, data) {
@@ -432,7 +443,7 @@ export async function removeCelestia(scene = viewedScene()) {
     }
 }
 
-const dispelPlanarEffects = actor => [...dispelOuterEffects(actor), ...clearAbyss(actor, {restoreAlignment: true})];
+export const dispelPlanarEffects = actor => [...dispelOuterEffects(actor), ...clearAbyss(actor)];
 
 export async function dispelSelected() {
     if (!game.user.isGM) return;
@@ -586,7 +597,9 @@ export async function leavePlanarVisit(kind, scene = viewedScene()) {
     if (!game.user.isGM || !scene || !Object.values(travelKind).includes(kind)) return;
     await maintenance;
     const selected = selectedActors();
-    const actors = selected.length ? selected : uniqueActors(activePlayers().map(user => user.character));
+    if (worldScope() && scene.id !== game.scenes.active?.id) return;
+    const actors = globalThis.canvas?.tokens?.controlled?.length ? selected
+        : uniqueActors(activePlayers().map(user => user.character)).filter(actor => !worldScope() || onScene(actor, scene));
     const active = game.scenes.active;
     const now = currentWorldTime();
     let count = 0;
@@ -681,19 +694,36 @@ function worldCreatures() {
     ]);
 }
 
+export async function maintainCreatures(actors, visit) {
+    const errors = [];
+    for (const actor of actors) {
+        try { await visit(actor); }
+        catch (cause) { errors.push(new Error(actor.uuid, {cause})); }
+    }
+    if (errors.length) throw new AggregateError(errors, "Planar Effects: " + errors.length + " actor(s) failed");
+}
+
+let queuedTick;
 function maintain({actor, scene: updateScene, timersOnly = false, now = currentWorldTime(), limboChanged = false} = {}) {
     if (game.users.activeGM !== game.user) return;
+    // Coalesce consecutive clock ticks, but preserve scene changes and time reversals.
+    if (timersOnly && queuedTick && queuedTick.now <= now) {
+        queuedTick.now = now;
+        return maintenance;
+    }
+    const tick = queuedTick = timersOnly ? {now} : undefined;
     const active = game.scenes.active;
     maintenance = maintenance.then(async () => {
+        if (tick && queuedTick === tick) queuedTick = undefined;
         if (game.users.activeGM !== game.user) return;
         const actors = actor ? uniqueActors([actor]) : worldCreatures();
-        for (const target of actors) {
+        await maintainCreatures(actors, async target => {
             if (updateScene && updateScene !== active && planeOf(updateScene) === "mount-celestia"
                 && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
                 await syncCelestiaBless(target, updateScene.id, {inside: true});
             }
-            await maintainActor(target, active, now, timersOnly, updateScene, limboChanged);
-        }
+            await maintainActor(target, active, tick?.now ?? now, timersOnly, updateScene, limboChanged);
+        });
     }).catch(report);
     return maintenance;
 }

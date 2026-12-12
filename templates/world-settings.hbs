@@ -120,7 +120,7 @@
                             <details>
                                 <summary>{{localize "master-module.worldSettings.settings"}} ({{items.length}})</summary>
                                 {{#each items}}
-                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}"> <span>{{key}}</span> <small>{{scope}}</small></label>
+                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}" {{#if selected}}checked{{/if}}> <span>{{key}}</span> <small>{{scope}}</small></label>
                                     <dl class="mw-values">
                                         <dt>{{localize "master-module.worldSettings.currentValue"}}</dt><dd tabindex="0"><code>{{current}}</code></dd>
                                         <dt>{{localize "master-module.worldSettings.incomingValue"}}</dt><dd tabindex="0"><code>{{incoming}}</code></dd>

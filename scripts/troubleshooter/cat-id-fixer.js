@@ -220,8 +220,11 @@ export async function confirmIdentifierUpdates({preview, selected, confirm, relo
         return row?.name === name && row.current === current && row.proposed === proposed && row.source === source;
     });
     if (!unchanged) return "stale";
-    await actor.updateEmbeddedDocuments("Item", requested.map(row => ({
+    const written = await actor.updateEmbeddedDocuments("Item", requested.map(row => ({
         _id: row.id, "system.identifier": row.proposed
     })));
-    return "updated";
+    const ids = Array.isArray(written) ? new Set(written.map(item => item.id)) : null;
+    const failed = requested.filter(row => (ids && !ids.has(row.id)) ||
+        identifier(actor.items?.get(row.id) ?? {}) !== row.proposed);
+    return failed.length ? {failed: failed.map(row => row.name ?? row.id)} : "updated";
 }

@@ -20,14 +20,15 @@ const prohibited = new Set(["__proto__", "prototype", "constructor"]);
 const validID = id => typeof id === "string" && moduleID.test(id) && !prohibited.has(id);
 const copy = value => JSON.parse(JSON.stringify(value));
 const copyDefined = value => value === undefined ? undefined : copy(value);
-const sensitiveName = /password|passwd|passphrase|credential|secret|api[-_. ]?key|(?:access|refresh|auth|bearer)[-_. ]?token|private[-_. ]?key|(?:^|[_.-])token$/i;
+const sensitiveName = /authorization|cookie|webhook|oauth|session[-_. ]?(?:key|id|token)|password|passwd|passphrase|credential|secret|api[-_. ]?key|(?:access|refresh|auth|bearer)[-_. ]?token|private[-_. ]?key|(?:^|[_.-])token$/i;
 
 function isSensitive(key, value) {
     if (sensitiveName.test(key)) return true;
     const pending = [value];
     while (pending.length) {
         const item = pending.pop();
-        if (typeof item === "string" && /^(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+@|-----BEGIN .*PRIVATE KEY-----)/i.test(item)) return true;
+        if (typeof item === "string" && (/(?:^|\s)(?:bearer|basic)\s+\S+|https?:\/\/[^\s]+\/(?:hooks?|webhooks?)\/|[?&](?:access_token|token|key|api_key|signature|sig|x-amz-signature)=/i.test(item)
+            || /^(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+@|-----BEGIN .*PRIVATE KEY-----)/i.test(item))) return true;
         if (!item || typeof item !== "object") continue;
         for (const [nestedKey, nestedValue] of Object.entries(item)) {
             if (sensitiveName.test(nestedKey)) return true;
@@ -78,7 +79,8 @@ export function collectProfile(kind = "template") {
             if (value === undefined) unreadable.push(`${namespace}.${key}`);
             else {
                 const serialized = copy(value);
-                if (!isSensitive(key, serialized)) profile.settings.push({namespace, key, scope, value: serialized});
+                if (isSensitive(key, serialized)) unreadable.push(`${namespace}.${key}`);
+                else profile.settings.push({namespace, key, scope, value: serialized});
             }
         } catch {
             unreadable.push(`${namespace}.${key}`);
@@ -170,6 +172,29 @@ export function readProfile(text) {
     };
 }
 
+// Persist only portable settings. Legacy Forien rows may acquire their scope after module activation.
+export function stagedProfile(profile) {
+    const settings = profile.settings.filter(({namespace, key, value}) =>
+        isPortable(namespace, key) && !isSensitive(key, value))
+        .map(({namespace, key, scope, value}) => ({namespace, key, scope, value}));
+    const legacy = profile.settings.find(row => row.namespace === "core" && row.key === compendiumSetting);
+    if (!profile.compendiumLayout && legacy && isRecord(legacy.value)) {
+        const value = Object.fromEntries(Object.entries(legacy.value).flatMap(([id, entry]) =>
+            /^[a-z0-9_.-]+$/i.test(id) && typeof entry?.folder === "string" && /^[a-z0-9]{16}$/i.test(entry.folder)
+                ? [[id, {folder: entry.folder, ...(Number.isSafeInteger(entry.sort) ? {sort: entry.sort} : {})}]] : []));
+        settings.push({namespace: "core", key: compendiumSetting, scope: "world", value});
+    }
+    if (settings.some(row => row.scope === null)) {
+        return JSON.stringify([
+            {key: "core.moduleConfiguration", value: JSON.stringify(Object.fromEntries(profile.modules.map(id => [id, true])))},
+            ...settings.map(row => ({key: row.namespace + "." + row.key, value: JSON.stringify(row.value)}))
+        ]);
+    }
+    const {world, system, core} = profile.source ?? {};
+    return JSON.stringify({format: PROFILE_FORMAT, version: 1, source: Object.fromEntries(Object.entries({world, system, core}).filter(([, value]) => typeof value === "string")),
+        settings, modules: profile.modules, compendiumLayout: profile.compendiumLayout});
+}
+
 function canonical(value) {
     return JSON.stringify(value, (_, item) => isRecord(item)
         ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
@@ -187,7 +212,7 @@ function validValue(config, value) {
     }
 
     const type = config.type;
-    if (value === null) return config.default === null || ![Boolean, Number, String, Array].includes(type);
+    if (value === null) return config.default === null || type?.nullable === true || type?.options?.nullable === true;
     if (type === Boolean) return typeof value === "boolean";
     if (type === Number) {
         const {min = -Infinity, max = Infinity, step} = config.range ?? {};
@@ -282,5 +307,5 @@ export async function applySettings(entries, saveBackup) {
 export function downloadProfile(profile, kind = "settings") {
     const world = String(game.world.id).replace(/[^a-z0-9_-]/gi, "-");
     const date = new Date().toISOString().replace(/[:.]/g, "-");
-    foundry.utils.saveDataToFile(JSON.stringify(profile, null, 2), "application/json", `world-settings-${world}-${kind}-${date}.json`);
+    foundry.utils.saveDataToFile(JSON.stringify({...profile, settings: profile.settings.filter(row => !isSensitive(row.key, row.value))}, null, 2), "application/json", `world-settings-${world}-${kind}-${date}.json`);
 }

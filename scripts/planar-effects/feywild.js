@@ -48,6 +48,14 @@ const ledger = () => game.settings.get(C.ID, ledgerKey) ?? {};
 const resultOf = message => message?.author?.isGM && message.getFlag(C.ID, messageFlag);
 
 
+// Applied intervals are undoable even after chat deletion. Undone intervals need no receipt.
+export function compactTimeHistory(entries) {
+    return Object.fromEntries(Object.entries(entries).flatMap(([id, entry]) => {
+        if (entry.applied) return [[id, entry]];
+        return entry.cancelled ? [[id, {cancelled: true}]] : [];
+    }));
+}
+
 function latestEntry(entries) {
     return Object.entries(entries).filter(([, entry]) => entry.applied)
         .reduce((latest, entry) => !latest || entry[1].sequence > latest[1].sequence ? entry : latest, undefined);
@@ -56,7 +64,7 @@ function latestEntry(entries) {
 function changeClock(message, action) {
     const operation = clockWrites.then(async () => {
         if (!canChangeClock()) return;
-        const entries = ledger();
+        const entries = compactTimeHistory(ledger());
         const apply = action === "apply";
         const wish = action === "wish";
         const id = message?.id ?? latestEntry(entries)?.[0];
@@ -73,8 +81,11 @@ function changeClock(message, action) {
         const before = game.time.worldTime;
         const next = before + delta;
         if (!Number.isSafeInteger(next)) throw new Error("Feywild time is outside the world clock's range");
-        const sequence = Object.values(entries).reduce((max, entry) => Math.max(max, entry.sequence), 0) + 1;
-        const history = {...entries, [id]: {applied: apply, cancelled: wish, seconds, sequence, ...(apply ? {before, after: next} : {})}};
+        const sequence = Object.values(entries).reduce((max, entry) => Math.max(max, entry.sequence ?? 0), 0) + 1;
+        const history = {...entries};
+        if (apply) history[id] = {applied: true, seconds, sequence, before, after: next};
+        else if (wish && game.messages.has(id)) history[id] = {cancelled: true};
+        else delete history[id];
         // Keep the receipt and world clock in one write so either can be recovered after chat deletion.
         const operations = delta ? [settingOperation("core.time", next)] : [];
         await commitPlanarUpdates([...operations, settingOperation(`${C.ID}.${ledgerKey}`, history)]);
@@ -91,9 +102,8 @@ export function undoFeywildTime() {
 export async function wishAwayFeywildTime(actors) {
     if (!canChangeClock()) return;
     if (actors.length < 1 || actors.length > 10) return ui.notifications.warn(text("wishTargets"));
-    const entries = ledger();
-    const message = [...game.messages.values()].reverse().find(card => resultOf(card) && !entries[card.id]?.cancelled);
-    await changeClock(message, "wish");
+    // Resolve the most recently applied interval inside the serialized clock operation.
+    await changeClock(null, "wish");
 }
 
 export async function rollFeywildTime() {
@@ -164,6 +174,23 @@ function refreshTimeActions(actions) {
 }
 
 export function registerFeywildTime() {
+    const removed = new Set();
+    Hooks.on("deleteChatMessage", message => {
+        if (!canChangeClock() || !resultOf(message)) return;
+        removed.add(message.id);
+        clockWrites = clockWrites.then(async () => {
+            if (!removed.size || !canChangeClock()) return;
+            const entries = {...ledger()};
+            let changed = false;
+            for (const id of removed) {
+                if (!entries[id] || entries[id].applied) continue;
+                delete entries[id];
+                changed = true;
+            }
+            removed.clear();
+            if (changed) await game.settings.set(C.ID, ledgerKey, compactTimeHistory(entries));
+        }).catch(report);
+    });
     for (const event of ["createSetting", "updateSetting"]) {
         Hooks.on(event, setting => {
             if (setting.key !== `${C.ID}.${ledgerKey}`) return;

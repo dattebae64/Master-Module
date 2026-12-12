@@ -79,6 +79,7 @@ export async function activatePlane(scene, plane) {
     const state = sceneEffects(scene);
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
+        visitId: globalThis.foundry?.utils?.randomID?.() ?? crypto.randomUUID(),
         arboreaStarted: plane === "arborea" ? game.time.worldTime : null
     });
 }

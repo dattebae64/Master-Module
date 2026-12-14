@@ -315,6 +315,9 @@
             "rejected": "The GM rejected the loot request."
         },
         "monsterMaker": {
+            "auto": "Auto",
+            "estimate": "Scale estimated from the image. Check the selected value.",
+            "fallback": "Could not detect the scale. Select it manually.",
             "title": "Monster Maker",
             "hint": "Copy an actor or edit its name, portrait and prototype token.",
             "defaultVisibility": "Monster Maker — show names to everyone by default",

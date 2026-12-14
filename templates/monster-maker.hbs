@@ -31,10 +31,12 @@
     <label class="maker-visibility"><input type="checkbox" name="dynamic" disabled>{{localize "master-module.monsterMaker.dynamic"}}</label>
     <fieldset class="maker-scale">
         <legend>{{localize "master-module.monsterMaker.scale"}}</legend>
+        <label><input type="checkbox" name="autoScale" checked>{{localize "master-module.monsterMaker.auto"}}</label>
         <label><input type="radio" name="scale" value="1" checked>×1</label>
         <label><input type="radio" name="scale" value="2">×2</label>
         <label><input type="radio" name="scale" value="3">×3</label>
     </fieldset>
+    <small class="hint maker-estimate" role="status"></small>
     <p class="hint maker-note"></p>
     <footer>
         <button type="button" data-action="replace" hidden disabled><i class="fa-solid fa-pen"></i>{{localize "master-module.monsterMaker.replace"}}</button>

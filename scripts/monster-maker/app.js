@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {canReplace, isActor, saveMonster} from "./monster.js";
+import {exportScale, marginScale, canReplace, isActor, saveMonster} from "./monster.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const prefix = C.ID + ".monsterMaker";
@@ -78,6 +78,14 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
             if (data?.type !== "Actor" || !data.uuid) return ui.notifications.warn(label("invalid"));
             this.loadActor(data.uuid).catch(report);
         });
+        this.scaleRequest = null;
+        const manual = event => {
+            if (event.target.name !== "scale") return;
+            this.field("autoScale").checked = false;
+            this.refresh();
+        };
+        this.element.addEventListener("click", manual);
+        this.element.addEventListener("input", manual);
         for (const event of ["input", "change"]) this.element.addEventListener(event, () => this.refresh());
         this.refresh();
     }
@@ -113,10 +121,43 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         this.element.querySelector(".maker-source").textContent = actor.name;
         this.element.querySelector(".maker-origin").textContent = actor.pack
             ? game.packs.get(actor.pack)?.title ?? actor.pack : label(actor.isToken ? "synthetic" : "world");
-        const scale = Math.abs(actor.prototypeToken.texture.scaleX);
-        this.element.querySelector('.maker-scale input[value="' + ([1, 2, 3].includes(scale) ? scale : 1) + '"]').checked = true;
+        this.scaleRequest = null;
         this.refresh();
         requestAnimationFrame(() => { name.focus(); name.select(); });
+    }
+
+    selectScale(value) {
+        const scale = [1, 2, 3].includes(value) ? value : 1;
+        this.element.querySelector('.maker-scale input[value="' + scale + '"]').checked = true;
+    }
+
+    async detectScale(request) {
+        const img = this.element.querySelector("[data-preview=token]");
+        let scale = exportScale(request.path);
+        let hint = "";
+        try {
+            if (!scale) {
+                await img.decode();
+                if (this.scaleRequest !== request) return;
+                scale = exportScale(request.path, img.naturalWidth, img.naturalHeight);
+                if (!scale) {
+                    const canvas = document.createElement("canvas");
+                    canvas.width = canvas.height = 128;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, 128, 128);
+                    scale = marginScale(ctx.getImageData(0, 0, 128, 128));
+                }
+                hint = label("estimate");
+            }
+        } catch {
+            // Missing previews and cross-origin images may prevent pixel access.
+            scale = null;
+        }
+        if (!this.rendered || this.scaleRequest !== request) return;
+        this.selectScale(scale);
+        this.element.querySelector(".maker-estimate").textContent = scale ? hint : label("fallback");
+        request.pending = false;
+        this.refresh();
     }
 
     refresh() {
@@ -131,7 +172,16 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         preview("portrait", portrait || token || actor?.img);
         preview("token", token || actor?.prototypeToken.texture.src);
         this.field("dynamic").disabled = !token;
-        const ready = Boolean(actor && this.field("monsterName").value.trim());
+        if (!this.field("autoScale").checked) {
+            this.scaleRequest = null;
+            this.element.querySelector(".maker-estimate").textContent = "";
+        } else if (this.scaleRequest?.path !== token) {
+            this.element.querySelector(".maker-estimate").textContent = "";
+            this.scaleRequest = {path: token, pending: Boolean(token)};
+            if (token) void this.detectScale(this.scaleRequest);
+            else this.selectScale(Math.abs(actor?.prototypeToken.texture.scaleX));
+        }
+        const ready = !this.scaleRequest?.pending && Boolean(actor && this.field("monsterName").value.trim());
         this.element.querySelector('[data-action="copy"]').disabled = !ready || !CONFIG.Actor.documentClass.canUserCreate(game.user);
         const replace = this.element.querySelector('[data-action="replace"]');
         replace.hidden = !canReplace(actor);
@@ -141,11 +191,11 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async save(replace) {
         const actor = this.source;
-        if (this.busy || !game.user.isGM || !actor || (replace && !canReplace(actor))) return;
+        if (this.busy || this.scaleRequest?.pending || !game.user.isGM || !actor || (replace && !canReplace(actor))) return;
         const draft = {
             name: this.field("monsterName").value.trim(), everyone: this.field("everyone").checked,
             token: this.field("token").value ?? "", portrait: this.field("portrait").value ?? "",
-            scale: Number(this.element.querySelector(".maker-scale input:checked").value),
+            scale: Number(this.element.querySelector(".maker-scale input[name=scale]:checked").value),
             dynamic: this.field("dynamic").checked
         };
         if (!draft.name) return;

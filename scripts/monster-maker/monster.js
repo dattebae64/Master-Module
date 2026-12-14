@@ -46,3 +46,29 @@ export async function saveMonster(actor, draft, replace = false) {
     const data = foundry.utils.mergeObject(source, changes, {inplace: false});
     return Actor.create(data, {keepEmbeddedIds: true, renderSheet: false});
 }
+
+// Tokenatra exports square images at base quality × scale.
+export function exportScale(path, width, height) {
+    const file = path.split(/[?#]/)[0].split("/").pop();
+    const marker = file.match(/(?:^|[-_ .])(?:[xх×]([123])|([123])[xх×])\.\w+$/i);
+    if (marker) return Number(marker[1] || marker[2]);
+    if (width !== height) return null;
+    const matches = [1, 2, 3].filter(scale => [256, 512, 1024, 2048].includes(width / scale));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+export function marginScale({width, height, data}) {
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (data[(y * width + x) * 4 + 3] < 40) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+        }
+    }
+    if (right < 0) return null;
+    const span = Math.max((right - left + 1) / width, (bottom - top + 1) / height);
+    return span < 5 / 12 ? 3 : span < 0.75 ? 2 : 1;
+}

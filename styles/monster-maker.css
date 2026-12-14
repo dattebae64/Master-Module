@@ -57,7 +57,7 @@
 .master-monster-maker .maker-art img { width: 100%; height: 58px; object-fit: contain; border: 0; }
 .master-monster-maker .maker-art i { opacity: .6; font-size: 1.4rem; }
 .master-monster-maker .maker-art i:has(+ img:not([hidden])) { display: none; }
-.master-monster-maker .maker-scale { display: flex; gap: 6px; margin: 0; min-width: 0; }
+.master-monster-maker .maker-scale { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; min-width: 0; }
 .master-monster-maker .maker-scale label {
   flex: 1;
   display: flex;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canReplace, monsterChanges, saveMonster} from "../scripts/monster-maker/monster.js";
+import {exportScale, marginScale, canReplace, monsterChanges, saveMonster} from "../scripts/monster-maker/monster.js";
 
 const modes = {OWNER: 40, ALWAYS: 50};
 const draft = {name: "  Воин  ", scale: 2, token: "guard.webp"};
@@ -81,4 +81,22 @@ test("world edits require the same live editable actor and never touch other fie
     await assert.rejects(saveMonster(actor, draft, true));
     game.user.isGM = false;
     await assert.rejects(saveMonster(actor, draft));
+});
+
+test("Auto prefers explicit markers and distinguishes ambiguous Tokenatra dimensions", () => {
+    assert.equal(exportScale("tokens/guard-x2.webp?v=1", 1536, 1536), 2);
+    assert.equal(exportScale("guard_3x.png"), 3);
+    assert.equal(exportScale("fox2.webp", 1024, 1024), null);
+    assert.equal(exportScale("a.webp", 1536, 1536), 3);
+    assert.equal(exportScale("a.webp", 4096, 4096), 2);
+    assert.equal(exportScale("a.webp", 1536, 900), null);
+});
+
+test("Auto estimates scale from alpha bounds and ignores faint stray pixels", () => {
+    const data = new Uint8ClampedArray(120 * 120 * 4);
+    data[3] = 15;
+    for (const [size, scale] of [[0, null], [40, 3], [60, 2], [120, 1]]) {
+        for (let x = 60 - size / 2; x < 60 + size / 2; x++) data[(60 * 120 + x) * 4 + 3] = 255;
+        assert.equal(marginScale({width: 120, height: 120, data}), scale);
+    }
 });

@@ -7,7 +7,7 @@ export function canReplace(actor) {
         && game.actors.get(actor.id) === actor && actor.canUserModify(game.user, "update"));
 }
 
-export function monsterChanges({name, everyone, token = "", portrait = "", scale, dynamic}, modes) {
+export function monsterChanges({name, everyone, token = "", portrait = "", scale, actorLink, dynamic = true}, modes) {
     name = name.trim();
     portrait = portrait.trim();
     token = token.trim();
@@ -18,6 +18,7 @@ export function monsterChanges({name, everyone, token = "", portrait = "", scale
         prependAdjective: false, appendNumber: false,
         texture: {scaleX: scale, scaleY: scale}, ring: {subject}
     };
+    if (typeof actorLink === "boolean") prototypeToken.actorLink = actorLink;
     if (token) {
         prototypeToken.randomImg = false;
         prototypeToken.texture.src = token;

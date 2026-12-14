@@ -233,3 +233,54 @@ test("CPR 1.x is skipped even if it exposes a pack named for 2014", async () => 
     assert.equal(catalog.incomplete, false);
     assert.equal(scanActor(actor, catalog)[0].source, "dnd5e.spells");
 });
+
+test("Scene navigation scans the clicked scene, deduplicates linked actors and confirms once", async () => {
+    const hooks = new Map();
+    const make = uuid => {
+        const {actor, writes} = actorWith(localized(magic, "same", "Волшебная стрела", "volshebnaya-strela"));
+        return Object.assign(actor, {uuid, name: "Mage", type: "npc", writes, canUserModify: () => true});
+    };
+    const a = make("Actor.a"), b = make("Scene.s.Token.b.Actor.a"), c = make("Scene.s.Token.c.Actor.a");
+    const scene = {id: "s", uuid: "Scene.s", name: "Test", tokens: [{actor: a}, {actor: a}, {actor: b}, {actor: c}, {}]};
+    let app, accepted = false, prompts = 0;
+    class App {
+        constructor() { app = this; }
+        element = {querySelectorAll: selector => selector.includes(":checked")
+            ? this.preview.rows.map(row => ({value: row.key})) : []};
+        async render() { this.rendered = true; this.context = await this._prepareContext(); }
+        bringToFront() {}
+    }
+    globalThis.Hooks = {once: (key, fn) => hooks.set(key, fn), on: (key, fn) => hooks.set(key, fn)};
+    globalThis.foundry = {applications: {api: {ApplicationV2: App, HandlebarsApplicationMixin: base => base,
+        DialogV2: {confirm: () => { prompts++; return accepted; }}}}, utils: {escapeHTML: s => s}};
+    globalThis.game = {system: {id: "dnd5e"}, user: {isGM: true}, scenes: new Map([["s", scene]]),
+        modules: new Map(), packs: [pack("dnd5e.spells", [magic])],
+        settings: {get: (_, key) => key === "rulesVersion" ? "legacy" : {}, registerMenu() {}},
+        i18n: {localize: key => key, format: key => key}};
+    globalThis.ui = {notifications: {info() {}, warn() {}, error: assert.fail}};
+    await import("../scripts/troubleshooter/app.js");
+    hooks.get("setup")();
+    const options = [];
+    const menu = hooks.get("getSceneNavigationContext");
+    game.user.isGM = false;
+    menu(null, options);
+    assert.equal(options.length, 0);
+    game.user.isGM = true;
+    menu(null, options);
+    await options[0].callback({dataset: {sceneId: "s"}});
+    assert.equal(app.context.sceneName, "Test");
+    assert.equal(new Set(app.context.rows.map(row => row.key)).size, 3);
+    await app.apply();
+    assert.deepEqual([a,b,c].map(actor => actor.writes.length), [0,0,0]);
+    accepted = true;
+    c.items.get("same").system.identifier = "changed";
+    await app.apply();
+    assert.equal(prompts, 2);
+    assert.deepEqual(app.context.rows.map(row => row.owner), [c.uuid]);
+    c.items.get("same").system.identifier = "magic-missile";
+    await app.scan();
+    assert.deepEqual(app.context.rows, []);
+    assert.equal(app.context.hasMatches, false);
+    assert.deepEqual([a,b,c].map(actor => actor.writes.length), [1,1,0]);
+    assert.deepEqual(b.writes[0].updates, [{_id: "same", "system.identifier": "magic-missile"}]);
+});

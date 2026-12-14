@@ -13,7 +13,7 @@ test("Monster Maker applies both Tokenatra scales, exact names and a portrait fa
         assert.equal(token.displayName, modes.OWNER);
         assert.equal(img, draft.token);
         assert.deepEqual(token.texture, {src: draft.token, scaleX: scale, scaleY: scale});
-        assert.deepEqual(token.ring, {enabled: false, subject: {scale, texture: null}});
+        assert.deepEqual(token.ring, {enabled: true, subject: {scale, texture: draft.token}});
         assert.equal(token.randomImg, false);
         assert.equal(token.appendNumber, false);
         assert.equal(token.prependAdjective, false);
@@ -98,5 +98,17 @@ test("Auto estimates scale from alpha bounds and ignores faint stray pixels", ()
     for (const [size, scale] of [[0, null], [40, 3], [60, 2], [120, 1]]) {
         for (let x = 60 - size / 2; x < 60 + size / 2; x++) data[(60 * 120 + x) * 4 + 3] = 255;
         assert.equal(marginScale({width: 120, height: 120, data}), scale);
+    }
+});
+
+test("Actor linking is independent of artwork and the default ring can be disabled", () => {
+    for (const actorLink of [true, false]) {
+        const {prototypeToken} = monsterChanges({...draft, actorLink, dynamic: false}, modes);
+        assert.equal(prototypeToken.actorLink, actorLink);
+        assert.equal(prototypeToken.ring.enabled, false);
+        assert.equal(prototypeToken.ring.subject.texture, null);
+        const unchanged = monsterChanges({...draft, actorLink, token: ""}, modes).prototypeToken;
+        assert.equal(unchanged.actorLink, actorLink);
+        assert.equal(unchanged.ring.enabled, undefined);
     }
 });

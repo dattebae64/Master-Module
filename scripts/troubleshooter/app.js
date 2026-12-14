@@ -1,7 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {confirmIdentifierUpdates, readLegacyCatalog, scanActor, supportsCpr} from "./cat-id-fixer.js";
+import {sceneActors, confirmSceneUpdates, confirmIdentifierUpdates, readLegacyCatalog, scanActor, supportsCpr} from "./cat-id-fixer.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const title = `${C.ID}.troubleshooter.title`;
@@ -54,6 +54,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
 
     actorUuid;
     sheetActor;
+    sceneId;
     preview;
     busy = false;
 
@@ -64,17 +65,19 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
 
     async _prepareContext() {
         const legacy = isLegacy();
-        const actors = legacy ? actorChoices(this.sheetActor) : [];
+        const scene = game.scenes.get(this.sceneId);
+        const actors = legacy && !this.sceneId ? actorChoices(this.sheetActor) : [];
         this.actorUuid ??= actors.find(choice => choice.preferred)?.uuid ?? "";
         const preview = this.preview?.actorUuid === this.actorUuid ? this.preview : undefined;
         return {
             legacy, cprOutdated: Boolean(cprVersion()) && !supportsCpr(cprVersion()), catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
             actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
-            canScan: legacy && actors.some(actor => actor.uuid === this.actorUuid),
+            sceneMode: Boolean(this.sceneId), sceneName: scene?.name,
+            canScan: legacy && (this.sceneId ? Boolean(scene) : actors.some(actor => actor.uuid === this.actorUuid)),
             scanned: Boolean(preview), incomplete: preview?.incomplete,
             missingTranslations: preview?.missingTranslations,
             hasMatches: preview?.rows.some(row => row.status === "match"),
-            rows: preview?.rows.map(row => ({
+            rows: preview?.rows.filter(row => row.status === "match").map(row => ({
                 ...row, selectable: row.status === "match", statusText: label(`statuses.${row.status}`),
                 showCount: row.automations !== null
             }))
@@ -112,6 +115,22 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
     }
 
     async load(actorUuid) {
+        if (this.sceneId) {
+            const scene = game.scenes.get(this.sceneId);
+            if (!scene) return {};
+            const actors = sceneActors(scene, canEdit);
+            const items = [...actors.values()].flatMap(actor => [...actor.items.values()]);
+            const catalog = await readLegacyCatalog(game.packs.values(), {items}, cprVersion(),
+                game.modules.get("ru-ru") ? loadCprTranslation : undefined);
+            const lookup = catLookup();
+            const rows = [...actors.values()].flatMap((actor, index) =>
+                scanActor(actor, catalog, lookup).map(row => ({
+                    ...row, owner: actor.uuid, ownerName: (index + 1) + ". " + (actor.token?.name || actor.name),
+                    key: actor.uuid + ":" + row.id
+                })));
+            return {actors, catalog, actorUuid, rows, incomplete: catalog.incomplete,
+                missingTranslations: catalog.missingTranslations};
+        }
         const actor = await foundry.utils.fromUuid(actorUuid);
         if (!isCharacter(actor) || !canEdit(actor)) return {};
         const translation = game.modules.get("ru-ru") ? loadCprTranslation : undefined;
@@ -126,7 +145,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         return this.run(async () => {
             this.preview = undefined;
             const preview = await this.load(actorUuid);
-            if (!preview.actor) ui.notifications.warn(label("stale"));
+            if (!preview.actor && !preview.actors) ui.notifications.warn(label("stale"));
             else this.preview = preview;
         });
     }
@@ -136,24 +155,29 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         const {actorUuid, rows} = this.preview;
         const selected = new Set([...this.element.querySelectorAll('[name="item"]:checked')].map(input => input.value));
         return this.run(async () => {
-            const result = await confirmIdentifierUpdates({
+            const update = this.sceneId ? confirmSceneUpdates : confirmIdentifierUpdates;
+            const result = await update({
+                resolve: uuid => {
+                    const scene = game.scenes.get(this.sceneId);
+                    return scene && sceneActors(scene, canEdit).get(uuid);
+                },
                 preview: rows, selected, reload: () => this.load(actorUuid), canEdit,
                 confirm: count => DialogV2.confirm({
                     window: {title: label("confirmTitle")},
-                    content: format("confirmBody", {count}),
+                    content: format(this.sceneId ? "confirmScene" : "confirmBody", {count}),
                     modal: true,
                     rejectClose: false
                 })
             });
             if (result === "cancelled") return false;
-            if (result === "updated") ui.notifications.info(label("updated"));
+            if (result === "updated") ui.notifications.info(label(this.sceneId ? "sceneUpdated" : "updated"));
             else if (result.failed) ui.notifications.warn(format("partialUpdate", {
                 names: foundry.utils.escapeHTML(result.failed.join(", "))
             }));
             else ui.notifications.warn(label("stale"));
             this.preview = undefined;
             const preview = await this.load(actorUuid);
-            if (preview.actor) this.preview = preview;
+            if (preview.actor || preview.actors) this.preview = preview;
         });
     }
 
@@ -207,7 +231,40 @@ function addActorSheetControl(sheet, controls) {
     });
 }
 
+function contextScene(entry) {
+    const data = (entry?.[0] ?? entry)?.dataset;
+    return game.scenes.get(data?.sceneId ?? data?.entryId ?? data?.documentId ?? data?.id);
+}
+
+function addSceneControl(_html, options) {
+    if (!canEdit() || !Array.isArray(options) || options.some(option => option.name === "CAT ID Fixer")) return;
+    options.push({
+        name: "CAT ID Fixer",
+        icon: '<i class="fa-solid fa-magnifying-glass"></i>',
+        condition: entry => Boolean(contextScene(entry)),
+        callback: async entry => {
+            const scene = contextScene(entry);
+            if (!scene || !canEdit()) return;
+            let app = sheetApps.get(scene);
+            if (!app) {
+                app = new TroubleshooterApp({id: "master-module-id-fixer-scene-" + scene.id});
+                app.sceneId = scene.id;
+                app.actorUuid = scene.uuid;
+                sheetApps.set(scene, app);
+            }
+            if (app.busy) return;
+            app.preview = undefined;
+            await app.render({force: true});
+            app.bringToFront();
+            await app.scan();
+        }
+    });
+}
+
 onComponentSetup("whyNotWorking", () => {
+    for (const hook of ["getSceneNavigationContext", "getSceneNavigationContextOptions", "getSceneContextOptions", "getSceneDirectoryEntryContext"]) {
+        Hooks.on(hook, addSceneControl);
+    }
     Hooks.on("getHeaderControlsActorSheetV2", addActorSheetControl);
     game.settings.registerMenu(C.ID, "troubleshooter", {
         name: title, label: `${C.ID}.menus.open`, icon, type: TroubleshooterApp, restricted: true

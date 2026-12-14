@@ -11,6 +11,10 @@
             {{#unless canLookup}}
                 <p>{{#if catActive}}{{localize "master-module.troubleshooter.catUnavailable"}}{{else}}{{localize "master-module.troubleshooter.catOff"}}{{/if}}</p>
             {{/unless}}
+            {{#if sceneMode}}
+                <strong>{{sceneName}}</strong>
+                <p>{{localize "master-module.troubleshooter.sceneHint"}}</p>
+            {{else}}
             <label>
                 {{localize "master-module.troubleshooter.actor"}}
                 <select name="actor">
@@ -20,9 +24,10 @@
                     {{/each}}
                 </select>
             </label>
+            {{/if}}
             <button type="button" data-action="scan" {{#unless canScan}}disabled{{/unless}}>
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                {{localize "master-module.troubleshooter.scan"}}
+                {{#if sceneMode}}{{localize "master-module.troubleshooter.scanScene"}}{{else}}{{localize "master-module.troubleshooter.scan"}}{{/if}}
             </button>
             {{#if scanned}}
                 {{#if incomplete}}<p role="status">{{localize "master-module.troubleshooter.catalogIncomplete"}}</p>{{/if}}
@@ -60,10 +65,10 @@
                                     <tr>
                                         <td>
                                             {{#if selectable}}
-                                                <input type="checkbox" name="item" value="{{id}}" aria-label="{{localize 'master-module.troubleshooter.select'}} {{name}}">
+                                                <input type="checkbox" name="item" {{#if ../sceneMode}}checked value="{{key}}"{{else}}value="{{id}}"{{/if}} aria-label="{{localize 'master-module.troubleshooter.select'}} {{ownerName}} {{name}}">
                                             {{else}}—{{/if}}
                                         </td>
-                                        <th scope="row">{{name}}</th>
+                                        <th scope="row">{{#if ownerName}}<small>{{ownerName}}</small>{{/if}}{{name}}</th>
                                         <td><code>{{#if current}}{{current}}{{else}}—{{/if}}</code></td>
                                         <td><code>{{#if proposed}}{{proposed}}{{else}}—{{/if}}</code></td>
                                         <td>{{statusText}}{{#if source}}<small>{{source}}</small>{{/if}}</td>

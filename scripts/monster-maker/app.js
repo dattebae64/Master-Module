@@ -113,8 +113,9 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
             // A fresh source must not silently inherit another actor's artwork.
             this.field("token").value = "";
             this.field("portrait").value = "";
-            this.field("dynamic").checked = false;
+            this.field("dynamic").checked = true;
         }
+        this.field("actorLink").checked = Boolean(actor.prototypeToken.actorLink);
         this.source = actor;
         const name = this.field("monsterName");
         name.value = actor.name;
@@ -196,6 +197,7 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
             name: this.field("monsterName").value.trim(), everyone: this.field("everyone").checked,
             token: this.field("token").value ?? "", portrait: this.field("portrait").value ?? "",
             scale: Number(this.element.querySelector(".maker-scale input[name=scale]:checked").value),
+            actorLink: this.field("actorLink").checked,
             dynamic: this.field("dynamic").checked
         };
         if (!draft.name) return;

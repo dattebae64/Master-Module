@@ -212,7 +212,10 @@ function matched(row, entry) {
 export async function confirmIdentifierUpdates({preview, selected, confirm, reload, canEdit}) {
     const requested = preview.filter(row => row.status === "match" && selected.has(row.id));
     if (!requested.length || !canEdit() || await confirm(requested.length) !== true || !canEdit()) return "cancelled";
-    const {actor, rows} = await reload();
+    return updateIdentifiers(requested, await reload(), canEdit);
+}
+
+async function updateIdentifiers(requested, {actor, rows}, canEdit) {
     if (!actor || !canEdit(actor)) return "stale";
     const fresh = new Map(rows.filter(row => row.status === "match").map(row => [row.id, row]));
     const unchanged = requested.every(({id, name, current, proposed, source}) => {
@@ -227,4 +230,45 @@ export async function confirmIdentifierUpdates({preview, selected, confirm, relo
     const failed = requested.filter(row => (ids && !ids.has(row.id)) ||
         identifier(actor.items?.get(row.id) ?? {}) !== row.proposed);
     return failed.length ? {failed: failed.map(row => row.name ?? row.id)} : "updated";
+}
+
+export function sceneActors(scene, canEdit) {
+    const actors = new Map();
+    for (const token of scene.tokens.values()) {
+        const actor = token.actor;
+        if (!actor || !["character", "npc"].includes(actor.type) || !canEdit(actor)) continue;
+        if (!actors.has(actor.uuid)) actors.set(actor.uuid, actor);
+    }
+    return actors;
+}
+
+export async function confirmSceneUpdates({preview, selected, confirm, reload, canEdit, resolve}) {
+    const requested = preview.filter(row => row.status === "match" && selected.has(row.key));
+    if (!requested.length || !canEdit() || await confirm(requested.length) !== true || !canEdit()) return "cancelled";
+    const fresh = await reload();
+    const groups = new Map();
+    for (const row of requested) {
+        if (!groups.has(row.owner)) groups.set(row.owner, []);
+        groups.get(row.owner).push(row);
+    }
+    const failed = [];
+    for (const [uuid, rows] of groups) {
+        const actor = resolve(uuid);
+        const names = rows.map(row => row.ownerName + " — " + row.name);
+        if (!actor || !canEdit(actor) || !fresh.actors?.has(uuid)) {
+            failed.push(...names);
+            continue;
+        }
+        try {
+            const result = await updateIdentifiers(rows, {
+                actor, rows: scanActor(actor, fresh.catalog)
+            }, canEdit);
+            if (result.failed) failed.push(...result.failed.map(name => actor.name + " — " + name));
+            else if (result !== "updated") failed.push(...names);
+        } catch (error) {
+            console.error("CAT ID Fixer", uuid, error);
+            failed.push(...names);
+        }
+    }
+    return failed.length ? {failed} : "updated";
 }

@@ -1,0 +1,83 @@
+.master-monster-maker .window-content { min-height: 0; overflow-y: auto; }
+.master-monster-maker .maker-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  --maker-border: var(--color-border-light-2, #8888);
+}
+.master-monster-maker .maker-body [hidden] { display: none; }
+.master-monster-maker .maker-body p { margin: -5px 0 0; }
+.master-monster-maker .maker-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 2px dashed var(--color-warm-2, #bd8846);
+  border-radius: 6px;
+  padding: 14px 10px;
+  background: #d8963510;
+}
+.master-monster-maker .maker-drop.dragging { background: #d8963530; border-style: solid; }
+.master-monster-maker .maker-drop > i { font-size: 1.6rem; color: var(--color-warm-2, #bd8846); }
+.master-monster-maker .maker-drop > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.master-monster-maker .maker-origin { display: block; margin-top: 4px; }
+.master-monster-maker .maker-drop button { width: auto; }
+.master-monster-maker .maker-name, .master-monster-maker .maker-body footer {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+.master-monster-maker .maker-name > label:first-child, .master-monster-maker .maker-body footer button {
+  flex: 1;
+  min-width: 0;
+}
+.master-monster-maker .maker-name input[type=text], .master-monster-maker .maker-art file-picker {
+  width: 100%;
+  margin-top: 4px;
+}
+.master-monster-maker .maker-visibility { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.master-monster-maker .maker-art {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--maker-border);
+  padding-top: 12px;
+}
+.master-monster-maker .maker-art > div {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 5px;
+  background: #8882;
+  overflow: hidden;
+}
+.master-monster-maker .maker-art img { width: 100%; height: 58px; object-fit: contain; border: 0; }
+.master-monster-maker .maker-art i { opacity: .6; font-size: 1.4rem; }
+.master-monster-maker .maker-art i:has(+ img:not([hidden])) { display: none; }
+.master-monster-maker .maker-scale { display: flex; gap: 6px; margin: 0; min-width: 0; }
+.master-monster-maker .maker-scale label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--maker-border);
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.master-monster-maker .maker-scale label:has(:checked) {
+  border-color: var(--color-warm-2, #bd8846);
+  background: #d8963526;
+}
+.master-monster-maker button[data-action=copy]:enabled { background: #71341e; color: white; }
+.master-monster-maker button[data-action=copy]:enabled:hover { background: #934525; }
+@container (max-width: 390px) {
+  .master-monster-maker .maker-drop { flex-wrap: wrap; }
+  .master-monster-maker .maker-drop button { width: 100%; }
+  .master-monster-maker .maker-name, .master-monster-maker .maker-body footer { flex-direction: column; align-items: stretch; }
+}

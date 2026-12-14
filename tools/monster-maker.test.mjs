@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {canReplace, monsterChanges, saveMonster} from "../scripts/monster-maker/monster.js";
+
+const modes = {OWNER: 40, ALWAYS: 50};
+const draft = {name: "  Воин  ", scale: 2, token: "guard.webp"};
+
+test("Monster Maker applies both Tokenatra scales, exact names and a portrait fallback", () => {
+    for (const scale of [1, 2, 3]) {
+        const {prototypeToken: token, name, img} = monsterChanges({...draft, scale}, modes);
+        assert.equal(name, "Воин");
+        assert.equal(token.name, name);
+        assert.equal(token.displayName, modes.OWNER);
+        assert.equal(img, draft.token);
+        assert.deepEqual(token.texture, {src: draft.token, scaleX: scale, scaleY: scale});
+        assert.deepEqual(token.ring, {enabled: false, subject: {scale, texture: null}});
+        assert.equal(token.randomImg, false);
+        assert.equal(token.appendNumber, false);
+        assert.equal(token.prependAdjective, false);
+    }
+    assert.throws(() => monsterChanges({...draft, scale: 4}, modes));
+    assert.throws(() => monsterChanges({...draft, name: " "}, modes));
+});
+
+test("separate portrait, dynamic subject and public name are independent options", () => {
+    const data = monsterChanges({...draft, portrait: "face.webp", everyone: true, dynamic: true}, modes);
+    assert.equal(data.img, "face.webp");
+    assert.equal(data.prototypeToken.displayName, modes.ALWAYS);
+    assert.deepEqual(data.prototypeToken.ring, {enabled: true, subject: {scale: 2, texture: draft.token}});
+    const original = monsterChanges({...draft, token: ""}, modes);
+    assert.equal("img" in original, false);
+    assert.equal("src" in original.prototypeToken.texture, false);
+    assert.deepEqual(original.prototypeToken.ring, {subject: {scale: 2}});
+});
+
+function setup() {
+    const source = {
+        _id: "base", name: "Guard", type: "npc", folder: "old", ownership: {player: 3},
+        system: {attributes: {hp: {value: 32}}}, items: [{_id: "sword"}], effects: [{origin: "sword"}],
+        prototypeToken: {width: 2, height: 2, texture: {src: "old.webp"}, ring: {enabled: true}}
+    };
+    const actor = {
+        id: "base", documentName: "Actor", prototypeToken: source.prototypeToken, canUserModify: () => true,
+        toObject: () => structuredClone(source), update: async changes => changes
+    };
+    const actors = new Map([[actor.id, actor]]);
+    actors.fromCompendium = doc => doc.toObject();
+    globalThis.game = {user: {isGM: true}, actors};
+    globalThis.CONST = {TOKEN_DISPLAY_MODES: modes};
+    globalThis.CONFIG = {Actor: {documentClass: {
+        canUserCreate: () => true, create: async (data, options) => ({data, options})
+    }}};
+    globalThis.foundry = {utils: {mergeObject: (data, changes) => ({
+        ...data, ...changes, prototypeToken: {...data.prototypeToken, ...changes.prototypeToken}
+    })}};
+    return {actor, source};
+}
+
+test("compendium copy keeps stats, embedded IDs and footprint without modifying or sharing the original", async () => {
+    const {actor, source} = setup();
+    actor.pack = "monsters.guard";
+    const {data, options} = await saveMonster(actor, draft);
+    assert.equal(options.keepEmbeddedIds, true);
+    for (const key of ["items", "effects", "system"]) assert.deepEqual(data[key], source[key]);
+    for (const key of ["_id", "ownership", "folder"]) assert.equal(key in data, false);
+    assert.equal(data.prototypeToken.width, 2);
+    assert.equal(source.prototypeToken.texture.src, "old.webp");
+    assert.equal(source.name, "Guard");
+    await assert.rejects(saveMonster(actor, draft, true));
+});
+
+test("world edits require the same live editable actor and never touch other fields", async () => {
+    const {actor} = setup();
+    assert.equal(canReplace(actor), true);
+    assert.deepEqual(await saveMonster(actor, draft, true), monsterChanges(draft, modes));
+    assert.equal((await saveMonster(actor, draft)).data.folder, "old");
+    actor.isToken = true;
+    await assert.rejects(saveMonster(actor, draft, true));
+    actor.isToken = false;
+    game.actors.clear();
+    await assert.rejects(saveMonster(actor, draft, true));
+    game.user.isGM = false;
+    await assert.rejects(saveMonster(actor, draft));
+});

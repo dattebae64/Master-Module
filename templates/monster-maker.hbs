@@ -1,0 +1,43 @@
+<section class="maker-body">
+    <div class="maker-drop">
+        <i class="fa-solid fa-dragon" aria-hidden="true"></i>
+        <div aria-live="polite">
+            <strong class="maker-source">{{localize "master-module.monsterMaker.drop"}}</strong>
+            <small class="maker-origin">{{localize "master-module.monsterMaker.from"}}</small>
+        </div>
+        <button type="button" data-action="selected"><i class="fa-solid fa-crosshairs"></i>{{localize "master-module.monsterMaker.selected"}}</button>
+    </div>
+    <div class="maker-name">
+        <label>{{localize "master-module.monsterMaker.name"}}
+            <input name="monsterName" type="text" autocomplete="off" required>
+        </label>
+        <label class="maker-visibility">
+            <input name="everyone" type="checkbox" {{#if everyone}}checked{{/if}}>
+            {{localize "master-module.monsterMaker.everyone"}}
+        </label>
+    </div>
+    <p class="hint">{{localize "master-module.monsterMaker.ownerHint"}}</p>
+    <div class="maker-art">
+        <div><i class="fa-solid fa-user"></i><img data-preview="portrait" hidden alt=""></div>
+        <label>{{localize "master-module.monsterMaker.portrait"}}
+            <file-picker type="image" name="portrait" value=""></file-picker>
+        </label>
+        <div><i class="fa-solid fa-circle-user"></i><img data-preview="token" hidden alt=""></div>
+        <label>{{localize "master-module.monsterMaker.token"}}
+            <file-picker type="image" name="token" value=""></file-picker>
+        </label>
+    </div>
+    <p class="hint">{{localize "master-module.monsterMaker.fallback"}}</p>
+    <label class="maker-visibility"><input type="checkbox" name="dynamic" disabled>{{localize "master-module.monsterMaker.dynamic"}}</label>
+    <fieldset class="maker-scale">
+        <legend>{{localize "master-module.monsterMaker.scale"}}</legend>
+        <label><input type="radio" name="scale" value="1" checked>×1</label>
+        <label><input type="radio" name="scale" value="2">×2</label>
+        <label><input type="radio" name="scale" value="3">×3</label>
+    </fieldset>
+    <p class="hint maker-note"></p>
+    <footer>
+        <button type="button" data-action="replace" hidden disabled><i class="fa-solid fa-pen"></i>{{localize "master-module.monsterMaker.replace"}}</button>
+        <button type="button" data-action="copy" disabled><i class="fa-solid fa-clone"></i>{{localize "master-module.monsterMaker.copy"}}</button>
+    </footer>
+</section>

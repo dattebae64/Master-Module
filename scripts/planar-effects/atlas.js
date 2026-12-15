@@ -1,3 +1,4 @@
+import {layerEnabled, layerGravity} from "./layers.js";
 import {characterAlignment, parseAlignment} from "./alignments.js";
 import {profiles} from "./profiles.js";
 import {canEditScene, label, planarSettings, viewedScene} from "./state.js";
@@ -5,16 +6,16 @@ import {canEditScene, label, planarSettings, viewedScene} from "./state.js";
 const text = key => label("atlas." + key);
 export const gravities = ["default", "normal", "heavy", "light", "none", "subjective"];
 const modernHazards = {
-    astral: ["windPath", "wind"], ethereal: ["cyclone"], fire: ["heat"],
+    water: ["swim"], astral: ["windPath", "wind"], ethereal: ["cyclone"], fire: ["heat"],
     ice: ["cold", "ice"], magma: ["lava", "immerse"]
 };
 const checks = {
     shaping: ["wis", 16], mixture: ["wis", 20], entrapped: ["wis", 10],
-    turn: ["wis", 16], retry: ["wis", 16], glare: ["con", 15], overload: ["con", 20],
+    swim: ["con", 10], turn: ["wis", 16], retry: ["wis", 16], glare: ["con", 15], overload: ["con", 20],
     drain: ["con", 25], cold: ["con", 10], wind: ["int", 15], heat: ["con", 5],
     ice: ["acr", 10], slope: ["acr"], impeded: ["arc", 20]
 };
-const dice = {fire: "3d10", water: "1d10", decay: "1d6", fade: "1d20", lava: "2d10", immerse: "18d10"};
+const dice = {fire: "3d10", water: "1d10", decay: "1d6", fade: "1d20", lava: "10d10", immerse: "18d10"};
 const tables = {
     windPath: ["path", [8, 12, 16, 20]],
     wind: ["mental", [8, 10, 12, 16, 18, 20]],
@@ -39,15 +40,20 @@ export function applyTraits(config, _dialog, message) {
     const scene = actor.token?.parent ?? (speaker?.scene ? game.scenes.get(speaker.scene) : viewedScene());
     if (!scene?.tokens?.some(token => token.actor?.uuid === actor.uuid)) return;
     const state = planarSettings(scene);
-    if (!state.classicRules) return;
+    if (!state.classicRules && state.physicalRules === false) return;
     const profile = profiles[state.outerPlane];
     if (!profile) return;
     const attack = config.hookNames?.includes("attack");
-    const gravity = state.gravityOverride;
+    if (attack && layerEnabled(state, "wind") && config.subject?.item?.type === "weapon"
+        && (config.subject?.attack?.type?.value === "ranged" || config.subject?.actionType === "rwak")) {
+        config.disadvantage = true;
+        for (const roll of config.rolls ?? []) (roll.options ??= {}).disadvantage = true;
+    }
+    const gravity = gravityFor(state.outerPlane, state);
     const affected = attack || config.skill === "acr" || (config.skill === "ath" && gravity === "heavy");
     const gravityPenalty = affected && ["light", "heavy"].includes(gravity);
     let penalty = gravityPenalty ? -2 : 0;
-    if (!gravityPenalty && !attack && state.alignmentRules !== false) {
+    if (state.classicRules && !gravityPenalty && !attack && state.alignmentRules !== false) {
         penalty = alignmentPenalty(profile.alignment, parseAlignment(characterAlignment(actor)), config.ability);
     }
     if (!penalty) return;
@@ -58,16 +64,33 @@ export function applyTraits(config, _dialog, message) {
     }
 }
 
-function classicActions(profile, gravity) {
-    if (gravity === "subjective") return ["turn", "retry", ...profile.actions];
-    if (["heavy", "light"].includes(gravity)) return ["fall", ...profile.actions];
-    return profile.actions;
+function classicActions(profile, gravity, state) {
+    const actions = profile.actions.filter(key => ["impeded", "wild", "shaping", "mixture", "entrapped"].includes(key)
+        ? state.classicRules : state.physicalRules !== false);
+    if (gravity === "subjective") return ["turn", "retry", ...actions];
+    if (["heavy", "light"].includes(gravity)) return ["fall", ...actions];
+    return actions;
 }
 
-function gravityFor(id, state) {
-    if (id === state.outerPlane && state.classicRules && gravities.includes(state.gravityOverride)
+export function gravityFor(id, state) {
+    if (state.physicalRules === false) return "normal";
+    if (id === state.outerPlane && gravities.includes(state.gravityOverride)
         && state.gravityOverride !== "default") return state.gravityOverride;
-    return profiles[id].gravity;
+    if (id === "ethereal" && state.etherealRegion === "deep") return "variable";
+    return (id === state.outerPlane && layerGravity(state)) || profiles[id]?.gravity;
+}
+
+function hazards(id, state) {
+    if (state.physicalRules === false || (id === "ethereal" && state.etherealRegion !== "deep")) return [];
+    const actions = new Set(modernHazards[id] ?? []);
+    if (id === state.outerPlane) {
+        for (const key of ["cold", "heat", "water", "lava"]) {
+            if (!layerEnabled(state, key)) continue;
+            actions.add(key === "water" ? "swim" : key);
+            if (key === "lava") actions.add("immerse");
+        }
+    }
+    return [...actions];
 }
 
 export function atlasContext(id, state) {
@@ -77,14 +100,21 @@ export function atlasContext(id, state) {
     const gravity = gravityFor(id, state);
     const size = id === "material" ? text("worlds") : typeof layers === "number"
         ? text("infinite").replace("{count}", layers) : text(layers);
-    const classic = classicActions(profile, gravity);
+    const classic = classicActions(profile, gravity, state);
     const magic = profile.actions.includes("impeded") ? "mixed" : id === "astral" ? "enhanced"
         : id === "limbo" ? "wild" : id === "outlands" ? "rings" : id === "abyss" ? "variable" : "usual";
-    const modern = modernHazards[id] ?? [];
+    const modern = hazards(id, state);
+    const ru = game.i18n.lang === "ru";
+    const records = ru ? game.i18n.translations?.["master-module"]?.planarEffects?.atlas : undefined;
+    const deep = id === "ethereal" && state.etherealRegion === "deep";
     const buttons = actions => actions.map(action => ({action, name: text(action)}));
     return {
+        ethereal: id === "ethereal", deep,
+        regionInfo: id === "ethereal" && text(deep ? "deepInfo" : "borderInfo"),
+        gravityNote: !deep && records?.gravityNotes?.[id],
+        records: Object.values(records?.records?.[id] ?? {}).filter(r => id !== "ethereal"),
         traits: Object.entries({
-            gravity: text(gravity), size, time: text(time), morph: text(morph === "normal" ? "physical" : morph),
+            gravity: text(gravity), size, time: records?.timeNotes?.[id] ?? text(time), morph: text(morph === "normal" ? "physical" : morph),
             alignment: text(alignment), magic: text(magic)
         }).map(([key, value]) => ({name: text(key), value})),
         gravities: gravities.map(value => ({value, name: text(value), selected: state.gravityOverride === value})),
@@ -93,10 +123,10 @@ export function atlasContext(id, state) {
         fallRule: classic.includes("fall") && text(gravity + "Rule"),
         description: text("traits." + id),
         source: text(layers === "region" ? "legacy" : "source"),
-        penalty: alignment !== "neutral" && text(alignment.length === 1 ? "strong" : "mild"),
+        penalty: state.classicRules && alignment !== "neutral" && text(alignment.length === 1 ? "strong" : "mild"),
         gravityRule: gravity === "subjective",
-        classic: state.classicRules && buttons(classic),
-        modern: state.modernRules !== false && buttons(modern),
+        classic: buttons(classic),
+        modern: buttons(modern),
         modernHints: modern.filter(key => !["windPath", "lava", "immerse"].includes(key)).map(key => text(key + "Rule")),
         magic: classic.includes("impeded") || classic.includes("wild"),
         impeded: classic.includes("impeded"), heat: modern.includes("heat")
@@ -116,8 +146,8 @@ export async function rollTrait(root, button) {
     const id = button.dataset.profile;
     const action = button.dataset.trait;
     if (!canEditScene(scene) || state.outerPlane !== id || !profiles[id]) return;
-    const allowed = (state.classicRules && classicActions(profiles[id], gravityFor(id, state)).includes(action))
-        || (state.modernRules !== false && modernHazards[id]?.includes(action));
+    const allowed = classicActions(profiles[id], gravityFor(id, state), state).includes(action)
+        || hazards(id, state).includes(action);
     if (!allowed) return;
     if (["windPath", "cyclone"].includes(action)) return tableRoll(action, {alias: text("names." + id)});
     const actors = new Map();
@@ -130,7 +160,7 @@ export async function rollTrait(root, button) {
     for (const actor of actors.values()) {
         const current = planarSettings(scene);
         if (!canEditScene(scene) || viewedScene()?.id !== scene.id || current.outerPlane !== id
-            || current.modernRules !== state.modernRules || current.classicRules !== state.classicRules) return;
+            || current.physicalRules !== state.physicalRules || current.classicRules !== state.classicRules) return;
         const speaker = CONFIG.ChatMessage.documentClass.getSpeaker({actor});
         const flavor = text(action);
         if (action === "fall") {
@@ -167,6 +197,7 @@ export async function rollTrait(root, button) {
         const config = dc ? {target: dc} : {};
         if (action === "retry") config.rolls = [{parts: ["6"]}];
         const message = {data: {flavor, speaker}};
+        if (action === "swim" && actor.system.attributes?.movement?.swim > 0) continue;
         if (["acr", "arc"].includes(stat)) {
             await actor.rollSkill({...config, skill: stat}, {}, message);
         } else if (stat === "wis" && action !== "entrapped") {

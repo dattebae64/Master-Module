@@ -35,6 +35,8 @@
                 <button type="button" data-action="sceneRules" aria-pressed="{{home}}">
                     <i class="fa-solid fa-house" aria-hidden="true"></i> {{localize "master-module.planarEffects.atlas.home"}}
                 </button>
+                <label><input type="checkbox" name="physicalRules" data-edition="physicalRules" {{#if physical}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.physical"}}</label>
+                <label><input type="checkbox" name="showLaws" data-edition="showLaws" {{#if showLaws}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.public"}}</label>
                 <label><input type="checkbox" name="classicRules" data-edition="classicRules" {{#if classic}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.classic"}}</label>
                 <label><input type="checkbox" name="modernRules" data-edition="modernRules" {{#if modern}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.modern"}}</label>
                 {{#unless classic}}{{#unless modern}}<small>{{localize "master-module.planarEffects.atlas.bothOff"}}</small>{{/unless}}{{/unless}}
@@ -96,8 +98,66 @@
                             {{#each atlas.traits}}<div><dt>{{name}}</dt><dd>{{value}}</dd></div>{{/each}}
                         </dl>
                         <p>{{atlas.description}}</p>
+                        {{#if layer.options.length}}
+                            <label class="pe-field">
+                                {{localize "master-module.planarEffects.atlas.layer"}}
+                                <select name="layerId" {{#unless pane.onScene}}disabled{{/unless}}>
+                                    <option value="">{{localize "master-module.planarEffects.atlas.baseLayer"}}</option>
+                                    {{#each layer.options}}
+                                        <option value="{{id}}" {{#if selected}}selected{{/if}}>{{title}}</option>
+                                    {{/each}}
+                                </select>
+                            </label>
+                            {{#if layer.current.physical}}
+                                <p>{{layer.current.physical}}</p>
+                                <small>{{layer.current.source}}</small>
+                            {{/if}}
+                        {{/if}}
+                        {{#if layer.border}}
+                            <details>
+                                <summary>{{localize "master-module.planarEffects.atlas.borderTitle"}} · {{layer.border.composition}}</summary>
+                                <p>{{layer.border.physical}}</p>
+                                <p>AD&D 2e · {{layer.border.hazard2e}}</p>
+                                <p>{{localize "master-module.planarEffects.atlas.magicKey"}} · {{layer.border.magic2e}}</p>
+                                <small>{{layer.border.source}}</small>
+                            </details>
+                        {{/if}}
+                        {{#if layer.rules.length}}
+                            <div class="pe-layer-list">
+                                <h3>{{localize "master-module.planarEffects.atlas.influences"}}</h3>
+                                <small>{{localize "master-module.planarEffects.atlas.exposure"}}</small>
+                                {{#each layer.rules}}
+                                    <div>
+                                        <label>
+                                            {{#unless reference}}<input type="checkbox" data-layer-effect="{{key}}" {{#if enabled}}checked{{/if}} {{#if disabled}}disabled{{/if}}>{{/unless}}
+                                            {{title}} <small>{{edition}}</small>
+                                        </label>
+                                        {{#if roll}}<button type="button" data-action="layerRoll" data-key="{{key}}">{{localize "master-module.planarEffects.atlas.rollLayer"}}</button>{{/if}}
+                                        <details><summary>{{localize "master-module.planarEffects.atlas.reference"}}</summary><p>{{text}}</p></details>
+                                    </div>
+                                {{/each}}
+                            </div>
+                        {{/if}}
                         <small>{{atlas.source}}</small>
-                        {{#if classic}}
+                        {{#if atlas.records.length}}
+                            <details>
+                                <summary>{{localize "master-module.planarEffects.atlas.laws"}}</summary>
+                                {{#each atlas.records}}<p><b>{{name}}</b> · {{text}} <small>{{source}}</small></p>{{/each}}
+                            </details>
+                        {{/if}}
+                        {{#if atlas.ethereal}}
+                            {{#if pane.onScene}}
+                                <label>{{localize "master-module.planarEffects.atlas.regionName"}}
+                                    <select name="etherealRegion">
+                                        <option value="border">{{localize "master-module.planarEffects.atlas.border"}}</option>
+                                        <option value="deep" {{#if atlas.deep}}selected{{/if}}>{{localize "master-module.planarEffects.atlas.deep"}}</option>
+                                    </select>
+                                </label>
+                            {{/if}}
+                            <p>{{atlas.regionInfo}}</p>
+                        {{/if}}
+                        {{#if physical}}
+                            {{#if atlas.gravityNote}}<p>{{atlas.gravityNote}}</p>{{/if}}
                             {{#if pane.onScene}}
                                 <label>
                                     {{localize "master-module.planarEffects.atlas.adjust"}}
@@ -108,13 +168,14 @@
                                     </select>
                                 </label>
                             {{/if}}
+                        {{/if}}
                             {{#if atlas.penalty}}
                                 <label><input type="checkbox" name="alignmentRules" data-edition="alignmentRules" {{#if alignmentEnabled}}checked{{/if}} {{#unless pane.onScene}}disabled{{/unless}}> {{atlas.penalty}}</label>
                             {{/if}}
                             {{#if atlas.gravityRule}}<p>{{localize "master-module.planarEffects.atlas.gravityRule"}}</p>{{/if}}
                             {{#if atlas.impeded}}<p>{{localize "master-module.planarEffects.atlas.impededRule"}}</p>{{/if}}
                             {{#if atlas.classic.length}}
-                                <h3>{{localize "master-module.planarEffects.atlas.classic"}}</h3>
+                                <h3>{{localize "master-module.planarEffects.atlas.laws"}}</h3>
                                 {{#if atlas.fall}}
                                     <p>{{atlas.fallRule}}</p>
                                     <label>{{localize "master-module.planarEffects.atlas.distance"}} <input type="number" name="distance" min="10" value="10" required></label>
@@ -138,9 +199,8 @@
                                     {{/each}}
                                 </div>
                             {{/if}}
-                        {{/if}}
                         {{#if atlas.modern.length}}
-                            <h3>{{localize "master-module.planarEffects.atlas.modern"}}</h3>
+                            <h3>{{localize "master-module.planarEffects.atlas.physical"}}</h3>
                             {{#each atlas.modernHints}}<p>{{this}}</p>{{/each}}
                             {{#if atlas.heat}}
                                 <label>{{localize "master-module.planarEffects.atlas.hours"}} <input type="number" name="hours" min="1" value="1" required></label>

@@ -1,3 +1,4 @@
+import {layerContext, layerOptions, toggleLayer, rollLayer} from "./layers.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
@@ -22,6 +23,7 @@ import {
     registerPlanarSettings, restBeforeKey, restoreLegacyHeroicRest, rollMode, rollsKey, rulesChanged,
     planarSettings, sceneEffects, scopeKey, setSceneEffect, setSceneEffects, viewedScene, worldScope
 } from "./state.js";
+import {registerPlayerLaws} from "./player-laws.js";
 import {planeGroups} from "./alignments.js";
 import {atlasContext, applyTraits, gravities, rollTrait} from "./atlas.js";
 import {reviveYsgard} from "./ysgard.js";
@@ -79,6 +81,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         window: {title, icon, resizable: true},
         actions: {
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
+            layerRoll(_event, button) { return this.perform(() => rollLayer(button.dataset.key)); },
             rollTrait(_event, button) {
                 for (const input of this.element.querySelectorAll(".pe-atlas input[type=number]")) {
                     if (!input.reportValidity()) return;
@@ -198,10 +201,12 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             : state.arcadiaPausedMinute ?? 360);
         const phase = modernArcadiaPhase(state);
         return {
+            physical: settings.physicalRules !== false, showLaws: Boolean(settings.showLaws),
             classic: settings.classicRules === true, modern,
             alignmentEnabled: settings.alignmentRules !== false,
             dissonanceEnabled: settings.dissonanceRules !== false,
             showDissonance: plane && plane === current && [...planeGroups.upper, ...planeGroups.lower].includes(plane.id),
+            layer: plane && layerContext(plane.id, settings),
             home: !this.rulePlane, atlas: dnd5e && atlasContext(plane?.id, settings),
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
             worldScope: worldScope(), heroicRest: Boolean(state.heroicRest),
@@ -217,7 +222,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 canActivate: dnd5e && plane.id !== "general" && plane !== current && canEditScene(scene),
                 id: plane.id, name: plane.name, onScene: plane === current,
                 automaticRolls: rollMode(plane.id) === "automatic",
-                image: plane.id !== "general" && planeImage(plane.id),
+                image: !["general", ...planeGroups.special].includes(plane.id) && planeImage(plane.id),
                 topic: plane.id === "general" && label("outer.dissonance"),
                 hint: card && label(`outer.${card.key}Hint`), actions,
                 timers: outerPlanes && planarVisitTimers(plane.id),
@@ -266,10 +271,29 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const value = event.target.value;
             if (gravities.includes(value)) this.performSceneEffect("gravityOverride", value).catch(report);
         });
+        this.element.querySelector('[name="etherealRegion"]')?.addEventListener("change", event => {
+            this.performSceneEffect("etherealRegion", event.target.value).catch(report);
+        });
+        this.element.querySelector('[name="layerId"]')?.addEventListener("change", event => {
+            const scene = viewedScene();
+            const layerId = event.target.value;
+            const id = planarSettings(scene).outerPlane;
+            if (!canEditScene(scene) || context.pane.id !== id || (layerId && !layerOptions(id).some(row => row.id === layerId))) return;
+            this.perform(() => setSceneEffects(scene, {layerId, layerEffects: [], gravityOverride: "default"})).catch(report);
+        });
+        for (const input of this.element.querySelectorAll("[data-layer-effect]")) {
+            input.addEventListener("change", () => {
+                const scene = viewedScene();
+                const state = planarSettings(scene);
+                if (!canEditScene(scene) || context.pane.id !== state.outerPlane) return;
+                const changes = toggleLayer(state, input.dataset.layerEffect, input.checked);
+                if (changes) this.perform(() => setSceneEffects(scene, changes)).catch(report);
+            });
+        }
         this.element.querySelectorAll("[data-edition]").forEach(input => {
             input.addEventListener("change", () => {
                 const key = input.dataset.edition;
-                if (["modernRules", "classicRules", "alignmentRules", "dissonanceRules"].includes(key)) this.performSceneEffect(key, input.checked).catch(report);
+                if (["physicalRules", "showLaws", "modernRules", "classicRules", "alignmentRules", "dissonanceRules"].includes(key)) this.performSceneEffect(key, input.checked).catch(report);
             });
         });
         this.element.querySelector('[name="planarScope"]')?.addEventListener("change", event => {
@@ -489,6 +513,7 @@ onComponentSetup("planarEffects", () => {
     if (isDnd5e()) {
         Hooks.once("ready", () => restoreLegacyHeroicRest().catch(report));
         Hooks.on("userConnected", () => restoreLegacyHeroicRest().catch(report));
+        registerPlayerLaws();
         registerArcadiaLighting();
         Hooks.on("dnd5e.preRollAbilityCheck", applyTraits);
         Hooks.on("dnd5e.preRollAttack", applyTraits);

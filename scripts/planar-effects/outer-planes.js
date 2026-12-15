@@ -1,6 +1,8 @@
 import {Constants as C} from "../requests/constants.js";
 import {abyssLocation, abyssOutcome, canBeCorrupted, clearAbyss, registerAbyss, trackAbyss} from "./abyss.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
+import {gravityFor} from "./atlas.js";
+import {createEffect, effectFlag, updateEffect} from "./outer-effects.js";
 import {syncArcadiaVitality} from "./arcadia.js";
 import {clearArcadiaRegions} from "./arcadia-lighting.js";
 import {grantHunter, hunterEnabled, isBeast, mayRepeatBeastSave, registerBeastlands, repeatBeastSave, restoreBeastForm, startBeastCurse} from "./beastlands.js";
@@ -73,7 +75,7 @@ export function outerPlanesAvailable() {
 export function outerPlaneOptions(scene) {
     const selected = planarSettings(scene).outerPlane;
     return Object.entries(planeGroups).map(([group, ids]) => ({
-        label: ["core", "inner", "energy", "borders"].includes(group) ? label("atlas." + group) : text(group),
+        label: ["special", "core", "inner", "energy", "borders"].includes(group) ? label("atlas." + group) : text(group),
         planes: ids.map(id => ({
             id, name: label("atlas.names." + id), selected: selected === id
         }))
@@ -461,7 +463,7 @@ export async function dispelSelected() {
 
 const resetSceneFlags = {
     heroicRest: false,
-    classicRules: false, modernRules: true, alignmentRules: true, dissonanceRules: true, outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
+    physicalRules: true, showLaws: false, layerId: "", layerEffects: [], classicRules: false, modernRules: true, alignmentRules: true, dissonanceRules: true, outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
     arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null,
     arcadiaLighting: null, arboreaLighting: null, arcadiaLightClock: null, arcadiaLightMinute: null, arcadiaLightAnchor: null,
@@ -650,6 +652,37 @@ function hunterScene(actor, active, updatedScene) {
     return [...game.scenes.values()].find(scene => hunterEnabled(scene) && onScene(actor, scene));
 }
 
+async function syncGravity(actor, active) {
+    // Linked actors share one sheet. Only the active map may set their carrying capacity.
+    const scene = actor.token?.parent ?? active;
+    const state = scene && onScene(actor, scene) ? planarSettings(scene) : {};
+    const gravity = state.outerPlane && gravityFor(state.outerPlane, state);
+    const effect = planarEffect(actor, "gravity");
+    if (!gravity || ["normal", "variable"].includes(gravity)) {
+        if (effect) await commitPlanarUpdates([deleteEffect(effect)]);
+        return;
+    }
+    const movement = actor.system.attributes?.movement;
+    const astral = state.outerPlane === "astral";
+    const speed = astral ? 3 * actor.system.abilities?.int?.value
+        : state.outerPlane === "limbo" && gravity === "none" ? Number(movement?.walk) : 0;
+    const prior = effectState(effect);
+    if (effect && !effect.disabled && prior.gravity === gravity && prior.sceneId === scene.id
+        && prior.plane === state.outerPlane && prior.speed === (speed || 0)) return;
+    const factor = {heavy: "0.5", light: "2"}[gravity];
+    const changes = factor ? [{key: "system.attributes.encumbrance.multipliers.overall", type: "multiply", value: factor}] : [];
+    if (speed > 0) {
+        const path = movement?.speeds ? "system.attributes.movement.speeds." : "system.attributes.movement.";
+        changes.push({key: path + (astral ? "walk" : "fly"), type: astral ? "override" : "upgrade", value: String(speed)});
+    }
+    const data = {
+        name: label("atlas.gravity") + " · " + label("atlas." + gravity),
+        img: "icons/svg/falling.svg", disabled: false, system: {changes},
+        flags: {[C.ID]: {[effectFlag]: {kind: "gravity", gravity, sceneId: scene.id, plane: state.outerPlane, speed: speed || 0}}}
+    };
+    await commitPlanarUpdates([effect ? updateEffect(effect, data) : createEffect(actor, data)]);
+}
+
 async function maintainActor(actor, active, now, timersOnly, updatedScene, limboChanged) {
     for (const kind of Object.keys(alignmentPlanes)) {
         const effect = planarEffect(actor, kind);
@@ -671,6 +704,7 @@ async function maintainActor(actor, active, now, timersOnly, updatedScene, limbo
     }
     await commitPlanarUpdates(syncStabilizationLight(actor, now, limboChanged));
     if (timersOnly) return;
+    await syncGravity(actor, active);
     await commitPlanarUpdates(migrateArboreaLonging(actor));
     const prison = planarEffect(actor, "carceri");
     const location = onScene(actor, updatedScene) && planeOf(updatedScene) === "carceri" ? updatedScene
@@ -792,7 +826,7 @@ export function registerOuterPlanes() {
     Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        const rulesChanged = ["modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
+        const rulesChanged = ["layerEffects", "layerId", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
             foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
         if ("active" in changes || plane !== undefined || rulesChanged) maintain({scene});
     });
@@ -802,7 +836,7 @@ export function registerOuterPlanes() {
     });
     Hooks.on("deleteToken", token => { if (token.actorLink && isCreature(token.actor)) maintain({actor: token.actor}); });
     Hooks.on("updateActor", (actor, changes) => {
-        if (foundry.utils.getProperty(changes, "system.details.alignment") !== undefined) maintain({actor});
+        if (["system.details.alignment", "system.abilities.int.value", "system.attributes.movement"].some(path => foundry.utils.getProperty(changes, path) !== undefined)) maintain({actor});
     });
     for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
         Hooks.on(hook, effect => {

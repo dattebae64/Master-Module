@@ -4,6 +4,10 @@ function profile(layers, gravity, alignment, morph, time, actions) {
 }
 
 export const profiles = {
+    chaos: profile("unknown", "variable", "neutral", "chaos", "ordinary", ""),
+    sigil: profile("unknown", "local", "neutral", "normal", "ordinary", ""),
+    far: profile("unknown", "variable", "neutral", "chaos", "variable", ""),
+    demiplanes: profile("unknown", "variable", "neutral", "normal", "variable", ""),
     "material": profile(1, "normal", "neutral", "normal", "ordinary", ""),
     "astral": profile(1, "subjective", "neutral", "normal", "ageless", ""),
     "ethereal": profile(1, "none", "neutral", "normal", "ordinary", ""),
@@ -20,8 +24,8 @@ export const profiles = {
     "elysium": profile(4, "normal", "G", "divine", "ordinary", "entrapped"),
     "beastlands": profile(3, "normal", "ng", "divine", "ordinary", ""),
     "arborea": profile(3, "normal", "cg", "divine", "ordinary", ""),
-    "ysgard": profile(3, "local", "cn", "divine", "ordinary", "heal2"),
-    "limbo": profile("many", "subjective", "C", "chaos", "ordinary", "wild,shaping,mixture"),
+    "ysgard": profile(3, "normal", "cn", "divine", "ordinary", "heal2"),
+    "limbo": profile("many", "none", "C", "chaos", "ordinary", "wild,shaping,mixture"),
     "pandemonium": profile(4, "local", "cn", "divine", "ordinary", ""),
     "abyss": profile("many", "variable", "ce", "divine", "variable", ""),
     "carceri": profile(6, "local", "ne", "divine", "ordinary", ""),

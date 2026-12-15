@@ -364,3 +364,33 @@ html.mm-planar-hades-interface { filter: grayscale(1); }
 .master-planar-effects .pe-atlas dd { margin: 2px 0 0; font-weight: 650; }
 .master-planar-effects .pe-atlas input[type=number] { width: 5em; }
 .master-planar-effects .pe-activate { margin: 8px 12px; }
+
+#master-planar-laws {
+  display: block;
+  pointer-events: auto;
+  padding: 6px 10px;
+  height: auto;
+  width: fit-content;
+  color: #fff;
+  background: #19161fea;
+  border-radius: 5px;
+}
+#master-planar-laws summary { cursor: pointer; }
+#master-planar-laws div { padding-top: 5px; }
+
+.master-planar-effects .pe-layer-list {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+.master-planar-effects .pe-layer-list > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  background: var(--pe-surface);
+}
+.master-planar-effects .pe-layer-list label { flex: 1 1 190px; }
+.master-planar-effects .pe-layer-list details[open] { width: 100%; }
+.master-planar-effects .pe-layer-list summary { cursor: pointer; }

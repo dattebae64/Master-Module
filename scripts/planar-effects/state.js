@@ -63,7 +63,7 @@ export function planeMode(plane, state, now = Date.now()) {
     const startRealClock = arcadia && arcadiaLightingMode(state) === "modern" && state.arcadiaLightClock !== "world";
     return {
         outerPlane: plane,
-        gravityOverride: "default",
+        layerId: "", layerEffects: [], gravityOverride: "default", etherealRegion: "border",
         heroicRest: plane === "ysgard",
         mechanus: plane === "mechanus",
         bloodlust: plane === "acheron",

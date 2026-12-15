@@ -10,6 +10,8 @@ const read = file => JSON.parse(readFileSync(new URL("../" + file, import.meta.u
 
 test("every portal has one selectable profile with both translations and named actions", () => {
     const ids = read("assets/planar-portals/planes.json").planes.map(plane => plane.id).sort();
+    ids.push("chaos", "demiplanes", "far", "sigil");
+    ids.sort();
     assert.deepEqual(Object.keys(profiles).sort(), ids);
     assert.deepEqual(Object.values(planeGroups).flat().sort(), ids);
     for (const language of ["ru", "en"]) {
@@ -62,6 +64,10 @@ test("world traits only affect active scene tokens, independent of stored 5e swi
     assert.match(config.rolls[0].parts[0], /^-2/);
     world.modernRules = true;
     world.classicRules = false;
+    config.rolls = [{}];
+    applyTraits(config);
+    assert.match(config.rolls[0].parts[0], /^-2/);
+    world.physicalRules = false;
     assert.equal(sceneEffects(scene).mechanus, true);
     config.rolls = [{}];
     applyTraits(config);
@@ -90,4 +96,28 @@ test("wild magic posts the failed caster check and a single percentile result pe
     settings.classicRules = false;
     await rollTrait(root, button);
     assert.equal(sent.length, 2);
+});
+
+test("layer and border references resolve, Abyss choices stay local to the plane", async () => {
+    const {layers, borders, laws} = await import("../scripts/planar-effects/layer-data.js");
+    const {layerEnabled, toggleLayer, layerDarkness} = await import("../scripts/planar-effects/layers.js");
+    assert.equal(Object.values(layers).flat().length, 62);
+    assert.equal(Object.keys(borders).length, 12);
+    for (const [id, rows] of Object.entries(layers)) {
+        assert.ok(profiles[id]);
+        assert.equal(new Set(rows.map(row => row.id)).size, rows.length);
+    }
+    for (const id of Object.keys(borders)) assert.ok(profiles[id]);
+    for (const row of [...Object.values(layers).flat(), ...Object.values(borders)]) {
+        for (const key of row.references) assert.ok(laws[key]);
+    }
+    const state = {outerPlane: "abyss", layerId: "abyss.45", classicRules: true};
+    for (const key of ["day", "night", "fire", "cold"]) Object.assign(state, toggleLayer(state, key, true));
+    assert.equal(layerDarkness(state), 1);
+    assert.equal(layerEnabled(state, "day"), false);
+    assert.equal(layerEnabled(state, "cold"), true);
+    assert.equal(layerEnabled(state, "fire"), true);
+    assert.equal(layerEnabled({...state, classicRules: false}, "fire"), false);
+    assert.equal(layerEnabled({...state, physicalRules: false}, "cold"), false);
+    assert.equal(layerEnabled({...state, outerPlane: "bytopia"}, "fire"), false);
 });

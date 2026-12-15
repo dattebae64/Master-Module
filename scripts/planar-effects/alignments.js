@@ -27,7 +27,7 @@ export function writeAlignment(value, key) {
 const upper = ["arcadia", "mount-celestia", "bytopia", "elysium", "beastlands", "arborea", "ysgard"];
 const lower = ["acheron", "nine-hells", "gehenna", "hades", "carceri", "abyss", "pandemonium"];
 export const planeGroups = {upper, lower, other: ["mechanus", "limbo", "outlands"], echoes: ["feywild", "shadowfell"],
-    core: ["material", "astral", "ethereal"], inner: ["air", "earth", "fire", "water"],
+    special: ["chaos", "sigil", "far", "demiplanes"], core: ["material", "astral", "ethereal"], inner: ["air", "earth", "fire", "water"],
     energy: ["positive", "negative"], borders: ["ash-smoke", "ice", "magma", "ooze", "lightning", "radiance",
         "minerals", "steam", "dust", "vacuum", "quasi-ash", "salt"]};
 export const isGood = alignment => alignment?.endsWith("g") ?? false;

@@ -30,6 +30,16 @@
                 </div>
             {{/if}}
         </header>
+        {{#if dnd5e}}
+            <div class="pe-editions" role="group" aria-label="{{localize 'master-module.planarEffects.atlas.editions'}}">
+                <button type="button" data-action="sceneRules" aria-pressed="{{home}}">
+                    <i class="fa-solid fa-house" aria-hidden="true"></i> {{localize "master-module.planarEffects.atlas.home"}}
+                </button>
+                <label><input type="checkbox" name="classicRules" data-edition="classicRules" {{#if classic}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.classic"}}</label>
+                <label><input type="checkbox" name="modernRules" data-edition="modernRules" {{#if modern}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.modern"}}</label>
+                {{#unless classic}}{{#unless modern}}<small>{{localize "master-module.planarEffects.atlas.bothOff"}}</small>{{/unless}}{{/unless}}
+            </div>
+        {{/if}}
         <div class="pe-workspace">
             <nav class="pe-navigation" aria-label="{{localize 'master-module.planarEffects.layout.browse'}}">
                 {{#each directory}}
@@ -75,6 +85,87 @@
                         </button>
                     {{/if}}
                 </header>
+                {{#if pane.canActivate}}
+                    <button class="pe-activate" type="button" data-action="chooseCurrent" data-plane="{{pane.id}}">
+                        {{localize "master-module.planarEffects.atlas.activate"}}
+                    </button>
+                {{/if}}
+                {{#if atlas}}
+                    <section class="pe-section pe-atlas">
+                        <dl>
+                            {{#each atlas.traits}}<div><dt>{{name}}</dt><dd>{{value}}</dd></div>{{/each}}
+                        </dl>
+                        <p>{{atlas.description}}</p>
+                        <small>{{atlas.source}}</small>
+                        {{#if classic}}
+                            {{#if pane.onScene}}
+                                <label>
+                                    {{localize "master-module.planarEffects.atlas.adjust"}}
+                                    <select name="gravityOverride" {{#unless canEditScene}}disabled{{/unless}}>
+                                        {{#each atlas.gravities}}
+                                            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+                                        {{/each}}
+                                    </select>
+                                </label>
+                            {{/if}}
+                            {{#if atlas.penalty}}
+                                <label><input type="checkbox" name="alignmentRules" data-edition="alignmentRules" {{#if alignmentEnabled}}checked{{/if}} {{#unless pane.onScene}}disabled{{/unless}}> {{atlas.penalty}}</label>
+                            {{/if}}
+                            {{#if atlas.gravityRule}}<p>{{localize "master-module.planarEffects.atlas.gravityRule"}}</p>{{/if}}
+                            {{#if atlas.impeded}}<p>{{localize "master-module.planarEffects.atlas.impededRule"}}</p>{{/if}}
+                            {{#if atlas.classic.length}}
+                                <h3>{{localize "master-module.planarEffects.atlas.classic"}}</h3>
+                                {{#if atlas.fall}}
+                                    <p>{{atlas.fallRule}}</p>
+                                    <label>{{localize "master-module.planarEffects.atlas.distance"}} <input type="number" name="distance" min="10" value="10" required></label>
+                                {{/if}}
+                                {{#if atlas.bind}}
+                                    <p>{{localize "master-module.planarEffects.atlas.bind"}}</p>
+                                    <label>{{localize "master-module.planarEffects.atlas.days"}} <input type="number" name="days" min="1" value="1" required></label>
+                                {{/if}}
+                                {{#if atlas.shaping}}<p>{{localize "master-module.planarEffects.atlas.shapeHint"}}</p>{{/if}}
+                                {{#if atlas.healing}}<p>{{localize "master-module.planarEffects.atlas.healHint"}}</p>{{/if}}
+                                {{#if atlas.magic}}
+                                    <label>{{localize "master-module.planarEffects.atlas.circle"}} <input type="number" name="circle" min="0" max="9" value="1" required></label>
+                                    {{#unless atlas.impeded}}
+                                        <label>{{localize "master-module.planarEffects.atlas.caster"}} <input type="number" name="caster" min="1" max="100" value="1" required></label>
+                                    {{/unless}}
+                                {{/if}}
+                                <p>{{localize "master-module.planarEffects.atlas.manual"}}</p>
+                                <div class="pe-actions">
+                                    {{#each atlas.classic}}
+                                        <button type="button" data-action="rollTrait" data-trait="{{action}}" data-profile="{{../pane.id}}" {{#unless ../pane.onScene}}disabled{{/unless}}>{{name}}</button>
+                                    {{/each}}
+                                </div>
+                            {{/if}}
+                        {{/if}}
+                        {{#if atlas.modern.length}}
+                            <h3>{{localize "master-module.planarEffects.atlas.modern"}}</h3>
+                            {{#each atlas.modernHints}}<p>{{this}}</p>{{/each}}
+                            {{#if atlas.heat}}
+                                <label>{{localize "master-module.planarEffects.atlas.hours"}} <input type="number" name="hours" min="1" value="1" required></label>
+                            {{/if}}
+                            <div class="pe-actions">
+                                {{#each atlas.modern}}
+                                    <button type="button" data-action="rollTrait" data-trait="{{action}}" data-profile="{{../pane.id}}" {{#unless ../pane.onScene}}disabled{{/unless}}>{{name}}</button>
+                                {{/each}}
+                            </div>
+                        {{/if}}
+                    </section>
+                {{else if home}}
+                    <p class="pe-section">{{localize "master-module.planarEffects.atlas.choose"}}</p>
+                {{/if}}
+                {{#if modern}}
+                {{#if showDissonance}}
+                    <section class="pe-section">
+                        <label class="pe-checkbox">
+                            <input type="checkbox" name="dissonanceRules" data-edition="dissonanceRules" {{#if dissonanceEnabled}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}>
+                            {{localize "master-module.planarEffects.outer.dissonance"}}
+                        </label>
+                        <p>{{localize "master-module.planarEffects.outer.dissonanceHint"}}</p>
+                    </section>
+                {{/if}}
+                {{#if pane.hasDetails}}
                 {{#if outerPlanes}}
                     <label class="pe-field">
                         <span>{{localize "master-module.planarEffects.scope.rollMode"}}</span>
@@ -249,6 +340,8 @@
                     <summary>{{localize "master-module.planarEffects.layout.ruleDetails"}}</summary>
                     {{#each pane.details}}<p>{{this}}</p>{{/each}}
                 </details>
+                {{/if}}
+                {{/if}}
             </section>
         </div>
         <footer class="pe-footer">
@@ -262,6 +355,7 @@
             </button>
         </footer>
     {{else if dnd5e}}
+        {{#if modern}}
         {{#if outlands.active}}
             <section class="pe-section pe-outlands">
                 <h3>{{localize "master-module.planarEffects.outlands.title"}}</h3>
@@ -284,5 +378,6 @@
                 <i class="fa-solid fa-shield-heart" aria-hidden="true"></i> {{localize "master-module.planarEffects.grantAcheron"}}
             </button>
         </section>
+        {{else}}<p>{{localize "master-module.planarEffects.atlas.modern"}} — {{localize "master-module.planarEffects.hadesModes.off"}}</p>{{/if}}
     {{/if}}
 </section>

@@ -104,6 +104,7 @@ export function registerAbyss(onTurnEnd) {
     const pending = new Set();
     const processed = new WeakSet();
     const onRoll = message => {
+        if (sceneEffects(game.scenes.get(message.speaker?.scene) ?? game.scenes.active).modernRules === false) return;
         if ((game.users.activeGM ?? message.author) !== game.user || processed.has(message)) return;
         const rolls = (message.rolls ?? []).filter(roll =>
             rollTypes.has(message.type) || rollTypes.has(roll.options?.["midi-qol"]?.rollType));
@@ -132,6 +133,7 @@ export function registerAbyss(onTurnEnd) {
         if (game.users.activeGM !== game.user || !prior?.combatantId || !current
             || prior.round < 1 || prior.turn == null || current.turn == null
             || current.round < prior.round || (current.round === prior.round && current.turn <= prior.turn)) return;
+        if (sceneEffects(combat.scene).modernRules === false) return;
         const actor = combat.combatants.get(prior.combatantId)?.actor;
         const effect = actor && planarEffect(actor, "abyss");
         const state = effectState(effect);

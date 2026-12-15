@@ -147,7 +147,7 @@ export function registerArcadiaLighting() {
         if (worldScope() && "active" in changes) refreshWorld();
         const delta = changes?.flags?.[C.ID]?.[flag];
         if (!delta && !["width", "height", "padding"].some(key => key in changes)) return;
-        if (!delta || ["outerPlane", "arcadiaLighting", "arcadiaLightView", "arcadiaLightClock", "arcadiaLightAnchor",
+        if (!delta || ["modernRules", "outerPlane", "arcadiaLighting", "arcadiaLightView", "arcadiaLightClock", "arcadiaLightAnchor",
             "arcadiaLightMinute", "resetId"].some(key => key in delta)) {
             schedule([scene]);
             if (viewedScene()?.id === scene.id) refreshLight();

@@ -16,6 +16,13 @@ export function viewedScene() {
 }
 
 export function sceneEffects(scene = viewedScene()) {
+    const state = planarSettings(scene);
+    if (state.modernRules !== false) return state;
+    // Keep the selected destination and settings stored while suspending 5e triggers.
+    return {modernRules: false, resetId: state.resetId, visitId: state.visitId, celestiaOff: true};
+}
+
+export function planarSettings(scene = viewedScene()) {
     const stored = scene?.getFlag(C.ID, flag) ?? {};
     if (!scene || !worldScope()) return stored;
     const world = scene.id === game.scenes?.active?.id ? game.settings.get(C.ID, worldRulesKey) : undefined;
@@ -56,6 +63,7 @@ export function planeMode(plane, state, now = Date.now()) {
     const startRealClock = arcadia && arcadiaLightingMode(state) === "modern" && state.arcadiaLightClock !== "world";
     return {
         outerPlane: plane,
+        gravityOverride: "default",
         heroicRest: plane === "ysgard",
         mechanus: plane === "mechanus",
         bloodlust: plane === "acheron",
@@ -76,7 +84,7 @@ export function planeMode(plane, state, now = Date.now()) {
 
 export async function activatePlane(scene, plane) {
     if (!canEditScene(scene) || !isDnd5e()) return;
-    const state = sceneEffects(scene);
+    const state = planarSettings(scene);
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
         visitId: globalThis.foundry?.utils?.randomID?.() ?? crypto.randomUUID(),

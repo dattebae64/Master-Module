@@ -23,7 +23,7 @@ export function limboDC(action, choice) {
 export const limboMoveDistance = (total, dc) => total < dc ? 0 : 5 + total - dc;
 
 export function canUseLimbo(scene = viewedScene()) {
-    return Boolean(scene && isDnd5e() && foundry.documents?.modifyBatch
+    return Boolean(scene && sceneEffects(scene).modernRules !== false && isDnd5e() && foundry.documents?.modifyBatch
         && ((game.user.isGM && !worldScope()) || sceneEffects(scene).outerPlane === "limbo"));
 }
 

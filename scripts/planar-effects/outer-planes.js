@@ -1,4 +1,4 @@
-import {Constants as C, localize} from "../requests/constants.js";
+import {Constants as C} from "../requests/constants.js";
 import {abyssLocation, abyssOutcome, canBeCorrupted, clearAbyss, registerAbyss, trackAbyss} from "./abyss.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
 import {syncArcadiaVitality} from "./arcadia.js";
@@ -16,7 +16,7 @@ import {
     lesserRestoration, migrateArboreaLonging, planarEffect, removePlanarExhaustion, startExistingBytopiaTimer,
     syncCelestiaBless, trackExhaustionRecovery, trackPlanarAlignment
 } from "./outer-effects.js";
-import {canEditScene, flag, format, isDnd5e, label, report, rollMode, rollsKey, rulesChanged, sceneEffects, setSceneEffect, viewedScene, worldRulesKey, worldScope} from "./state.js";
+import {planarSettings, canEditScene, flag, format, isDnd5e, label, report, rollMode, rollsKey, rulesChanged, sceneEffects, setSceneEffect, viewedScene, worldRulesKey, worldScope} from "./state.js";
 
 const requestHandler = `${C.ID}.outerPlanes`;
 export const resetWorldKey = "planarEffectsReset";
@@ -71,12 +71,11 @@ export function outerPlanesAvailable() {
 }
 
 export function outerPlaneOptions(scene) {
-    const translationKeys = {"mount-celestia": "celestia", "nine-hells": "nineHells"};
+    const selected = planarSettings(scene).outerPlane;
     return Object.entries(planeGroups).map(([group, ids]) => ({
-        label: text(group),
+        label: ["core", "inner", "energy", "borders"].includes(group) ? label("atlas." + group) : text(group),
         planes: ids.map(id => ({
-            id, name: ["elysium", "pandemonium"].includes(id) ? text(id) : localize(`colorPresets.names.${translationKeys[id] ?? id}`),
-            selected: planeOf(scene) === id
+            id, name: label("atlas.names." + id), selected: selected === id
         }))
     }));
 }
@@ -279,6 +278,7 @@ export function currentPlanarRequest(data) {
     if (!scene) return false;
     const state = sceneEffects(scene);
     if ((data.resetId ?? null) !== (state.resetId ?? null)) return false;
+    if (state.modernRules === false) return false;
     if (!visitSaves.has(data.kind)) return true;
     if (data.visitId !== undefined) return data.visitId === (state.visitId ?? null) && data.plane === (state.outerPlane ?? "");
     // Cards made before visit IDs were introduced.
@@ -461,7 +461,7 @@ export async function dispelSelected() {
 
 const resetSceneFlags = {
     heroicRest: false,
-    outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
+    classicRules: false, modernRules: true, alignmentRules: true, dissonanceRules: true, outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
     arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null,
     arcadiaLighting: null, arboreaLighting: null, arcadiaLightClock: null, arcadiaLightMinute: null, arcadiaLightAnchor: null,
@@ -547,6 +547,7 @@ function restLocation(actor) {
 async function longRest(actor, config) {
     if (config.type !== "long" || !isCreature(actor) || !canUpdate(actor)) return;
     const scene = restLocation(actor);
+    if (scene && sceneEffects(scene).modernRules === false) return;
     const recipient = game.user.isGM ? ownerRecipient(actor) : game.user;
     const pairs = [{actor, user: recipient}];
     if (mayRepeatBeastSave(actor)) await postSaves("beastRecovery", pairs, scene);
@@ -562,7 +563,9 @@ async function longRest(actor, config) {
     }
     const plane = planeOf(scene);
     if (sceneEffects(scene).hadesTransformation && !hasLarvaForm(actor)) await postSaves("hadesTransformation", pairs, scene);
-    if (eligible("dissonance", actor, scene)) await postSaves("dissonance", pairs, scene);
+    if (sceneEffects(scene).dissonanceRules !== false && eligible("dissonance", actor, scene)) {
+        await postSaves("dissonance", pairs, scene);
+    }
     if (plane === "bytopia" && eligible("bytopia", actor, scene)) await postSaves("bytopia", pairs, scene);
     if (plane === "nine-hells" && eligible("nineHells", actor, scene)) await postSaves("nineHells", pairs, scene);
     if (plane === "mechanus" && eligible("mechanusOrder", actor, scene)) await postSaves("mechanusOrder", pairs, scene);
@@ -653,6 +656,7 @@ async function maintainActor(actor, active, now, timersOnly, updatedScene, limbo
         if (!effect) continue;
         const state = effectState(effect);
         const scene = visitorScene(actor, state, active);
+        if (scene && sceneEffects(scene).modernRules === false) continue;
         const inside = alignmentLocation(scene, state);
         const updates = trackPlanarAlignment(actor, effect, inside, now, {sceneId: scene?.id});
         if (updates.length) await commitPlanarUpdates(updates);
@@ -661,7 +665,9 @@ async function maintainActor(actor, active, now, timersOnly, updatedScene, limbo
     const corruption = planarEffect(actor, "abyss");
     if (corruption) {
         const scene = visitorScene(actor, effectState(corruption), active);
-        await commitPlanarUpdates(trackAbyss(actor, corruption, abyssLocation(scene), now, {sceneId: scene?.id}));
+        if (!scene || sceneEffects(scene).modernRules !== false) {
+            await commitPlanarUpdates(trackAbyss(actor, corruption, abyssLocation(scene), now, {sceneId: scene?.id}));
+        }
     }
     await commitPlanarUpdates(syncStabilizationLight(actor, now, limboChanged));
     if (timersOnly) return;
@@ -786,7 +792,7 @@ export function registerOuterPlanes() {
     Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        const rulesChanged = ["celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
+        const rulesChanged = ["modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
             foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
         if ("active" in changes || plane !== undefined || rulesChanged) maintain({scene});
     });

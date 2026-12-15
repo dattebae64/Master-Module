@@ -41,7 +41,7 @@ export function opposingTokens(source, target) {
 }
 
 export async function grantAcheron() {
-    if (!isDnd5e()) return;
+    if (!isDnd5e() || sceneEffects().modernRules === false) return;
     const selected = globalThis.canvas?.tokens?.controlled ?? [];
     const actor = selected.length === 1 ? selected[0].document.actor : !selected.length ? game.user.character : null;
     if (!await rewardBloodlust(actor)) ui.notifications.warn(label("acheronTarget"));

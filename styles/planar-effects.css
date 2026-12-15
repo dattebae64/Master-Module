@@ -332,3 +332,35 @@ html.mm-planar-hades-interface { filter: grayscale(1); }
 .mm-mechanus-dice > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-block: 4px; }
 .mm-mechanus-dice .dice-rolls { display: inline-flex; flex-wrap: wrap; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .mm-mechanus-dice .roll { padding: 1px 5px; border: 1px solid currentColor; border-radius: 4px; font-variant-numeric: tabular-nums; }
+
+.master-planar-effects .pe-editions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 6px 10px;
+  border-block: 1px solid var(--pe-line);
+}
+.master-planar-effects :is(.pe-editions, .pe-atlas) label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.master-planar-effects .pe-editions label:has(:checked) { font-weight: 650; }
+.master-planar-effects .pe-atlas dl {
+  inline-size: 100%;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 5px;
+}
+.master-planar-effects .pe-atlas dl div {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--pe-surface);
+}
+.master-planar-effects .pe-atlas dt { font-size: .86em; }
+.master-planar-effects .pe-atlas dd { margin: 2px 0 0; font-weight: 650; }
+.master-planar-effects .pe-atlas input[type=number] { width: 5em; }
+.master-planar-effects .pe-activate { margin: 8px 12px; }

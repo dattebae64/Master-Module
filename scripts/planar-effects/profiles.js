@@ -1,0 +1,47 @@
+// 3.x traits and table aids. Regional profiles describe elemental borders.
+function profile(layers, gravity, alignment, morph, time, actions) {
+    return {layers, gravity, alignment, morph, time, actions: actions ? actions.split(",") : []};
+}
+
+export const profiles = {
+    "material": profile(1, "normal", "neutral", "normal", "ordinary", ""),
+    "astral": profile(1, "subjective", "neutral", "normal", "ageless", ""),
+    "ethereal": profile(1, "none", "neutral", "normal", "ordinary", ""),
+    "shadowfell": profile(1, "normal", "neutral", "magical", "ordinary", "impeded"),
+    "feywild": profile(1, "normal", "neutral", "magical", "erratic", ""),
+    "air": profile(1, "subjective", "neutral", "normal", "ordinary", "impeded"),
+    "earth": profile(1, "normal", "neutral", "normal", "ordinary", "impeded"),
+    "fire": profile(1, "normal", "neutral", "normal", "ordinary", "fire,impeded"),
+    "water": profile(1, "subjective", "neutral", "normal", "ordinary", "water,impeded"),
+    "positive": profile(1, "subjective", "neutral", "normal", "ordinary", "glare,overload,fade,impeded,heal2,heal5"),
+    "negative": profile(1, "subjective", "neutral", "normal", "ordinary", "drain,decay,impeded"),
+    "mount-celestia": profile(7, "normal", "lg", "divine", "ordinary", ""),
+    "bytopia": profile(2, "facing", "ng", "divine", "ordinary", ""),
+    "elysium": profile(4, "normal", "G", "divine", "ordinary", "entrapped"),
+    "beastlands": profile(3, "normal", "ng", "divine", "ordinary", ""),
+    "arborea": profile(3, "normal", "cg", "divine", "ordinary", ""),
+    "ysgard": profile(3, "local", "cn", "divine", "ordinary", "heal2"),
+    "limbo": profile("many", "subjective", "C", "chaos", "ordinary", "wild,shaping,mixture"),
+    "pandemonium": profile(4, "local", "cn", "divine", "ordinary", ""),
+    "abyss": profile("many", "variable", "ce", "divine", "variable", ""),
+    "carceri": profile(6, "local", "ne", "divine", "ordinary", ""),
+    "hades": profile(3, "normal", "E", "divine", "ordinary", "entrapped"),
+    "gehenna": profile(4, "normal", "ne", "divine", "ordinary", "slope"),
+    "nine-hells": profile(9, "normal", "le", "divine", "ordinary", ""),
+    "acheron": profile(4, "local", "ln", "divine", "ordinary", ""),
+    "mechanus": profile(1, "local", "L", "divine", "ordinary", ""),
+    "arcadia": profile(2, "normal", "ln", "divine", "ordinary", ""),
+    "outlands": profile(1, "normal", "neutral", "divine", "ordinary", ""),
+    "ash-smoke": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "ice": profile("region", "variable", "neutral", "normal", "ordinary", "slope"),
+    "magma": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "ooze": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "lightning": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "radiance": profile("region", "variable", "neutral", "normal", "ordinary", "glare"),
+    "minerals": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "steam": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "dust": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "vacuum": profile("region", "none", "neutral", "normal", "ordinary", ""),
+    "quasi-ash": profile("region", "variable", "neutral", "normal", "ordinary", ""),
+    "salt": profile("region", "variable", "neutral", "normal", "ordinary", "")
+};

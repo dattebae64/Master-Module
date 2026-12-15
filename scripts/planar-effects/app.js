@@ -20,8 +20,10 @@ import {
 import {
     activatePlane, canEditScene, flag, hadesModes, hasRestVariants, isDnd5e, label, report,
     registerPlanarSettings, restBeforeKey, restoreLegacyHeroicRest, rollMode, rollsKey, rulesChanged,
-    sceneEffects, scopeKey, setSceneEffect, setSceneEffects, viewedScene, worldScope
+    planarSettings, sceneEffects, scopeKey, setSceneEffect, setSceneEffects, viewedScene, worldScope
 } from "./state.js";
+import {planeGroups} from "./alignments.js";
+import {atlasContext, applyTraits, gravities, rollTrait} from "./atlas.js";
 import {reviveYsgard} from "./ysgard.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
@@ -77,6 +79,13 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         window: {title, icon, resizable: true},
         actions: {
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
+            rollTrait(_event, button) {
+                for (const input of this.element.querySelectorAll(".pe-atlas input[type=number]")) {
+                    if (!input.reportValidity()) return;
+                }
+                return this.perform(() => rollTrait(this.element, button));
+            },
+            chooseCurrent(_event, button) { return this.choosePlane(button.dataset.plane); },
             sceneRules() { return this.browse(); },
             heroicRest() { return this.performSceneEffect("heroicRest", !sceneEffects().heroicRest); },
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
@@ -165,6 +174,8 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         const dnd5e = isDnd5e();
         const isGM = game.user.isGM;
         const outerPlanes = dnd5e && isGM && outerPlanesAvailable();
+        const settings = planarSettings(scene);
+        const modern = settings.modernRules !== false;
         const sceneOptions = isGM && outerPlaneOptions(scene);
         const outlands = dnd5e && outlandsContext(scene);
         const directory = isGM && [
@@ -187,6 +198,11 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             : state.arcadiaPausedMinute ?? 360);
         const phase = modernArcadiaPhase(state);
         return {
+            classic: settings.classicRules === true, modern,
+            alignmentEnabled: settings.alignmentRules !== false,
+            dissonanceEnabled: settings.dissonanceRules !== false,
+            showDissonance: plane && plane === current && [...planeGroups.upper, ...planeGroups.lower].includes(plane.id),
+            home: !this.rulePlane, atlas: dnd5e && atlasContext(plane?.id, settings),
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
             worldScope: worldScope(), heroicRest: Boolean(state.heroicRest),
             hasRestVariants: hasRestVariants() && canEditScene(scene), mechanus: Boolean(averageDamageEnabled(scene)),
@@ -197,13 +213,15 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             outerPlanes, sceneOptions, directory, outlands,
             returnToScene: current && current !== plane,
             pane: plane && {
+                hasDetails: Boolean(card || dndPlanes.has(plane.id)),
+                canActivate: dnd5e && plane.id !== "general" && plane !== current && canEditScene(scene),
                 id: plane.id, name: plane.name, onScene: plane === current,
                 automaticRolls: rollMode(plane.id) === "automatic",
                 image: plane.id !== "general" && planeImage(plane.id),
                 topic: plane.id === "general" && label("outer.dissonance"),
                 hint: card && label(`outer.${card.key}Hint`), actions,
                 timers: outerPlanes && planarVisitTimers(plane.id),
-                details: label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n"),
+                details: card || dndPlanes.has(plane.id) ? label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n") : [],
                 detailsOpen: this.expandedDetails.has(plane.id),
                 arcadiaModern: arcadiaLightingMode(state) === "modern",
                 arcadiaWhole: (state.arcadiaLightView ?? state.arboreaLightView) === "whole",
@@ -242,14 +260,17 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             if (hadesModes.includes(mode)) this.performSceneEffect("hades", mode).catch(report);
         });
         this.element.querySelector("select[name='outerPlane']")?.addEventListener("change", event => {
-            const plane = event.target.value;
-            const scene = viewedScene();
-            if (isOuterPlane(plane)) this.perform(async () => {
-                await this.pausedSeek;
-                await activatePlane(scene, plane);
-                this.arcadiaDraft = undefined;
-                this.rulePlane = undefined;
-            }).catch(report);
+            this.choosePlane(event.target.value).catch(report);
+        });
+        this.element.querySelector('[name="gravityOverride"]')?.addEventListener("change", event => {
+            const value = event.target.value;
+            if (gravities.includes(value)) this.performSceneEffect("gravityOverride", value).catch(report);
+        });
+        this.element.querySelectorAll("[data-edition]").forEach(input => {
+            input.addEventListener("change", () => {
+                const key = input.dataset.edition;
+                if (["modernRules", "classicRules", "alignmentRules", "dissonanceRules"].includes(key)) this.performSceneEffect(key, input.checked).catch(report);
+            });
         });
         this.element.querySelector('[name="planarScope"]')?.addEventListener("change", event => {
             const scope = event.target.value;
@@ -328,6 +349,17 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         clearInterval(this.timer);
         if (PlanarEffectsApp.#openApp === this) PlanarEffectsApp.#openApp = undefined;
         super._onClose(options);
+    }
+
+    async choosePlane(plane) {
+        const scene = viewedScene();
+        if (!isOuterPlane(plane) || !canEditScene(scene)) return;
+        return this.perform(async () => {
+            await this.pausedSeek;
+            await activatePlane(scene, plane);
+            this.arcadiaDraft = undefined;
+            this.rulePlane = undefined;
+        });
     }
 
     async browse(plane) {
@@ -458,6 +490,8 @@ onComponentSetup("planarEffects", () => {
         Hooks.once("ready", () => restoreLegacyHeroicRest().catch(report));
         Hooks.on("userConnected", () => restoreLegacyHeroicRest().catch(report));
         registerArcadiaLighting();
+        Hooks.on("dnd5e.preRollAbilityCheck", applyTraits);
+        Hooks.on("dnd5e.preRollAttack", applyTraits);
         registerMechanus();
         registerBloodlust();
         registerOuterPlanes();

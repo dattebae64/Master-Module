@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {planeGroups} from "../scripts/planar-effects/alignments.js";
 import {profiles} from "../scripts/planar-effects/profiles.js";
-import {alignmentPenalty, applyTraits, atlasContext, rollTrait} from "../scripts/planar-effects/atlas.js";
+import {gravityFor, applyTraits, atlasContext, rollTrait} from "../scripts/planar-effects/atlas.js";
 import {sceneEffects, planarSettings} from "../scripts/planar-effects/state.js";
 
 const read = file => JSON.parse(readFileSync(new URL("../" + file, import.meta.url), "utf8"));
@@ -29,13 +29,20 @@ test("every portal has one selectable profile with both translations and named a
     }
 });
 
-test("planar penalties distinguish opposite and mismatched axes", () => {
-    assert.equal(alignmentPenalty("lg", "ce", "cha"), -4);
-    assert.equal(alignmentPenalty("lg", "ne", "cha"), -2);
-    assert.equal(alignmentPenalty("lg", "ce", "wis"), 0);
-    assert.equal(alignmentPenalty("L", "ln", "int"), 0);
-    assert.equal(alignmentPenalty("G", "tn", "wis"), -2);
-    assert.equal(alignmentPenalty("G", undefined, "cha"), 0);
+test("gravity resolves one edition and applies only current layer and local overrides", () => {
+    const state = {outerPlane: "earth", classicRules: true};
+    assert.equal(gravityFor("earth", state), "unspecified");
+    state.gravityOverride = "3e";
+    assert.equal(gravityFor("earth", state), "heavy");
+    assert.equal(gravityFor("earth", {...state, classicRules: false}), "off");
+    assert.equal(gravityFor("earth", {...state, gravityOverride: "off"}), "off");
+    state.outerPlane = "pandemonium";
+    for (const [layerId, expected] of [["pandemonium.2","objective"],["pandemonium.3","normal"],["pandemonium.2","objective"]]) {
+        assert.equal(gravityFor(state.outerPlane, {...state, layerId}), expected);
+    }
+    Object.assign(state, {outerPlane: "carceri", layerId: "carceri.1", layerEffects: ["void"]});
+    assert.equal(gravityFor("carceri", {...state, orbDistance: 100}), "normal");
+    assert.equal(gravityFor("carceri", {...state, orbDistance: 101}), "none");
 });
 
 test("world traits only affect active scene tokens, independent of stored 5e switches", () => {
@@ -53,8 +60,9 @@ test("world traits only affect active scene tokens, independent of stored 5e swi
     assert.equal(planarSettings(other).outerPlane, undefined);
     const config = {subject: actor, ability: "wis", rolls: [{}]};
     applyTraits(config);
-    assert.match(config.rolls[0].parts[0], /^-2/);
-    world.alignmentRules = false;
+    assert.equal(config.rolls[0].parts, undefined);
+    world.outerPlane = "earth";
+    config.skill = "ath";
     config.rolls = [{}];
     applyTraits(config);
     assert.equal(config.rolls[0].parts, undefined);
@@ -120,4 +128,77 @@ test("layer and border references resolve, Abyss choices stay local to the plane
     assert.equal(layerEnabled({...state, classicRules: false}, "fire"), false);
     assert.equal(layerEnabled({...state, physicalRules: false}, "cold"), false);
     assert.equal(layerEnabled({...state, outerPlane: "bytopia"}, "fire"), false);
+});
+
+test("Earth uses whole attack penalty, contextual checks and d10 falling dice without rewriting items", async () => {
+    const {prepareRange} = await import("../scripts/planar-effects/physics.js");
+    const state = {outerPlane: "earth", classicRules: true, gravityOverride: "3e"};
+    const effect = {getFlag: () => ({kind: "gravity", gravity: "heavy"})};
+    const actor = {type: "npc", uuid: "Actor.x", system: {}, effects: [effect]};
+    const scene = {id: "earth", tokens: [{actor}], getFlag: () => state, canUserModify: () => true};
+    globalThis.canvas = {scene, tokens: {controlled: [{actor}]}};
+    globalThis.game = {user: {isGM: true}, i18n: {localize: key => key}};
+    for (const [hook, skill] of [["initiativeDialog"], ["abilityCheck","ste"], ["abilityCheck","ath"], ["attack"]]) {
+        const config = {subject: actor, hookNames: [hook], skill, rolls: [{parts: []}]};
+        applyTraits(config);
+        applyTraits(config);
+        assert.deepEqual(config.rolls[0].parts, hook === "attack" ? ["-2[master-module.planarEffects.atlas.gravity]"] : []);
+    }
+    const source = {range: {value: 80, long: 320, reach: 5}, weight: 80};
+    const item = {actor, type: "weapon", system: structuredClone(source), _source: {system: source}};
+    prepareRange(item);
+    prepareRange(item);
+    assert.deepEqual(item.system.range, {value: 40, long: 160, reach: 5});
+    assert.equal(source.range.value, 80);
+    item.type = "spell";
+    item.system = structuredClone(source);
+    prepareRange(item);
+    assert.deepEqual(item.system, source);
+    item.type = "weapon";
+    prepareRange(item);
+    actor.effects = [];
+    prepareRange(item);
+    assert.deepEqual(item.system, source);
+    const sent = [];
+    globalThis.CONFIG = {ChatMessage: {documentClass: {getSpeaker: () => ({})}}};
+    globalThis.foundry = {dice: {Roll: class {
+        constructor(formula) { this.formula = formula; }
+        async toMessage() { sent.push(this.formula); }
+    }}};
+    await rollTrait({querySelector: () => ({valueAsNumber: 30})}, {dataset: {profile: "earth", trait: "fall"}});
+    assert.deepEqual(sent, ["3d10"]);
+});
+
+test("Phlegethon scales token and stationary light only while enabled, without touching vision", async () => {
+    const {registerPhysics} = await import("../scripts/planar-effects/physics.js");
+    const state = {outerPlane: "pandemonium", classicRules: true, layerEffects: ["dim"]};
+    const data = {dim: 40, bright: 20, vision: 60, intensity: 1};
+    const fixture = () => class {
+        document = {parent: {getFlag: () => state}};
+        _getLightSourceData() { return data; }
+    };
+    globalThis.CONFIG = {Token: {objectClass: fixture()}, AmbientLight: {objectClass: fixture()}};
+    globalThis.game = {modules: new Map()};
+    globalThis.Hooks = {on() {}};
+    registerPhysics();
+    for (const {objectClass: Light} of Object.values(CONFIG)) {
+        const light = new Light();
+        for (const [layerId, dim] of [["pandemonium.2", 40], ["pandemonium.3", 20], ["pandemonium.2", 40]]) {
+            state.layerId = layerId;
+            assert.deepEqual(light._getLightSourceData(), {...data, dim, bright: dim / 2});
+            assert.equal(data.dim, 40);
+        }
+    }
+});
+
+test("Mechanus excludes unrelated damage and Thanatos exposure ends outside its layer", async () => {
+    const {attackOrSpell} = await import("../scripts/planar-effects/mechanus.js");
+    const {layerEnabled} = await import("../scripts/planar-effects/layers.js");
+    assert.equal(attackOrSpell({type: "attack"}), true);
+    assert.equal(attackOrSpell({type: "save", item: {type: "spell"}}), true);
+    assert.equal(attackOrSpell({type: "damage"}), false);
+    assert.equal(attackOrSpell(undefined), false);
+    const state = {classicRules: true, outerPlane: "abyss", layerId: "abyss.113", layerEffects: ["negMinor"]};
+    assert.equal(layerEnabled(state, "negMinor"), true);
+    assert.equal(layerEnabled({...state, layerId: "abyss.1"}, "negMinor"), false);
 });

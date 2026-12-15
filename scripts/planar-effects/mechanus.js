@@ -88,9 +88,15 @@ function isHealing(message, config) {
     return message?.data?.type === "healing" || message?.["data.type"] === "healing" || config.subject?.type === "heal";
 }
 
+export function attackOrSpell(subject) {
+    return subject?.type === "attack" || subject?.item?.type === "spell" || subject?.type === "spell"
+        || ["mwak", "rwak", "msak", "rsak"].includes(subject?.actionType);
+}
+
 function applyAverage(roll) {
     const context = rollContexts.get(roll);
-    const scene = context?.scene ?? viewedScene();
+    if (!context?.eligible) return;
+    const scene = context.scene;
     if (averageDamageEnabled(scene) && !context?.healing && roll.options.rollType !== "healing"
         && !Object.hasOwn(CONFIG.DND5E.healingTypes, roll.options.type)
         && !roll._evaluated && !roll.isDeterministic) {
@@ -198,7 +204,7 @@ function renderAverageDice(message, html) {
 export function registerMechanus() {
     Hooks.on("renderChatMessageHTML", renderAverageDice);
     Hooks.on("dnd5e.preRollDamageV2", (config, _dialog, message) => {
-        if (!averageDamageEnabled(damageScene(config, message)) || isHealing(message, config)) return;
+        if (!attackOrSpell(config.subject) || !averageDamageEnabled(damageScene(config, message)) || isHealing(message, config)) return;
         if (config.critical) config.critical.powerfulCritical = false;
         for (const roll of config.rolls ?? []) {
             if (roll.options?.critical) roll.options.critical.powerfulCritical = false;
@@ -207,7 +213,7 @@ export function registerMechanus() {
     Hooks.on("dnd5e.postRollConfiguration", (rolls, config, _dialog, message) => {
         for (const roll of rolls) {
             if (roll instanceof CONFIG.Dice.DamageRoll) {
-                rollContexts.set(roll, {scene: damageScene(config, message), healing: isHealing(message, config)});
+                rollContexts.set(roll, {eligible: attackOrSpell(config.subject), scene: damageScene(config, message), healing: isHealing(message, config)});
                 // Replace the dice in the configured damage roll even if a module handles its evaluation.
                 applyAverage(roll);
             }

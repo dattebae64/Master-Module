@@ -1,4 +1,5 @@
-import {layerContext, layerOptions, toggleLayer, rollLayer} from "./layers.js";
+import {registerPhysics} from "./physics.js";
+import {layerContext, layerOptions, selectGravity, toggleLayer, rollLayer} from "./layers.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
@@ -203,11 +204,12 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         return {
             physical: settings.physicalRules !== false, showLaws: Boolean(settings.showLaws),
             classic: settings.classicRules === true, modern,
-            alignmentEnabled: settings.alignmentRules !== false,
+            generalAutomatic: rollMode("general") === "automatic",
+            catalogPlane: plane?.id, model: settings.gravityOverride,
             dissonanceEnabled: settings.dissonanceRules !== false,
             showDissonance: plane && plane === current && [...planeGroups.upper, ...planeGroups.lower].includes(plane.id),
             layer: plane && layerContext(plane.id, settings),
-            home: !this.rulePlane, atlas: dnd5e && atlasContext(plane?.id, settings),
+            home: dnd5e && !this.rulePlane, atlas: dnd5e && atlasContext(plane?.id, settings),
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
             worldScope: worldScope(), heroicRest: Boolean(state.heroicRest),
             hasRestVariants: hasRestVariants() && canEditScene(scene), mechanus: Boolean(averageDamageEnabled(scene)),
@@ -269,7 +271,14 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         });
         this.element.querySelector('[name="gravityOverride"]')?.addEventListener("change", event => {
             const value = event.target.value;
-            if (gravities.includes(value)) this.performSceneEffect("gravityOverride", value).catch(report);
+            const scene = viewedScene();
+            const state = planarSettings(scene);
+            if (!gravities.includes(value) || !canEditScene(scene) || context.pane.id !== state.outerPlane) return;
+            this.perform(() => setSceneEffects(scene, selectGravity(state, value))).catch(report);
+        });
+        this.element.querySelector('[name="orbDistance"]')?.addEventListener("change", event => {
+            const distance = event.target.valueAsNumber;
+            if (Number.isFinite(distance) && distance >= 0) this.performSceneEffect("orbDistance", distance).catch(report);
         });
         this.element.querySelector('[name="etherealRegion"]')?.addEventListener("change", event => {
             this.performSceneEffect("etherealRegion", event.target.value).catch(report);
@@ -279,7 +288,8 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const layerId = event.target.value;
             const id = planarSettings(scene).outerPlane;
             if (!canEditScene(scene) || context.pane.id !== id || (layerId && !layerOptions(id).some(row => row.id === layerId))) return;
-            this.perform(() => setSceneEffects(scene, {layerId, layerEffects: [], gravityOverride: "default"})).catch(report);
+            this.perform(() => setSceneEffects(scene, {layerId, orbDistance: 0, layerEffects: [],
+                gravityOverride: ["3e", "5e14", "off"].includes(context.model) ? context.model : "default"})).catch(report);
         });
         for (const input of this.element.querySelectorAll("[data-layer-effect]")) {
             input.addEventListener("change", () => {
@@ -306,12 +316,12 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 this.rulePlane = undefined;
             }).catch(report);
         });
-        this.element.querySelector('[name="planarRollMode"]')?.addEventListener("change", event => {
+        this.element.querySelectorAll('[name="planarRollMode"], [name="generalRollMode"]').forEach(input => input.addEventListener("change", event => {
             const mode = event.target.value;
-            const plane = context.pane?.id;
+            const plane = input.name === "generalRollMode" ? "general" : context.pane?.id;
             if (!game.user.isGM || !plane || !["manual", "automatic"].includes(mode)) return;
             this.perform(() => game.settings.set(C.ID, rollsKey, {...game.settings.get(C.ID, rollsKey), [plane]: mode})).catch(report);
-        });
+        }));
         this.element.querySelector("select[name='rulePlane']")?.addEventListener("change", event => {
             this.browse(event.target.value).catch(report);
         });
@@ -517,6 +527,8 @@ onComponentSetup("planarEffects", () => {
         registerArcadiaLighting();
         Hooks.on("dnd5e.preRollAbilityCheck", applyTraits);
         Hooks.on("dnd5e.preRollAttack", applyTraits);
+        Hooks.on("dnd5e.preRollAttackV2", applyTraits);
+        registerPhysics();
         registerMechanus();
         registerBloodlust();
         registerOuterPlanes();

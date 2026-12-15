@@ -63,7 +63,7 @@ export function planeMode(plane, state, now = Date.now()) {
     const startRealClock = arcadia && arcadiaLightingMode(state) === "modern" && state.arcadiaLightClock !== "world";
     return {
         outerPlane: plane,
-        layerId: "", layerEffects: [], gravityOverride: "default", etherealRegion: "border",
+        layerId: "", orbDistance: 0, layerEffects: [], gravityOverride: "default", etherealRegion: "border",
         heroicRest: plane === "ysgard",
         mechanus: plane === "mechanus",
         bloodlust: plane === "acheron",
@@ -85,6 +85,7 @@ export function planeMode(plane, state, now = Date.now()) {
 export async function activatePlane(scene, plane) {
     if (!canEditScene(scene) || !isDnd5e()) return;
     const state = planarSettings(scene);
+    if (plane && plane === state.outerPlane) return;
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
         visitId: globalThis.foundry?.utils?.randomID?.() ?? crypto.randomUUID(),

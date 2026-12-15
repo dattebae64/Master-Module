@@ -1,4 +1,4 @@
-// Layer IDs retain their source numbering.
+// Layers v2. Keep the original layer IDs in scene flags.
 export const layers = {
     "bytopia": [
         {
@@ -10,7 +10,10 @@ export const layers = {
             "references": [
                 "flip"
             ],
-            "source": "M3 ch.7 / Dothion"
+            "source": "M3 ch.7 / Dothion",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "bytopia.2",
@@ -22,7 +25,10 @@ export const layers = {
                 "flip",
                 "wind"
             ],
-            "source": "M3 ch.7 / Shurrock"
+            "source": "M3 ch.7 / Shurrock",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "elysium": [
@@ -33,7 +39,10 @@ export const layers = {
             "en": "Amoria",
             "physical": "Умеренные луга вдоль Океануса. Отсюда река уходит в Звериные Земли.",
             "references": [],
-            "source": "M3 ch.7 / Amoria"
+            "source": "M3 ch.7 / Amoria",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "elysium.2",
@@ -44,7 +53,10 @@ export const layers = {
             "references": [
                 "water"
             ],
-            "source": "M3 ch.7 / Eronia"
+            "source": "M3 ch.7 / Eronia",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "elysium.3",
@@ -56,7 +68,10 @@ export const layers = {
                 "fog",
                 "water"
             ],
-            "source": "M3 ch.7 / Belierin"
+            "source": "M3 ch.7 / Belierin",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "elysium.4",
@@ -67,7 +82,10 @@ export const layers = {
             "references": [
                 "water"
             ],
-            "source": "M3 ch.7 / Thalasia"
+            "source": "M3 ch.7 / Thalasia",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "beastlands": [
@@ -76,11 +94,14 @@ export const layers = {
             "number": 1,
             "name": "Кригала",
             "en": "Krigala",
-            "physical": "Вечный день. Солнце стоит высоко; под пологом леса остаётся тень.",
+            "physical": "Вечный послеполуденный свет. Под пологом леса может быть тень.",
             "references": [
                 "day"
             ],
-            "source": "M3 ch.7 / Krigala"
+            "source": "M3 ch.7 / Krigala",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "beastlands.2",
@@ -91,7 +112,10 @@ export const layers = {
             "references": [
                 "twilight"
             ],
-            "source": "M3 ch.7 / Brux"
+            "source": "M3 ch.7 / Brux",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "beastlands.3",
@@ -102,7 +126,10 @@ export const layers = {
             "references": [
                 "night"
             ],
-            "source": "M3 ch.7 / Karasuthra"
+            "source": "M3 ch.7 / Karasuthra",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "arborea": [
@@ -113,7 +140,10 @@ export const layers = {
             "en": "Arvandor",
             "physical": "Лесистые горы и долины. Название Олимп также встречается в традиции этого слоя; не создавать отдельный четвёртый слой.",
             "references": [],
-            "source": "M3 ch.7 / Arvandor"
+            "source": "M3 ch.7 / Arvandor",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "arborea.2",
@@ -124,7 +154,10 @@ export const layers = {
             "references": [
                 "water"
             ],
-            "source": "M3 ch.7 / Aquallor"
+            "source": "M3 ch.7 / Aquallor",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "arborea.3",
@@ -135,7 +168,10 @@ export const layers = {
             "references": [
                 "fog"
             ],
-            "source": "M3 ch.7 / Mithardir"
+            "source": "M3 ch.7 / Mithardir",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "ysgard": [
@@ -146,7 +182,10 @@ export const layers = {
             "en": "Ysgard",
             "physical": "Обитаемые поверхности дрейфующих земляных глыб. Огонь преимущественно снизу, а не на дорогах поселений.",
             "references": [],
-            "source": "M3 ch.7 / Ysgard"
+            "source": "M3 ch.7 / Ysgard",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "ysgard.2",
@@ -157,7 +196,10 @@ export const layers = {
             "references": [
                 "fire"
             ],
-            "source": "M3 ch.7 / Muspelheim"
+            "source": "M3 ch.7 / Muspelheim",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "ysgard.3",
@@ -166,7 +208,10 @@ export const layers = {
             "en": "Nidavellir",
             "physical": "Подземные ходы, пещеры, кузницы. Темнота зависит от местного освещения; низ не переворачивается из-за подземного положения.",
             "references": [],
-            "source": "M3 ch.7 / Nidavellir"
+            "source": "M3 ch.7 / Nidavellir",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "pandemonium": [
@@ -179,7 +224,10 @@ export const layers = {
             "references": [
                 "wall"
             ],
-            "source": "M3 ch.7 / Pandesmos"
+            "source": "M3 ch.7 / Pandesmos",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "pandemonium.2",
@@ -190,7 +238,10 @@ export const layers = {
             "references": [
                 "wall"
             ],
-            "source": "M3 ch.7 / Cocytus"
+            "source": "M3 ch.7 / Cocytus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "pandemonium.3",
@@ -202,7 +253,10 @@ export const layers = {
                 "floor",
                 "dim"
             ],
-            "source": "M3 ch.7 / Phlegethon"
+            "source": "M3 ch.7 / Phlegethon",
+            "gravityOverride3e": "normal",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "pandemonium.4",
@@ -213,7 +267,10 @@ export const layers = {
             "references": [
                 "wall"
             ],
-            "source": "M3 ch.7 / Agathion"
+            "source": "M3 ch.7 / Agathion",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "carceri": [
@@ -221,12 +278,18 @@ export const layers = {
             "id": "carceri.1",
             "number": 1,
             "name": "Отрис",
-            "en": "Othrys",
+            "en": "Orthrys",
             "physical": "Болота и горы. Соседние сферы особенно близки, но переход между ними всё равно требует движения.",
             "references": [
                 "void"
             ],
-            "source": "M3 ch.7 / Othrys"
+            "source": "M3 ch.7 / Orthrys",
+            "aliases": [
+                "Othrys"
+            ],
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "carceri.2",
@@ -236,9 +299,13 @@ export const layers = {
             "physical": "Едкие заросли и алые равнины. Воздух разъедает плоть именно среди деревьев.",
             "references": [
                 "jungle",
-                "void"
+                "void",
+                "grass"
             ],
-            "source": "M3 ch.7 / Cathrys"
+            "source": "M3 ch.7 / Cathrys",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "carceri.3",
@@ -250,7 +317,10 @@ export const layers = {
                 "sand",
                 "void"
             ],
-            "source": "M3 ch.7 / Minethys"
+            "source": "M3 ch.7 / Minethys",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "carceri.4",
@@ -259,9 +329,13 @@ export const layers = {
             "en": "Colothys",
             "physical": "Горы, ущелья и узкие тропы. Отдельно размечать падения и безопасные уступы.",
             "references": [
-                "void"
+                "void",
+                "cliffs"
             ],
-            "source": "M3 ch.7 / Colothys"
+            "source": "M3 ch.7 / Colothys",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "carceri.5",
@@ -273,7 +347,10 @@ export const layers = {
                 "acidsea",
                 "void"
             ],
-            "source": "M3 ch.7 / Porphatys"
+            "source": "M3 ch.7 / Porphatys",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "carceri.6",
@@ -283,9 +360,14 @@ export const layers = {
             "physical": "Один ледяной мир с вмёрзшими узниками. Не путать с Агатионом Пандемониума.",
             "references": [
                 "cold",
-                "void"
+                "void",
+                "negMinor",
+                "agathysCold"
             ],
-            "source": "M3 ch.7 / Agathys"
+            "source": "M3 ch.7 / Agathys",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "hades": [
@@ -296,7 +378,10 @@ export const layers = {
             "en": "Oinos",
             "physical": "Первый мрак. Поля Кровавой войны и очаги болезней. Для заражения нужно выбрать конкретную болезнь.",
             "references": [],
-            "source": "M3 ch.7 / Oinos"
+            "source": "M3 ch.7 / Oinos",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "hades.2",
@@ -307,7 +392,10 @@ export const layers = {
             "references": [
                 "fog"
             ],
-            "source": "M3 ch.7 / Niflheim"
+            "source": "M3 ch.7 / Niflheim",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "hades.3",
@@ -316,7 +404,10 @@ export const layers = {
             "en": "Pluton",
             "physical": "Третий мрак. Чёрные тополя, увядшие сады и владения мёртвых. Утрата красок не означает слепоту.",
             "references": [],
-            "source": "M3 ch.7 / Pluton"
+            "source": "M3 ch.7 / Pluton",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "gehenna": [
@@ -329,7 +420,10 @@ export const layers = {
             "references": [
                 "lava"
             ],
-            "source": "M3 ch.7 / Khalas"
+            "source": "M3 ch.7 / Khalas",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "gehenna.2",
@@ -341,7 +435,10 @@ export const layers = {
                 "lava",
                 "heat"
             ],
-            "source": "M3 ch.7 / Chamada"
+            "source": "M3 ch.7 / Chamada",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "gehenna.3",
@@ -352,7 +449,10 @@ export const layers = {
             "references": [
                 "acidsnow"
             ],
-            "source": "M3 ch.7 / Mungoth"
+            "source": "M3 ch.7 / Mungoth",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "gehenna.4",
@@ -363,7 +463,10 @@ export const layers = {
             "references": [
                 "cold"
             ],
-            "source": "M3 ch.7 / Krangath"
+            "source": "M3 ch.7 / Krangath",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "acheron": [
@@ -376,7 +479,10 @@ export const layers = {
             "references": [
                 "face"
             ],
-            "source": "M3 ch.7 / Avalas"
+            "source": "M3 ch.7 / Avalas",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "acheron.2",
@@ -388,7 +494,10 @@ export const layers = {
                 "face",
                 "stone"
             ],
-            "source": "M3 ch.7 / Thuldanin"
+            "source": "M3 ch.7 / Thuldanin",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "acheron.3",
@@ -399,19 +508,25 @@ export const layers = {
             "references": [
                 "face"
             ],
-            "source": "M3 ch.7 / Tintibulus"
+            "source": "M3 ch.7 / Tintibulus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "acheron.4",
             "number": 4,
             "name": "Окантус",
             "en": "Ocanthus",
-            "physical": "Темнота, летящие лезвия чёрного льда. Только крупные осколки и ледяная плита дают устойчивую поверхность.",
+            "physical": "Тьма, метель осколков чёрного льда. Притяжение подтверждено у крупных осколков и нижней плиты.",
             "references": [
                 "shard",
                 "blades"
             ],
-            "source": "M3 ch.7 / Ocanthus"
+            "source": "M3 ch.7 / Ocanthus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "arcadia": [
@@ -424,7 +539,10 @@ export const layers = {
             "references": [
                 "orb"
             ],
-            "source": "M3 ch.7 / Abellio"
+            "source": "M3 ch.7 / Abellio",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "arcadia.2",
@@ -435,7 +553,10 @@ export const layers = {
             "references": [
                 "orb"
             ],
-            "source": "M3 ch.7 / Buxenus"
+            "source": "M3 ch.7 / Buxenus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "abyss": [
@@ -448,7 +569,10 @@ export const layers = {
             "references": [
                 "floor"
             ],
-            "source": "M3 ch.7 / Plain of Infinite Portals"
+            "source": "M3 ch.7 / Abyss Traits, Plain of Infinite Portals",
+            "gravityOverride3e": "normal",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.45",
@@ -457,7 +581,10 @@ export const layers = {
             "en": "Azzagrat",
             "physical": "Одна из трёх частей владения Граз’зта. Номера слоёв сохраняются раздельно. Общие ориентиры: Соляная река и переходы среди деревьев-гадюк и печей зелёного огня.",
             "references": [],
-            "source": "M3 ch.7 / Azzagrat"
+            "source": "M3 ch.7 / Azzagrat",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.46",
@@ -466,7 +593,10 @@ export const layers = {
             "en": "Azzagrat",
             "physical": "Средняя часть тройного владения. Переход не считается выходом из Бездны. Общие ориентиры: Соляная река и переходы среди деревьев-гадюк и печей зелёного огня.",
             "references": [],
-            "source": "M3 ch.7 / Azzagrat"
+            "source": "M3 ch.7 / Azzagrat",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.47",
@@ -475,16 +605,22 @@ export const layers = {
             "en": "Azzagrat",
             "physical": "Третья часть владения. Не применять свойства дворца ко всему слою. Общие ориентиры: Соляная река и переходы среди деревьев-гадюк и печей зелёного огня.",
             "references": [],
-            "source": "M3 ch.7 / Azzagrat"
+            "source": "M3 ch.7 / Azzagrat",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.66",
             "number": 66,
             "name": "Паутина Демонов",
-            "en": "Demonweb",
+            "en": "Demonweb Pits",
             "physical": "Переплетение ходов и порталов Лолс в версии Великого Колеса. Паутина не означает автоматического опутывания.",
             "references": [],
-            "source": "M3 ch.7 / Demonweb"
+            "source": "M3 ch.7 / Demonweb Pits",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.88",
@@ -495,29 +631,42 @@ export const layers = {
             "references": [
                 "water"
             ],
-            "source": "M3 ch.7 / Gaping Maw"
+            "source": "M3 ch.7 / Gaping Maw",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.113",
             "number": 113,
             "name": "Танатос",
             "en": "Thanatos",
-            "physical": "Ледяная земля Оркуса, разреженный воздух и лунное освещение. Присутствие нежити не означает всеобщего некротического урона.",
+            "physical": "Танатос Оркуса: лёд, разреженный воздух и лунное освещение. Опасность для живых исходит от самого слоя.",
             "references": [
-                "cold"
+                "cold",
+                "negMinor"
             ],
-            "source": "M3 ch.7 / Thanatos"
+            "source": "M3 ch.7 / Thanatos",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "abyss.222",
             "number": 222,
-            "name": "Шедакла",
-            "en": "Shedaklah",
-            "physical": "Болота и грибные владения. Поверхность и подземные области имеют разных хозяев.",
+            "name": "Ямы Слизи",
+            "en": "Slime Pits",
+            "physical": "Слой Джуиблекса и Зуггтмой. Вязкие области размечаются отдельно.",
             "references": [
                 "mud"
             ],
-            "source": "M3 ch.7 / Shedaklah"
+            "source": "M3 ch.7 / Slime Pits",
+            "aliases": [
+                "Shedaklah"
+            ],
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "mount-celestia": [
@@ -530,7 +679,10 @@ export const layers = {
             "references": [
                 "water"
             ],
-            "source": "M3 ch.7 / Lunia"
+            "source": "M3 ch.7 / Lunia",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.2",
@@ -539,7 +691,10 @@ export const layers = {
             "en": "Mercuria",
             "physical": "Золотой свет, горные склоны и усыпальницы героев. Подъём идёт по тропам между плато.",
             "references": [],
-            "source": "M3 ch.7 / Mercuria"
+            "source": "M3 ch.7 / Mercuria",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.3",
@@ -550,7 +705,10 @@ export const layers = {
             "references": [
                 "cold"
             ],
-            "source": "M3 ch.7 / Venya"
+            "source": "M3 ch.7 / Venya",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.4",
@@ -561,7 +719,10 @@ export const layers = {
             "references": [
                 "fog"
             ],
-            "source": "M3 ch.7 / Solania"
+            "source": "M3 ch.7 / Solania",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.5",
@@ -570,7 +731,10 @@ export const layers = {
             "en": "Mertion",
             "physical": "Горные равнины и цитадели. Здесь просторнее, чем на узких тропах нижних слоёв.",
             "references": [],
-            "source": "M3 ch.7 / Mertion"
+            "source": "M3 ch.7 / Mertion",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.6",
@@ -579,7 +743,10 @@ export const layers = {
             "en": "Jovar",
             "physical": "Драгоценные камни отражают свет. Через небесный город ведёт путь к вершине.",
             "references": [],
-            "source": "M3 ch.7 / Jovar"
+            "source": "M3 ch.7 / Jovar",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "celestia.7",
@@ -588,7 +755,10 @@ export const layers = {
             "en": "Chronias",
             "physical": "Вершина скрыта сиянием. Не назначать персонажам автоматическое исчезновение или ослепление.",
             "references": [],
-            "source": "M3 ch.7 / Chronias"
+            "source": "M3 ch.7 / Chronias",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ],
     "nine-hells": [
@@ -601,7 +771,10 @@ export const layers = {
             "references": [
                 "meteor"
             ],
-            "source": "M3 ch.7 / Avernus"
+            "source": "M3 ch.7 / Avernus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.2",
@@ -610,7 +783,10 @@ export const layers = {
             "en": "Dis",
             "physical": "Железные горы и раскалённые стены Железного города. Контакт с металлом не равен урону от всего воздуха.",
             "references": [],
-            "source": "M3 ch.7 / Dis"
+            "source": "M3 ch.7 / Dis",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.3",
@@ -621,7 +797,10 @@ export const layers = {
             "references": [
                 "mud"
             ],
-            "source": "M3 ch.7 / Minauros"
+            "source": "M3 ch.7 / Minauros",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.4",
@@ -632,7 +811,10 @@ export const layers = {
             "references": [
                 "fire"
             ],
-            "source": "M3 ch.7 / Phlegethos"
+            "source": "M3 ch.7 / Phlegethos",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.5",
@@ -644,7 +826,10 @@ export const layers = {
                 "cold",
                 "water"
             ],
-            "source": "M3 ch.7 / Stygia"
+            "source": "M3 ch.7 / Stygia",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.6",
@@ -653,7 +838,10 @@ export const layers = {
             "en": "Malbolge",
             "physical": "Неустойчивые склоны и обвалы. Камнепад разыгрывается в зоне траектории, а не одновременно на всей сцене.",
             "references": [],
-            "source": "M3 ch.7 / Malbolge"
+            "source": "M3 ch.7 / Malbolge",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.7",
@@ -662,7 +850,10 @@ export const layers = {
             "en": "Maladomini",
             "physical": "Заброшенные города и выработки. Нет единого урона за присутствие в руинах.",
             "references": [],
-            "source": "M3 ch.7 / Maladomini"
+            "source": "M3 ch.7 / Maladomini",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.8",
@@ -671,9 +862,13 @@ export const layers = {
             "en": "Cania",
             "physical": "Быстро движущиеся ледники и сверхъестественный холод. В 3e обычной зимней одежды недостаточно.",
             "references": [
-                "cania"
+                "cania",
+                "pit"
             ],
-            "source": "M3 ch.7 / Cania"
+            "source": "M3 ch.7 / Cania",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         },
         {
             "id": "baator.9",
@@ -682,7 +877,10 @@ export const layers = {
             "en": "Nessus",
             "physical": "Плато прорезано глубокими пропастями. Условия в крепости и над ущельем задаются отдельно.",
             "references": [],
-            "source": "M3 ch.7 / Nessus"
+            "source": "M3 ch.7 / Nessus",
+            "gravityOverride3e": "inherit",
+            "timeOverride3e": "inherit",
+            "inheritParent": true
         }
     ]
 };
@@ -700,7 +898,9 @@ export const borders = {
             "cold"
         ],
         "source": "IP / Ice",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "ice",
+        "gravity2e": "present"
     },
     "magma": {
         "id": "magma",
@@ -716,7 +916,9 @@ export const borders = {
             "heat"
         ],
         "source": "IP / Magma",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "magma",
+        "gravity2e": "present"
     },
     "ooze": {
         "id": "ooze",
@@ -731,7 +933,9 @@ export const borders = {
             "mud"
         ],
         "source": "IP / Ooze",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "ooze",
+        "gravity2e": "none"
     },
     "ash-smoke": {
         "id": "smoke",
@@ -746,7 +950,11 @@ export const borders = {
             "fog"
         ],
         "source": "IP / Smoke",
-        "autoApply": false
+        "autoApply": false,
+        "variantOf": "ash",
+        "notAliasOf": "quasi-ash",
+        "profileId": "ash",
+        "gravity2e": "subjective"
     },
     "lightning": {
         "id": "quasi-lightning",
@@ -755,11 +963,13 @@ export const borders = {
         "name": "Молния",
         "composition": "Воздух + Позитивная энергия",
         "physical": "Облака и разряды. Передвижение как на Плане Воздуха 2e. Внутри облаков возможны плазменные карманы.",
-        "hazard2e": "Каждый раунд 10% для чужака; металла больше, чем в кинжале, — попадание гарантировано. Удар 1к8 × 10; плазменный карман отдельно 20к10.",
+        "hazard2e": "Каждый раунд 10% для чужака; металла больше, чем в кинжале, — попадание гарантировано. Удар 1к8 × 10; плазменный карман отдельно 20к10. Спасбросок против жезлов уменьшает урон молнией вдвое. Второй спасбросок против жезлов — от глухоты на 2к4 часа; защита от электричества не гасит гром.",
         "magic2e": "Контролируемый выброс энергии из накопителя.",
         "references": [],
         "source": "IP / Lightning",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-lightning",
+        "gravity2e": "subjective"
     },
     "radiance": {
         "id": "quasi-radiance",
@@ -772,7 +982,9 @@ export const borders = {
         "magic2e": "Определённый цвет, зависящий от изменяемого заклинания.",
         "references": [],
         "source": "IP / Radiance",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-radiance",
+        "gravity2e": "subjective"
     },
     "minerals": {
         "id": "quasi-mineral",
@@ -785,7 +997,9 @@ export const borders = {
         "magic2e": "Тон, возникающий при вибрации кристалла.",
         "references": [],
         "source": "IP / Mineral",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-mineral",
+        "gravity2e": "unspecified"
     },
     "steam": {
         "id": "quasi-steam",
@@ -793,14 +1007,16 @@ export const borders = {
         "parentHint": "quasi-steam",
         "name": "Пар",
         "composition": "Вода + Позитивная энергия",
-        "physical": "Основная среда — прохладная влажная взвесь. Горячие карманы локальны.",
+        "physical": "Основная среда — прохладная влажная взвесь. Горячие карманы локальны. В тумане можно плыть вместо управляемого падения.",
         "hazard2e": "Дышащие существа замедлены как при Slow в 2e. Water Breathing устраняет затруднение. Не применять полный набор штрафов заклинания 5e.",
         "magic2e": "Булькающие звуки добавляют словесный компонент и увеличивают время сотворения в старой системе.",
         "references": [
             "fog"
         ],
         "source": "IP / Steam",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-steam",
+        "gravity2e": "subjective"
     },
     "dust": {
         "id": "quasi-dust",
@@ -808,12 +1024,14 @@ export const borders = {
         "parentHint": "quasi-dust",
         "name": "Пыль",
         "composition": "Земля + Негативная энергия",
-        "physical": "Нет тяжести. Облака истёртого вещества; естественного освещения нет.",
-        "hazard2e": "Каждый turn 2e (10 минут) чужак получает 2к6, спасбросок от дыхания уменьшает вдвое. При 0 хитов — распад. Страдают и предметы.",
+        "physical": "Нет тяжести. Облака истёртого вещества; естественного освещения нет. Движение требует толчка или магии. В Tumbling Rocks притяжение к Плану Земли. Воздух без магической помощи непригоден.",
+        "hazard2e": "Каждый turn 2e (10 минут) чужак получает 2к6, спасбросок от дыхания уменьшает вдвое. При 0 хитов — распад. Страдают и предметы. Предметы спасаются от дезинтеграции; обычное магическое лечение этих ран на плане требует также Restoration, Negative Plane Protection или аналога.",
         "magic2e": "Шёпот погребального плача. Обычное пламя быстро гаснет.",
         "references": [],
         "source": "IP / Dust",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-dust",
+        "gravity2e": "none"
     },
     "vacuum": {
         "id": "quasi-vacuum",
@@ -821,12 +1039,14 @@ export const borders = {
         "parentHint": "quasi-vacuum",
         "name": "Вакуум",
         "composition": "Воздух + Негативная энергия",
-        "physical": "Нет воздуха, звука через пустоту и среды, которую можно преобразовать в воздух.",
-        "hazard2e": "Сочленённые механизмы раз в час проходят спасбросок предмета от кислоты: простые +4, сложные −4. Это слипание деталей, не кислотный урон.",
+        "physical": "Нет воздуха, звука через пустоту и среды, которую можно преобразовать в воздух. Можно выбрать низ и падать в его сторону. Крылья без воздуха не обеспечивают тяги.",
+        "hazard2e": "Сочленённые механизмы раз в час проходят спасбросок предмета от кислоты: простые +4, сложные −4. Это слипание деталей, не кислотный урон. При провале механизм заклинивает; ремонт возможен вне вакуума в пригодной атмосфере.",
         "magic2e": "Ключ — выпускаемый пар. Превращать окружающую среду в воздух нечем; магия, устраняющая нужду дышать, решает другую задачу.",
         "references": [],
         "source": "IP / Vacuum",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-vacuum",
+        "gravity2e": "subjective"
     },
     "quasi-ash": {
         "id": "quasi-ash",
@@ -839,7 +1059,9 @@ export const borders = {
         "magic2e": "Пепел конкретного материала возвращает отдельные мгновенные огненные эффекты. Длительное горение не поддерживается.",
         "references": [],
         "source": "IP / Ash",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-ash",
+        "gravity2e": "present"
     },
     "salt": {
         "id": "quasi-salt",
@@ -852,7 +1074,9 @@ export const borders = {
         "magic2e": "Дополнительные жидкости, которые среда быстро поглощает.",
         "references": [],
         "source": "IP / Salt",
-        "autoApply": false
+        "autoApply": false,
+        "profileId": "quasi-salt",
+        "gravity2e": "present"
     }
 };
 export const laws = {
@@ -862,6 +1086,7 @@ export const laws = {
         "text": "При подъёме по скале через границу слоёв Реакция Сл 20 против падения. Заранее закрепившиеся обходятся без проверки. Полёт и левитация не требуют её.",
         "scope": "boundary",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
         "en": "Cross the midpoint"
     },
     "wall": {
@@ -870,6 +1095,7 @@ export const laws = {
         "text": "Вниз к ближайшей стене. Нулевая тяжесть только в отмеченном узком месте, где притяжение уравновешено.",
         "scope": "surface",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
         "en": "Wall gravity"
     },
     "floor": {
@@ -878,6 +1104,8 @@ export const laws = {
         "text": "Заменить унаследованное направление на обычное. Не добавлять второй эффект.",
         "scope": "layer",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "gravityOverride": "normal",
         "en": "Normal gravity"
     },
     "dim": {
@@ -886,6 +1114,8 @@ export const laws = {
         "text": "Дальность естественного и магического света ×0,5. Не менять дальность тёмного зрения и интенсивность света.",
         "scope": "layer",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "radiusMultiplier": 0.5,
         "en": "Half light range"
     },
     "void": {
@@ -894,6 +1124,11 @@ export const laws = {
         "text": "Более 100 футов от поверхности ближайшей сферы — невесомость без движения мыслью. На 100 футах ещё действует обычная тяжесть.",
         "scope": "altitude",
         "autoApply": false,
+        "source": "M3 гл. 7, Carceri / Movement and Combat",
+        "thresholdFeet": 100,
+        "operator": ">",
+        "distanceFrom": "nearestOrbSurface",
+        "gravityOverride": "none",
         "en": "Weightlessness between orbs"
     },
     "jungle": {
@@ -902,6 +1137,12 @@ export const laws = {
         "text": "1к4 кислотой за минуту в джунглях. Не на равнинах.",
         "scope": "zone",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "1d4",
+        "period": "exposure",
+        "intervalSeconds": 60,
+        "damageType": "acid",
+        "resolution": "exposure",
         "en": "Acidic air"
     },
     "sand": {
@@ -910,6 +1151,9 @@ export const laws = {
         "text": "Один шанс 10% за 24 часа на область, не на каждого персонажа.",
         "scope": "region",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "chancePercent": 10,
+        "intervalDays": 1,
         "en": "Sandstorm"
     },
     "acidsea": {
@@ -918,22 +1162,38 @@ export const laws = {
         "text": "1к6 кислотой за 10 минут прямого воздействия снега или воды. Одновременный контакт не удваивать.",
         "scope": "contact",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "1d6",
+        "period": "exposure",
+        "intervalSeconds": 600,
+        "damageType": "acid",
+        "resolution": "exposure",
         "en": "Acid contact"
     },
     "acidsnow": {
         "edition": "3e",
         "name": "Кислотный снег",
-        "text": "Снегопад занимает 80% времени; 1к4 кислотой за минуту воздействия. Пещера или строение укрывает. Не бросать 80% каждую минуту.",
+        "text": "Снегопад занимает около 80% времени; 1к4 кислотой за минуту воздействия. Пещера или строение укрывает. Не бросать 80% каждую минуту.",
         "scope": "exposed",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "1d4",
+        "period": "exposure",
+        "intervalSeconds": 60,
+        "damageType": "acid",
+        "resolution": "exposure",
         "en": "Acid snow"
     },
     "meteor": {
         "edition": "3e",
         "name": "Огненный взрыв",
         "text": "Для путников вне зданий и пещер 10% в сутки оказаться в центре взрыва 6к6 огнём. Событие общее для группы.",
-        "scope": "exposed",
+        "scope": "exposedTravellers",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "chancePercent": 10,
+        "intervalDays": 1,
+        "formula": "6d6",
         "en": "Fireburst"
     },
     "cania": {
@@ -942,14 +1202,26 @@ export const laws = {
         "text": "3к10 холодом каждый раунд вне укрытия. Обычная одежда не помогает. Не складывать автоматически с проверкой холода 5e.",
         "scope": "exposed",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "3d10",
+        "period": "round",
+        "intervalSeconds": 6,
+        "damageType": "cold",
+        "resolution": "exposure",
         "en": "Piercing cold"
     },
     "fire": {
         "edition": "3e",
         "name": "Огненная доминанта",
-        "text": "В огненной среде 3к10 огнём за раунд. Созданные из воды получают двойной урон. Горючие материалы воспламеняются. Защиту разрешать по выбранной редакции.",
-        "scope": "zone",
+        "text": "3к10 огнём за раунд в области огненной доминанты, горючее воспламеняется; существа из воды получают двойной урон. На Флегетосе доминанта всего слоя, в Муспельхейме — только отдельных мест.",
+        "scope": "fireDominantArea",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке; M3 гл. 1, Elemental and Energy Traits",
+        "formula": "3d10",
+        "period": "round",
+        "intervalSeconds": 6,
+        "damageType": "fire",
+        "resolution": "exposure",
         "en": "Fire dominance"
     },
     "face": {
@@ -958,14 +1230,19 @@ export const laws = {
         "text": "Притяжение к опорной грани. Меняется ориентация, не сила тяжести.",
         "scope": "surface",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
         "en": "Cube faces"
     },
     "stone": {
         "edition": "3e",
         "name": "Консервация",
         "text": "Каждые 30 дней 1% на каждый предмет или существо, включая нежить. При срабатывании существо делает спасбросок Стойкости Сл 18. Отмена окаменения требует магии уровня Wish или Miracle.",
-        "scope": "individual",
+        "scope": "objectOrCreature",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "chancePercent": 1,
+        "intervalDays": 30,
+        "saveAfterTrigger": "Fortitude 18 (только существо)",
         "en": "Petrification"
     },
     "shard": {
@@ -974,6 +1251,7 @@ export const laws = {
         "text": "Притяжение к поверхности крупных осколков и нижнего ледяного листа. Не назначать единую нормаль всей сцене.",
         "scope": "surface",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
         "en": "Shard gravity"
     },
     "blades": {
@@ -982,6 +1260,13 @@ export const laws = {
         "text": "По незащищённым существам и предметам атака +10 за раунд, 2к6 при попадании. В 3e игнорирует снижение урона, но не твёрдость.",
         "scope": "exposed",
         "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "2d6",
+        "period": "round",
+        "intervalSeconds": 6,
+        "damageType": "physical3e",
+        "resolution": "attack",
+        "attackBonus": 10,
         "en": "Ice blades"
     },
     "day": {
@@ -990,6 +1275,7 @@ export const laws = {
         "text": "Не синхронизировать с мировыми часами. Не выдавать автоматически эффект заклинания дневного света.",
         "scope": "layer",
         "autoApply": false,
+        "source": "Визуальная настройка по описанию слоя; не числовое правило",
         "en": "Day"
     },
     "twilight": {
@@ -998,6 +1284,7 @@ export const laws = {
         "text": "Отдельная настройка освещения без автоматической ночи.",
         "scope": "layer",
         "autoApply": false,
+        "source": "Визуальная настройка по описанию слоя; не числовое правило",
         "en": "Twilight"
     },
     "night": {
@@ -1006,6 +1293,7 @@ export const laws = {
         "text": "Сохранить локальные источники света и зрение токенов.",
         "scope": "layer",
         "autoApply": false,
+        "source": "Визуальная настройка по описанию слоя; не числовое правило",
         "en": "Night"
     },
     "orb": {
@@ -1014,6 +1302,7 @@ export const laws = {
         "text": "Резко сменять две фазы по местному расписанию. 24 реальные минуты — настройка ведущего, не длительность из книги.",
         "scope": "layer",
         "autoApply": false,
+        "source": "Визуальная настройка по описанию слоя; не числовое правило",
         "en": "Day and night orb"
     },
     "water": {
@@ -1022,6 +1311,7 @@ export const laws = {
         "text": "Только при плавании без скорости плавания: за каждый час спасбросок Телосложения Сл 10 или степень истощения. Глубже 100 футов час за два, глубже 200 — за четыре. Дыхание учитывать отдельно.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
         "en": "Swimming"
     },
     "wind": {
@@ -1030,6 +1320,7 @@ export const laws = {
         "text": "Помеха дальнобойным атакам оружием и проверкам Внимательности на слух. Гасит открытое пламя, рассеивает туман. Летящему нужно приземлиться к концу хода или упасть.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
         "en": "Strong wind"
     },
     "fog": {
@@ -1038,6 +1329,7 @@ export const laws = {
         "text": "Только в отмеченной зоне: слабая заслонённость даёт помеху Внимательности на зрение, сильная блокирует зрение сквозь неё.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
         "en": "Poor visibility"
     },
     "cold": {
@@ -1046,6 +1338,11 @@ export const laws = {
         "text": "При температуре 0 °F (около −18 °C) или ниже: каждый час Телосложение Сл 10 или степень истощения. Сопротивление или иммунитет к холоду, адаптация либо зимняя одежда дают автоуспех.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
+        "exclusiveWith": [
+            "agathysCold",
+            "cania"
+        ],
         "en": "Extreme cold"
     },
     "heat": {
@@ -1054,6 +1351,10 @@ export const laws = {
         "text": "От 100 °F (около 38 °C) без питьевой воды: каждый час Телосложение Сл 5, затем +1 за час. Провал — степень истощения. Средняя или тяжёлая броня, плотная одежда — помеха. Адаптация, сопротивление или иммунитет к огню — автоуспех.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
+        "exclusiveWith": [
+            "fire"
+        ],
         "en": "Extreme heat"
     },
     "mud": {
@@ -1062,6 +1363,7 @@ export const laws = {
         "text": "Только на отмеченных клетках каждый фут стоит ещё один фут движения. Не делить скорость актёра на два для всей сцены.",
         "scope": "zone",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
         "en": "Difficult terrain"
     },
     "lava": {
@@ -1070,6 +1372,62 @@ export const laws = {
         "text": "Ориентир импровизированного урона: 10к10 вброд, 18к10 погружение. Конкретный момент назначает мастер.",
         "scope": "contact",
         "autoApply": false,
+        "source": "D 110, 116–117, 249; PH гл. 8",
         "en": "Lava"
+    },
+    "negMinor": {
+        "name": "Малая негативная доминанта",
+        "text": "Живые получают 1к6 за раунд. При 0 хитов или ниже рассыпаются в пепел. Не приравнивать автоматически к урону некротической энергией 5e.",
+        "edition": "3e",
+        "scope": "living",
+        "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке; M3 гл. 1, Elemental and Energy Traits",
+        "formula": "1d6",
+        "period": "round",
+        "intervalSeconds": 6,
+        "damageType": "negative3e",
+        "resolution": "exposure",
+        "en": "Minor negative dominance"
+    },
+    "agathysCold": {
+        "name": "Холод Агатиса",
+        "text": "Ледяной воздух причиняет 1к2 холодом за раунд, отдельно от негативной энергии.",
+        "edition": "3e",
+        "scope": "exposed",
+        "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "formula": "1d2",
+        "period": "round",
+        "intervalSeconds": 6,
+        "damageType": "cold",
+        "resolution": "exposure",
+        "en": "Agathys frost"
+    },
+    "grass": {
+        "name": "Режущие травы",
+        "text": "На равнине при двойном движении или беге каждый раунд Реакция Сл 20, при провале 1к4 урона.",
+        "edition": "3e",
+        "scope": "zone",
+        "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "en": "Cathrys grass"
+    },
+    "cliffs": {
+        "name": "Вне торговых троп",
+        "text": "Лазание Сл 15, за полный раунд продвижение на половину скорости.",
+        "edition": "3e",
+        "scope": "zone",
+        "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "en": "Climbing off the trade routes"
+    },
+    "pit": {
+        "name": "Спуск к Нессусу",
+        "text": "При первом входе в нисходящий поток над Ямой летящий совершает спасбросок Реакции Сл 30. Провал: удар о лёд на 20к6; успех: безопасный воздушный коридор.",
+        "edition": "3e",
+        "scope": "zone",
+        "autoApply": false,
+        "source": "M3 гл. 7, слой по ссылке",
+        "en": "Descent to Nessus"
     }
 };

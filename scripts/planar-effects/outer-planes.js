@@ -658,14 +658,14 @@ async function syncGravity(actor, active) {
     const state = scene && onScene(actor, scene) ? planarSettings(scene) : {};
     const gravity = state.outerPlane && gravityFor(state.outerPlane, state);
     const effect = planarEffect(actor, "gravity");
-    if (!gravity || ["normal", "variable"].includes(gravity)) {
+    if (!gravity || ["off", "normal", "variable", "present", "unspecified"].includes(gravity)) {
         if (effect) await commitPlanarUpdates([deleteEffect(effect)]);
         return;
     }
     const movement = actor.system.attributes?.movement;
-    const astral = state.outerPlane === "astral";
+    const astral = state.outerPlane === "astral" && state.modernRules !== false && gravity === "none";
     const speed = astral ? 3 * actor.system.abilities?.int?.value
-        : state.outerPlane === "limbo" && gravity === "none" ? Number(movement?.walk) : 0;
+        : state.outerPlane === "limbo" && state.modernRules !== false && gravity === "none" ? Number(movement?.walk) : 0;
     const prior = effectState(effect);
     if (effect && !effect.disabled && prior.gravity === gravity && prior.sceneId === scene.id
         && prior.plane === state.outerPlane && prior.speed === (speed || 0)) return;
@@ -826,7 +826,7 @@ export function registerOuterPlanes() {
     Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        const rulesChanged = ["layerEffects", "layerId", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
+        const rulesChanged = ["layerEffects", "layerId", "orbDistance", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
             foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
         if ("active" in changes || plane !== undefined || rulesChanged) maintain({scene});
     });

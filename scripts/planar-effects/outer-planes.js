@@ -1,3 +1,4 @@
+import {accepts, affected} from "./targets.js";
 import {Constants as C} from "../requests/constants.js";
 import {abyssLocation, abyssOutcome, canBeCorrupted, clearAbyss, registerAbyss, trackAbyss} from "./abyss.js";
 import {bytopiaEligible, characterAlignment, hasDissonance, isGood, parseAlignment, planeGroups} from "./alignments.js";
@@ -122,6 +123,7 @@ function ownerRecipient(actor, users = activePlayers()) {
 }
 
 async function postSaves(kind, pairs, scene, {requestId, ...details} = {}) {
+    if (visitSaves.has(kind)) pairs = pairs.filter(({actor}) => accepts(scene, actor));
     if (!pairs.length) return;
     const {ability} = tests[kind];
     if (kind === "dissonance" && scene && sceneEffects(scene).hadesTransformation) details.onHades = true;
@@ -170,7 +172,7 @@ export async function checkDissonance(scene = viewedScene()) {
     if (!planeOf(scene)) return ui.notifications.warn(text("choosePlane"));
     const actors = selectCreatures();
     if (!actors.length) return;
-    const matches = actors.filter(actor => eligible("dissonance", actor, scene));
+    const matches = actors.filter(actor => accepts(scene, actor) && eligible("dissonance", actor, scene));
     const unknown = actors.filter(actor => !parseAlignment(characterAlignment(actor))).length;
     await postSaves("dissonance", matches.map(actor => ({actor, user: ownerRecipient(actor)})), scene);
     ui.notifications.info(format("outer.dissonanceChecked", {checked: actors.length, count: matches.length, unknown}));
@@ -179,13 +181,13 @@ export async function checkDissonance(scene = viewedScene()) {
 export async function requestMadWind(scene = viewedScene()) {
     if (!game.user.isGM || !scene) return;
     if (sceneEffects(scene).pandemoniumSheltered) return ui.notifications.info(text("pandemoniumShelterNotice"));
-    const actors = selectCreatures();
+    const actors = selectCreatures().filter(actor => accepts(scene, actor));
     await postSaves("madWind", actors.map(actor => ({actor, user: ownerRecipient(actor)})), scene);
     if (actors.length) ui.notifications.info(format("outer.savesRequested", {count: actors.length}));
 }
 
 export async function markPrisonPlane() {
-    if (game.user.isGM) await applyPrisonPlane(selectCreatures());
+    if (game.user.isGM) await applyPrisonPlane(selectCreatures().filter(actor => accepts(viewedScene(), actor)));
 }
 
 export async function requestGehennaSave(scene = viewedScene()) {
@@ -195,7 +197,7 @@ export async function requestGehennaSave(scene = viewedScene()) {
 
 export async function selectedDespair(variant) {
     if (!game.user.isGM) return;
-    const actors = selectCreatures();
+    const actors = selectCreatures().filter(actor => !variant || accepts(viewedScene(), actor));
     await commitPlanarUpdates(actors.flatMap(actor => variant ? replaceDespair(actor, variant) : clearDespair(actor)));
 }
 
@@ -213,10 +215,17 @@ export async function removeSelectedAbyssCorruption() {
 
 function playerPairs(kind, scene) {
     if (worldScope() && scene?.id !== game.scenes.active?.id) return [];
+    // With an explicit roster the GM also rolls for creatures without an active owner.
+    const state = planarSettings(scene);
+    if (state.targetMode === "only") {
+        return uniqueActors(scene.tokens.map(token => token.actor))
+            .filter(actor => affected(state, actor) && eligible(kind, actor, scene) && canUpdate(actor))
+            .map(actor => ({actor, user: ownerRecipient(actor)}));
+    }
     const pairs = new Map();
     for (const user of activePlayers()) {
         const actor = user.character;
-        if ((!worldScope() || onScene(actor, scene)) && eligible(kind, actor, scene) && actor.testUserPermission(user, "OWNER") && !pairs.has(actor.uuid)) {
+        if ((!worldScope() || onScene(actor, scene)) && accepts(scene, actor) && eligible(kind, actor, scene) && actor.testUserPermission(user, "OWNER") && !pairs.has(actor.uuid)) {
             pairs.set(actor.uuid, {actor, user});
         }
     }
@@ -238,7 +247,7 @@ export async function requestPlayerSaves(kind, scene = viewedScene(), details) {
 export async function requestFeyMemory(scene = viewedScene()) {
     if (!game.user.isGM || !scene) return;
     const selected = selectedActors();
-    const pairs = globalThis.canvas?.tokens?.controlled?.length ? selected.map(actor => ({actor, user: ownerRecipient(actor)})) : playerPairs("feyMemory", scene);
+    const pairs = globalThis.canvas?.tokens?.controlled?.length ? selected.filter(actor => accepts(scene, actor)).map(actor => ({actor, user: ownerRecipient(actor)})) : playerPairs("feyMemory", scene);
     if (!pairs.length) return ui.notifications.info(text("noRecipients"));
     const automatic = pairs.filter(({actor}) => feyMemoryImmune(actor));
     if (automatic.length) {
@@ -271,7 +280,7 @@ export async function leaveArborea(scene = viewedScene()) {
     }
 }
 
-export function currentPlanarRequest(data) {
+export function currentPlanarRequest(data, actor) {
     if ((data.worldResetId ?? "") !== game.settings.get(C.ID, resetWorldKey)) return false;
     if (!data.sceneId) return true;
     if (data.worldScope !== undefined && data.worldScope !== worldScope()) return false;
@@ -281,6 +290,8 @@ export function currentPlanarRequest(data) {
     const state = sceneEffects(scene);
     if ((data.resetId ?? null) !== (state.resetId ?? null)) return false;
     if (state.modernRules === false) return false;
+    if (actor && (visitSaves.has(data.kind) || data.kind === "feyMemory"
+        || (data.kind === "arboreaLonging" && !data.effectId)) && !affected(state, actor)) return false;
     if (!visitSaves.has(data.kind)) return true;
     if (data.visitId !== undefined) return data.visitId === (state.visitId ?? null) && data.plane === (state.outerPlane ?? "");
     // Cards made before visit IDs were introduced.
@@ -331,11 +342,11 @@ async function recordRoll(actor, request, data, event, automatic) {
 
 async function resolveSave(actor, request, data, {event, automatic = false} = {}) {
     if (!verifyRecipient(actor, request, data) || pendingSaves.has(actor.uuid)) return;
-    if (!currentPlanarRequest(data)) return ui.notifications.info(text("planarRequestCancelled"));
+    if (!currentPlanarRequest(data, actor)) return ui.notifications.info(text("planarRequestCancelled"));
     pendingSaves.add(actor.uuid);
     try {
         const result = await recordRoll(actor, request, data, event, automatic);
-        if (!currentPlanarRequest(data)) return;
+        if (!currentPlanarRequest(data, actor)) return;
         if (requiresGM(data)) {
             if (result && !result.getFlag("dnd5e", "requestResult")) {
                 if (game.users.activeGM === game.user) await processGMResult(result);
@@ -361,7 +372,7 @@ async function resolveSave(actor, request, data, {event, automatic = false} = {}
         if (data.kind === "mechanusOrder" && failed) updates = await imposePlanarAlignment(actor, data.kind, data.sceneId, "ln");
         if (data.kind === "gehennaInterference") summary = text(failed ? "gehennaFailed" : "gehennaPassed");
         if (data.kind === "feyMemory") summary = text(failed ? "feyMemoryFailed" : "feyMemoryPassed");
-        if (!updates || !currentPlanarRequest(data)) return;
+        if (!updates || !currentPlanarRequest(data, actor)) return;
         await commitPlanarUpdates([...updates, saveReceipt(result, request, actor.uuid, summary)]);
         return result;
     } catch (error) {
@@ -382,7 +393,7 @@ function processGMResult(result) {
     const owner = result.author;
     if (!allowedRoller(owner, request.author, entry, data.kind)) return;
     gmResults = gmResults.then(async () => {
-        if (game.users.activeGM !== game.user || !currentPlanarRequest(data) || result.getFlag("dnd5e", "requestResult")) return;
+        if (game.users.activeGM !== game.user || !currentPlanarRequest(data, {uuid: mark.actorUuid}) || result.getFlag("dnd5e", "requestResult")) return;
         const total = result.rolls[0]?.total;
         if (!Number.isFinite(total)) return;
         const actor = fromUuidSync(mark.actorUuid, {strict: false});
@@ -421,7 +432,7 @@ export async function applyCelestia(scene = viewedScene()) {
     const actors = selectCreatures();
     if (!actors.length) return;
     if (sceneEffects(scene).celestiaOff) await setSceneEffect(scene, "celestiaOff", false);
-    const matches = actors.filter(actor => isGood(parseAlignment(characterAlignment(actor))));
+    const matches = actors.filter(actor => accepts(scene, actor) && isGood(parseAlignment(characterAlignment(actor))));
     for (const actor of matches) await syncCelestiaBless(actor, scene.id, {inside: true, manual: planeOf(scene) !== "mount-celestia"});
     ui.notifications.info(format("outer.blessApplied", {count: matches.length}));
 }
@@ -462,7 +473,7 @@ export async function dispelSelected() {
 }
 
 const resetSceneFlags = {
-    heroicRest: false,
+    targetMode: "only", targetIds: [], heroicRest: false,
     physicalRules: true, showLaws: false, layerId: "", layerEffects: [], classicRules: false, modernRules: true, alignmentRules: true, dissonanceRules: true, outerPlane: "", mechanus: null, bloodlust: null, hunter: null, celestiaOff: null,
     beastTransform: false, abyssCorruption: false, hadesTransformation: false, gehennaInterference: false,
     arcadiaVitality: false, pandemoniumSheltered: false, arcadiaStarted: null, arboreaStarted: null,
@@ -559,7 +570,7 @@ async function longRest(actor, config) {
     if (corruption) await postSaves("abyssRecovery", pairs, scene, {dc: 15, effectId: corruption.id});
     const despair = planarEffect(actor, "despair");
     if (despair) await postSaves("despairRecovery", pairs, scene, {dc: 15, effectId: despair.id});
-    if (!scene) return;
+    if (!scene || !accepts(scene, actor)) return;
     if (!corruption && sceneEffects(scene).abyssCorruption && eligible("abyssCorruption", actor, scene)) {
         await postSaves("abyssCorruption", pairs, scene);
     }
@@ -656,7 +667,7 @@ async function syncGravity(actor, active) {
     // Linked actors share one sheet. Only the active map may set their carrying capacity.
     const scene = actor.token?.parent ?? active;
     const state = scene && onScene(actor, scene) ? planarSettings(scene) : {};
-    const gravity = state.outerPlane && gravityFor(state.outerPlane, state);
+    const gravity = affected(state, actor) && state.outerPlane && gravityFor(state.outerPlane, state);
     const effect = planarEffect(actor, "gravity");
     if (!gravity || ["off", "normal", "variable", "present", "unspecified"].includes(gravity)) {
         if (effect) await commitPlanarUpdates([deleteEffect(effect)]);
@@ -709,19 +720,19 @@ async function maintainActor(actor, active, now, timersOnly, updatedScene, limbo
     const prison = planarEffect(actor, "carceri");
     const location = onScene(actor, updatedScene) && planeOf(updatedScene) === "carceri" ? updatedScene
         : trackLocation(actor, effectState(prison)?.sceneId, active);
-    if (planeOf(location) === "carceri") await applyPrisonPlane([actor], location.id);
+    if (planeOf(location) === "carceri" && accepts(location, actor)) await applyPrisonPlane([actor], location.id);
     else if (effectState(prison)?.sceneId) await commitPlanarUpdates([deleteEffect(prison)]);
     const hunting = hunterScene(actor, active, updatedScene);
     const hunter = planarEffect(actor, "hunter");
-    if (hunterEnabled(hunting)) await grantHunter(actor, hunting.id);
+    if (hunterEnabled(hunting) && accepts(hunting, actor)) await grantHunter(actor, hunting.id);
     else if (hunter) await commitPlanarUpdates([deleteEffect(hunter)]);
     const vitality = planarEffect(actor, "arcadiaVitality");
     const vitalityFallback = onScene(actor, updatedScene) ? updatedScene.id : effectState(vitality)?.sceneId;
     const vitalityScene = trackLocation(actor, vitalityFallback, active);
-    if (vitality || (vitalityScene && sceneEffects(vitalityScene).arcadiaVitality)) await syncArcadiaVitality(actor, vitalityScene);
+    if (vitality || (vitalityScene && sceneEffects(vitalityScene).arcadiaVitality)) await syncArcadiaVitality(actor, accepts(vitalityScene, actor) ? vitalityScene : undefined);
     const bless = planarEffect(actor, "celestia");
     const scene = trackLocation(actor, bless && effectState(bless).sceneId, active);
-    const inside = planeOf(scene) === "mount-celestia";
+    const inside = planeOf(scene) === "mount-celestia" && accepts(scene, actor);
     const origin = bless && game.scenes.get(effectState(bless).sceneId);
     const off = (scene && sceneEffects(scene).celestiaOff) || (origin && effectState(bless)?.manual && sceneEffects(origin).celestiaOff);
     if (bless || (inside && !off)) await syncCelestiaBless(actor, scene?.id, {inside, off});
@@ -759,7 +770,7 @@ function maintain({actor, scene: updateScene, timersOnly = false, now = currentW
         const actors = actor ? uniqueActors([actor]) : worldCreatures();
         await maintainCreatures(actors, async target => {
             if (updateScene && updateScene !== active && planeOf(updateScene) === "mount-celestia"
-                && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
+                && accepts(updateScene, target) && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
                 await syncCelestiaBless(target, updateScene.id, {inside: true});
             }
             await maintainActor(target, active, tick?.now ?? now, timersOnly, updateScene, limboChanged);
@@ -789,7 +800,10 @@ export function registerOuterPlanes() {
     CONFIG.DND5E.requests[requestHandler] = resolveSave;
     registerBeastlands(postBeastDefeat);
     registerWindExhaustion();
-    registerHades(restLocation);
+    registerHades(actor => {
+        const scene = restLocation(actor);
+        return accepts(scene, actor) ? scene : undefined;
+    });
     Hooks.on("preUpdateActiveEffect", trackExhaustionRecovery);
     registerCalmEmotions();
     registerAbyss((actor, scene, effect, possessionId) => postSaves(
@@ -798,7 +812,7 @@ export function registerOuterPlanes() {
     for (const [type, event] of [["short", "preShortRest"], ["long", "preLongRest"]]) {
         Hooks.on(`dnd5e.${event}`, (actor, config) => {
             const state = sceneEffects(restLocation(actor) ?? null);
-            if (!state.heroicRest) return;
+            if (!state.heroicRest || !affected(state, actor)) return;
             const duration = CONFIG.DND5E.restTypes?.[type]?.duration?.epic;
             if (Number.isFinite(duration)) config.duration = duration;
         });
@@ -806,6 +820,7 @@ export function registerOuterPlanes() {
     Hooks.on("dnd5e.preRestCompleted", (actor, result, config) => {
         if (config.type !== "long" || !isCreature(actor)) return;
         const scene = restLocation(actor);
+        if (!accepts(scene, actor)) return;
         protectWindExhaustion(result, config, scene);
         protectHadesRest(actor, result, scene);
     });
@@ -826,7 +841,7 @@ export function registerOuterPlanes() {
     Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
-        const rulesChanged = ["layerEffects", "layerId", "orbDistance", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
+        const rulesChanged = ["targetIds", "targetMode", "layerEffects", "layerId", "orbDistance", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
             foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
         if ("active" in changes || plane !== undefined || rulesChanged) maintain({scene});
     });

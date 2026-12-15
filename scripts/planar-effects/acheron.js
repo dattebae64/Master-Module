@@ -1,6 +1,7 @@
+import {accepts} from "./targets.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {changedHP, damageSource} from "./damage-source.js";
-import {format, isDnd5e, label, report, sceneEffects} from "./state.js";
+import {format, isDnd5e, label, report, sceneEffects, viewedScene} from "./state.js";
 
 const macroFlag = "planarEffectsAcheron";
 const pendingDefeats = new WeakMap();
@@ -44,7 +45,7 @@ export async function grantAcheron() {
     if (!isDnd5e() || sceneEffects().modernRules === false) return;
     const selected = globalThis.canvas?.tokens?.controlled ?? [];
     const actor = selected.length === 1 ? selected[0].document.actor : !selected.length ? game.user.character : null;
-    if (!await rewardBloodlust(actor)) ui.notifications.warn(label("acheronTarget"));
+    if (!accepts(viewedScene(), actor) || !await rewardBloodlust(actor)) ui.notifications.warn(label("acheronTarget"));
 }
 
 async function rewardBloodlust(actor, quiet = false) {
@@ -87,7 +88,7 @@ function forwardDefeat(target, changes, options) {
 function finishDefeat(target, defeat, context) {
     if (!defeat || handled.has(defeat.id) || target?.uuid !== defeat.target || target.system.attributes.hp.value !== 0) return;
     const {scene, source, sourceToken, targetToken} = context;
-    if (scene?.id !== defeat.sceneId || source?.uuid !== defeat.source || !bloodlustEnabled(scene)
+    if (scene?.id !== defeat.sceneId || source?.uuid !== defeat.source || !bloodlustEnabled(scene) || !accepts(scene, source)
         || !opposingTokens(sourceToken, targetToken) || !source.canUserModify(game.user, "update")) return;
     handled.add(defeat.id);
     setTimeout(() => handled.delete(defeat.id), 10_000);
@@ -103,7 +104,7 @@ export function registerBloodlust() {
         if (!(target.system.attributes?.hp?.value > 0) || changedHP(updates) !== 0) return;
         const context = damageSource(target, options);
         const {scene, message, source, sourceToken, targetToken} = context;
-        if (!scene || !bloodlustEnabled(scene) || !source || source.uuid === target.uuid
+        if (!scene || !bloodlustEnabled(scene) || !accepts(scene, source) || !source || source.uuid === target.uuid
             || !opposingTokens(sourceToken, targetToken)) return;
         const authority = source.canUserModify(game.user, "update") ? game.user : game.users.activeGM;
         if (!authority) return;

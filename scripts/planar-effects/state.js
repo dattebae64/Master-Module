@@ -82,12 +82,13 @@ export function planeMode(plane, state, now = Date.now()) {
     };
 }
 
-export async function activatePlane(scene, plane) {
+export async function activatePlane(scene, plane, targets = {}) {
     if (!canEditScene(scene) || !isDnd5e()) return;
     const state = planarSettings(scene);
     if (plane && plane === state.outerPlane) return;
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
+        ...targets,
         visitId: globalThis.foundry?.utils?.randomID?.() ?? crypto.randomUUID(),
         arboreaStarted: plane === "arborea" ? game.time.worldTime : null
     });

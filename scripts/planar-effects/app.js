@@ -1,3 +1,4 @@
+import {changeTargets, initialTargets, targetContext} from "./targets.js";
 import {registerPhysics} from "./physics.js";
 import {layerContext, layerOptions, selectGravity, toggleLayer, rollLayer} from "./layers.js";
 import {onComponentSetup} from "../module-selector.js";
@@ -9,7 +10,7 @@ import {modernArcadia, registerArcadiaLighting} from "./arcadia-lighting.js";
 import {hunterEnabled} from "./beastlands.js";
 import {arcadiaClock, arcadiaTime, registerCanvasEffects} from "./canvas-effects.js";
 import {registerFeywildSettings, registerFeywildTime, rollFeywildTime, undoFeywildTime} from "./feywild.js";
-import {canUseLimbo, limboToolbarOpen, registerLimbo, toggleLimboToolbar} from "./limbo.js";
+import {limboToolbarOpen, registerLimbo, toggleLimboToolbar} from "./limbo.js";
 import {averageDamageEnabled, registerMechanus} from "./mechanus.js";
 import {isOutlandsRing, outlandsContext} from "./outlands.js";
 import {effectState} from "./outer-effects.js";
@@ -36,7 +37,7 @@ const flagPath = `flags.${C.ID}.${flag}`;
 const planeImage = plane => `${ROOT}/assets/planar-portals/icons/${plane}.png`;
 const visualPlanes = new Set(["hades", "arcadia"]);
 const dndPlanes = new Set([...visualPlanes, "ysgard", "mechanus", "acheron", "outlands"]);
-const focusKey = element => element?.dataset.plane ? `plane:${element.dataset.plane}` : element?.dataset.action ?? element?.name;
+const focusKey = element => element?.dataset.uuid ?? element?.dataset.choice ?? (element?.dataset.plane ? `plane:${element.dataset.plane}` : element?.dataset.action ?? element?.name);
 const outerCards = [
     {key: "dissonance", actions: [["dissonance", "checkDissonance"]]},
     {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"], ["removeCelestia", "removeBless"]]},
@@ -78,9 +79,10 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     static DEFAULT_OPTIONS = {
         id: "master-module-planar-effects",
         classes: ["master-planar-effects"],
-        position: {width: 750, height: "auto"},
+        position: {width: 930, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
+            recipients(_event, button) { return this.perform(() => changeTargets(button.dataset.choice, button.dataset.uuid)); },
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
             layerRoll(_event, button) { return this.perform(() => rollLayer(button.dataset.key)); },
             rollTrait(_event, button) {
@@ -141,7 +143,10 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         }
     };
 
-    static PARTS = {body: {template: `${ROOT}/templates/planar-effects.hbs`, scrollable: [".pe-content", ".pe-navigation"]}};
+    static PARTS = {body: {
+        template: `${ROOT}/templates/planar-effects.hbs`,
+        scrollable: [".pe-workspace", ".pe-navigation", ".pe-roster", ".pe-pane", ".pe-sidebar"]
+    }};
 
     busy = false;
     timer;
@@ -149,10 +154,12 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     arcadiaDraft;
     rulePlane;
     expandedDetails = new Set();
+    rosterOpen;
+    rosterObserver;
     renderQueue = Promise.resolve();
 
     async render(...args) {
-        if (!game.user.isGM && !isDnd5e()) return this;
+        if (!game.user.isGM) return this;
         const app = PlanarEffectsApp.#openApp ??= this;
         if (app === this) {
             // updateScene and canvasReady can overlap. An old template must never win the race.
@@ -202,6 +209,10 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             : state.arcadiaPausedMinute ?? 360);
         const phase = modernArcadiaPhase(state);
         return {
+            operating: !dnd5e || !this.rulePlane,
+            recipients: targetContext(scene, settings),
+            targetButtons: [["only","pick"], ["except","exclude"], ["all","allButton"], ["none","noneButton"]]
+                .map(([id, key]) => ({id, name: label("targets." + key)})),
             physical: settings.physicalRules !== false, showLaws: Boolean(settings.showLaws),
             classic: settings.classicRules === true, modern,
             generalAutomatic: rollMode("general") === "automatic",
@@ -218,7 +229,6 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             inspiration: game.settings.get(C.ID, inspirationKey),
             bloodlust: Boolean(bloodlustEnabled(scene)),
             outerPlanes, sceneOptions, directory, outlands,
-            returnToScene: current && current !== plane,
             pane: plane && {
                 hasDetails: Boolean(card || dndPlanes.has(plane.id)),
                 canActivate: dnd5e && plane.id !== "general" && plane !== current && canEditScene(scene),
@@ -240,8 +250,6 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 ysgard: plane.id === "ysgard", mechanus: plane.id === "mechanus", acheron: plane.id === "acheron",
                 hades: plane.id === "hades", arcadia: plane.id === "arcadia", outlands: plane.id === "outlands"
             },
-            limboPlayer: !isGM && canUseLimbo(scene),
-            limboOpen: limboToolbarOpen(),
             acheronImage: planeImage("acheron")
         };
     }
@@ -249,10 +257,26 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        const view = [viewedScene()?.id, context.home, context.pane?.id].join("/");
+        if (view !== this.lastView) {
+            this.element.querySelector(".pe-pane")?.scrollTo(0, 0);
+            this.element.querySelector(".pe-workspace")?.scrollTo(0, 0);
+            this.lastView = view;
+        }
         this.element.querySelector(".pe-rule-details")?.addEventListener("toggle", event => {
             if (event.currentTarget.open) this.expandedDetails.add(context.pane.id);
             else this.expandedDetails.delete(context.pane.id);
         });
+        this.rosterObserver?.disconnect();
+        const roster = this.element.querySelector(".pe-targets");
+        if (roster) {
+            const container = this.element.querySelector(".pe-content");
+            const layout = () => { roster.open = this.rosterOpen ?? (container.clientWidth > 620); };
+            layout();
+            this.rosterObserver = new ResizeObserver(layout);
+            this.rosterObserver.observe(container);
+            roster.querySelector("summary").addEventListener("click", () => { this.rosterOpen = !roster.open; });
+        }
         const nav = this.element.querySelector(".pe-navigation");
         const current = nav?.querySelector('[aria-current="true"]');
         if (nav?.clientHeight && current) {
@@ -289,7 +313,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const id = planarSettings(scene).outerPlane;
             if (!canEditScene(scene) || context.pane.id !== id || (layerId && !layerOptions(id).some(row => row.id === layerId))) return;
             this.perform(() => setSceneEffects(scene, {layerId, orbDistance: 0, layerEffects: [],
-                gravityOverride: ["3e", "5e14", "off"].includes(context.model) ? context.model : "default"})).catch(report);
+                gravityOverride: ["3e", "3.5", "5e14", "off"].includes(context.model) ? context.model : "default"})).catch(report);
         });
         for (const input of this.element.querySelectorAll("[data-layer-effect]")) {
             input.addEventListener("change", () => {
@@ -380,6 +404,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
 
     _onClose(options) {
+        this.rosterObserver?.disconnect();
         clearInterval(this.timer);
         if (PlanarEffectsApp.#openApp === this) PlanarEffectsApp.#openApp = undefined;
         super._onClose(options);
@@ -390,7 +415,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (!isOuterPlane(plane) || !canEditScene(scene)) return;
         return this.perform(async () => {
             await this.pausedSeek;
-            await activatePlane(scene, plane);
+            await activatePlane(scene, plane, initialTargets(scene, planarSettings(scene)));
             this.arcadiaDraft = undefined;
             this.rulePlane = undefined;
         });
@@ -463,7 +488,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
 
     async perform(action) {
-        if (this.busy) return;
+        if (!game.user.isGM || this.busy) return;
         this.busy = true;
         const root = this.element;
         const focus = root.ownerDocument.activeElement;
@@ -499,10 +524,17 @@ Hooks.once("init", () => {
 
 onComponentSetup("planarEffects", () => {
     game.settings.registerMenu(C.ID, "planarEffects", {
-        name: title, label: `${C.ID}.menus.open`, icon, type: PlanarEffectsApp, restricted: !isDnd5e()
+        name: title, label: `${C.ID}.menus.open`, icon, type: PlanarEffectsApp, restricted: true
     });
 
     registerCanvasEffects(flagPath);
+    for (const event of ["createToken", "deleteToken", "updateToken", "controlToken"]) {
+        Hooks.on(event, (token, changes) => {
+            if (event === "updateToken" && !["actorId", "actorLink", "name"].some(key => key in changes)) return;
+            if (event === "controlToken" && (planarSettings().targetMode || planarSettings().outerPlane)) return;
+            PlanarEffectsApp.refresh();
+        });
+    }
     Hooks.on("canvasReady", () => PlanarEffectsApp.refresh());
     Hooks.on(rulesChanged, () => PlanarEffectsApp.refresh());
     Hooks.on("updateScene", (scene, changes) => {
@@ -525,7 +557,6 @@ onComponentSetup("planarEffects", () => {
         Hooks.on("userConnected", () => restoreLegacyHeroicRest().catch(report));
         registerPlayerLaws();
         registerArcadiaLighting();
-        Hooks.on("dnd5e.preRollAbilityCheck", applyTraits);
         Hooks.on("dnd5e.preRollAttack", applyTraits);
         Hooks.on("dnd5e.preRollAttackV2", applyTraits);
         registerPhysics();
@@ -540,7 +571,7 @@ onComponentSetup("planarEffects", () => {
     }
 
     Hooks.on("getSceneControlButtons", controls => {
-        if ((!game.user.isGM && !isDnd5e()) || !controls.tokens?.tools) return;
+        if (!game.user.isGM || !controls.tokens?.tools) return;
         controls.tokens.tools["master-module-planar-effects"] = {
             name: "master-module-planar-effects", title, icon, order: 103, button: true,
             onChange: () => new PlanarEffectsApp().render({force: true}).catch(report)

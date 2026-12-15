@@ -1,3 +1,4 @@
+import {accepts} from "./targets.js";
 import {outlandsSuppression} from "./outlands.js";
 import {format, label, report, rollMode, sceneEffects} from "./state.js";
 
@@ -59,7 +60,7 @@ export function registerSpellInterference(location) {
         prototype.consume = async function (usage, message, ...args) {
             const actor = this.actor;
             const scene = actor && location(actor);
-            if (!scene || !usage || !sceneEffects(scene).gehennaInterference
+            if (!scene || !accepts(scene, actor) || !usage || !sceneEffects(scene).gehennaInterference
                 || !actor.canUserModify(game.user, "update") || !isBeneficialSpell(this) || consuming.has(usage)
                 || outlandsSuppression(this, usage) !== undefined) {
                 return consume.call(this, usage, message, ...args);

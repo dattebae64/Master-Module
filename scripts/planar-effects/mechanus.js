@@ -1,3 +1,4 @@
+import {accepts} from "./targets.js";
 import {Constants as C} from "../requests/constants.js";
 import {label, sceneEffects, viewedScene} from "./state.js";
 
@@ -204,7 +205,8 @@ function renderAverageDice(message, html) {
 export function registerMechanus() {
     Hooks.on("renderChatMessageHTML", renderAverageDice);
     Hooks.on("dnd5e.preRollDamageV2", (config, _dialog, message) => {
-        if (!attackOrSpell(config.subject) || !averageDamageEnabled(damageScene(config, message)) || isHealing(message, config)) return;
+        if (!attackOrSpell(config.subject) || !accepts(damageScene(config, message), config.subject?.actor)
+            || !averageDamageEnabled(damageScene(config, message)) || isHealing(message, config)) return;
         if (config.critical) config.critical.powerfulCritical = false;
         for (const roll of config.rolls ?? []) {
             if (roll.options?.critical) roll.options.critical.powerfulCritical = false;
@@ -213,7 +215,9 @@ export function registerMechanus() {
     Hooks.on("dnd5e.postRollConfiguration", (rolls, config, _dialog, message) => {
         for (const roll of rolls) {
             if (roll instanceof CONFIG.Dice.DamageRoll) {
-                rollContexts.set(roll, {eligible: attackOrSpell(config.subject), scene: damageScene(config, message), healing: isHealing(message, config)});
+                const scene = damageScene(config, message);
+                rollContexts.set(roll, {eligible: attackOrSpell(config.subject) && accepts(scene, config.subject?.actor),
+                    scene, healing: isHealing(message, config)});
                 // Replace the dice in the configured damage roll even if a module handles its evaluation.
                 applyAverage(roll);
             }

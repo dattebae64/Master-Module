@@ -1,3 +1,4 @@
+import {accepts} from "./targets.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {commitPlanarUpdates, createEffect, day, deleteEffect, effectFlag, effectState, planarEffect, updateEffect} from "./outer-effects.js";
 import {flag, format, isDnd5e, label, report, rollMode, rulesChanged, sceneEffects, viewedScene, worldScope} from "./state.js";
@@ -58,7 +59,7 @@ function thoughtSource(scene) {
     if (controlled.length > 1) return {};
     const token = controlled[0];
     const actor = token?.actor ?? game.user.character;
-    if (!actor?.canUserModify(game.user, "update") || typeof actor.rollAbilityCheck !== "function") return {};
+    if (!accepts(scene, actor) || !actor?.canUserModify(game.user, "update") || typeof actor.rollAbilityCheck !== "function") return {};
     return {actor, token: token?.document ?? scene.tokens.find(entry => entry.actor?.uuid === actor.uuid)};
 }
 

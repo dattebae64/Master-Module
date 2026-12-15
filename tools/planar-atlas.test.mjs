@@ -31,7 +31,11 @@ test("every portal has one selectable profile with both translations and named a
 
 test("gravity resolves one edition and applies only current layer and local overrides", () => {
     const state = {outerPlane: "earth", classicRules: true};
-    assert.equal(gravityFor("earth", state), "unspecified");
+    assert.equal(gravityFor("earth", state), "heavy");
+    assert.equal(gravityFor("earth", {...state, classicRules: false}), "unspecified");
+    assert.equal(gravityFor("earth", {...state, gravityOverride: "5e14"}), "unspecified");
+    assert.equal(gravityFor("astral", {...state, outerPlane: "astral"}), "none");
+    assert.equal(gravityFor("astral", {...state, outerPlane: "astral", gravityOverride: "3.5"}), "subjective");
     state.gravityOverride = "3e";
     assert.equal(gravityFor("earth", state), "heavy");
     assert.equal(gravityFor("earth", {...state, classicRules: false}), "off");
@@ -201,4 +205,98 @@ test("Mechanus excludes unrelated damage and Thanatos exposure ends outside its 
     const state = {classicRules: true, outerPlane: "abyss", layerId: "abyss.113", layerEffects: ["negMinor"]};
     assert.equal(layerEnabled(state, "negMinor"), true);
     assert.equal(layerEnabled({...state, layerId: "abyss.1"}, "negMinor"), false);
+});
+
+test("3e traits lead the profile and impeded magic has no executable check", async () => {
+    const translations = read("language/ru.json");
+    const localize = key => key.split(".").reduce((o, part) => o?.[part], translations);
+    const state = {outerPlane: "earth", classicRules: true, modernRules: true};
+    globalThis.game = {user: {isGM: true}, i18n: {lang: "ru", translations, localize}};
+    globalThis.canvas = {scene: {getFlag: () => state, canUserModify: () => true}};
+    const astral = atlasContext("astral", state);
+    assert.equal(astral.traits[2].value, "Безвременье · 3e");
+    assert.equal(astral.editions[1].edition, "3.5");
+    assert.equal(atlasContext("limbo", state).traits[0].value, "Субъективное направление · 3e");
+    for (const id of ["shadowfell", "air", "earth", "fire", "water", "positive", "negative"]) {
+        const profile = atlasContext(id, state);
+        assert.ok(profile.magicNote);
+        assert.equal(profile.classic.some(button => button.action === "impeded"), false);
+        assert.equal(profile.wild, false);
+    }
+    await rollTrait(null, {dataset: {profile: "earth", trait: "impeded"}});
+    assert.equal(atlasContext("limbo", state).wild, true);
+});
+
+test("selected creatures retain their own membership and exceptions across renders, layers and scopes", async () => {
+    const {changeTargets, initialTargets, targetContext} = await import("../scripts/planar-effects/targets.js");
+    const hero = {type: "character", uuid: "Actor.hero", system: {}};
+    const ogre = {type: "npc", uuid: "Scene.a.Token.ogre.Actor.base", system: {}};
+    const copy = {...ogre, uuid: "Scene.a.Token.copy.Actor.base"};
+    const tokens = [hero, hero, ogre, copy].map(actor => ({actor}));
+    const local = {};
+    const scene = {id: "a", tokens, canUserModify: () => true, getFlag: () => local, async update(changes) {
+        for (const [path, value] of Object.entries(changes)) local[path.split(".").at(-1)] = value;
+    }};
+    const store = new Map([["planarEffectsWorldRules", {outerPlane: "earth", classicRules: true}]]);
+    globalThis.game = {user: {isGM: true}, scenes: {active: scene}, i18n: {localize: key => key},
+        settings: {get: (_, key) => store.get(key), set: (_, key, value) => store.set(key, value)}};
+    globalThis.canvas = {scene, tokens: {controlled: []}};
+    const penalties = () => [hero, ogre, copy].map(subject => {
+        const config = {subject, hookNames: ["attack"], rolls: [{parts: []}]};
+        applyTraits(config);
+        return config.rolls[0].parts.length;
+    });
+    assert.deepEqual(initialTargets(scene, local), {targetMode: "only", targetIds: []});
+    canvas.tokens.controlled = tokens.slice(0, 2);
+    Object.assign(local, initialTargets(scene, local), {outerPlane: "earth", classicRules: true});
+    assert.deepEqual(local.targetIds, [hero.uuid]);
+    assert.deepEqual(penalties(), [1, 0, 0]);
+    assert.equal(targetContext(scene, local).list.length, 3);
+    canvas.tokens.controlled = [tokens[2]];
+    await changeTargets("except");
+    canvas.tokens.controlled = [];
+    assert.deepEqual(penalties(), [1, 0, 1]);
+    await changeTargets("toggle", copy.uuid);
+    assert.deepEqual(penalties(), [1, 0, 0]);
+    await changeTargets("all");
+    assert.deepEqual(penalties(), [1, 1, 1]);
+    await changeTargets("none");
+    assert.deepEqual(penalties(), [0, 0, 0]);
+    store.set("planarEffectsScope", "world");
+    canvas.tokens.controlled = [tokens[0], tokens[3]];
+    await changeTargets("only");
+    assert.deepEqual(penalties(), [1, 0, 1]);
+    game.user.isGM = false;
+    await changeTargets("all");
+    assert.deepEqual(penalties(), [1, 0, 1]);
+    store.set("planarEffectsScope", "scene");
+    assert.deepEqual(penalties(), [0, 0, 0]);
+});
+
+test("only included creatures receive group requests and the GM can roll for an unowned NPC", async () => {
+    const {requestPlayerSaves, currentPlanarRequest} = await import("../scripts/planar-effects/outer-planes.js");
+    const gm = {id: "gm", isGM: true, active: true};
+    const hero = {type: "character", system: {}, uuid: "Actor.hero"};
+    const monster = {type: "npc", uuid: "Scene.a.Token.m.Actor.base", system: {},
+        canUserModify: user => user.isGM, testUserPermission: user => user.isGM};
+    const state = {outerPlane: "elysium", targetMode: "only", targetIds: [monster.uuid]};
+    const scene = {id: "s", tokens: [{actor: hero}, {actor: monster}], getFlag: () => state};
+    const requests = [];
+    globalThis.game = {
+        user: gm, users: [gm, {id: "p", active: true, character: hero}],
+        scenes: new Map([[scene.id, scene]]), settings: {get: () => ""},
+        i18n: {localize: key => key, format: key => key}
+    };
+    globalThis.foundry = {utils: {randomID: () => "abcdefghijklmnop"}};
+    globalThis.CONFIG = {DND5E: {abilities: {wis: {label: "Wisdom"}}}, ChatMessage: {
+        documentClass: {createDocuments: async data => { requests.push(...data); return data; }}
+    }};
+    globalThis.ui = {notifications: {info() {}}};
+    assert.equal(await requestPlayerSaves("elysium", scene), 1);
+    const {targets, data} = requests[0].system;
+    assert.deepEqual(targets, [{actor: monster.uuid, user: gm.id}]);
+    assert.ok(currentPlanarRequest(data, monster));
+    state.targetIds = [];
+    assert.equal(currentPlanarRequest(data, monster), false);
+    assert.ok(currentPlanarRequest({...data, kind: "beastRecovery"}, monster));
 });

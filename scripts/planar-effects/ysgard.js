@@ -1,3 +1,4 @@
+import {accepts} from "./targets.js";
 import {canEditScene, format, isDnd5e, label, setSceneEffect, viewedScene} from "./state.js";
 
 const exempt = new Set(["construct", "undead"]);
@@ -22,7 +23,7 @@ export function ysgardCreatures(scene) {
     for (const token of scene.tokens) {
         const actor = token.actor;
         const hp = actor?.system.attributes?.hp;
-        if (!actor?.system.isCreature || !Number.isFinite(hp?.max) || hp.max <= 0
+        if (!actor?.system.isCreature || !accepts(scene, actor) || !Number.isFinite(hp?.max) || hp.max <= 0
             || (hp.value !== 0 && !actor.statuses?.has("dead"))
             || exempt.has(creatureType(actor)) || !actor.canUserModify(game.user, "update")) continue;
         const entry = creatures.get(actor.uuid) ?? {actor, tokenIds: new Set()};

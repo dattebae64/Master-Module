@@ -1,3 +1,4 @@
+import {affected} from "./targets.js";
 import {format, label, sceneEffects, viewedScene, worldScope} from "./state.js";
 
 const rings = [...Array.from({length: 10}, (_, index) => String(10 - index)), "spire"];
@@ -35,7 +36,7 @@ export function outlandsSuppression(activity, usage) {
     const scene = tokenScene ?? viewedScene();
     if (worldScope() && !tokenScene && !scene?.tokens.some(token => token.actor?.uuid === activity.actor?.uuid)) return;
     const state = sceneEffects(scene);
-    if (state.outerPlane !== "outlands") return;
+    if (state.outerPlane !== "outlands" || !affected(state, activity.actor)) return;
     const threshold = minimumSuppressed(selectedRing(state));
     if (threshold === 10) return;
 

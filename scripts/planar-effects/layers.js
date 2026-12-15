@@ -1,3 +1,4 @@
+import {accepts} from "./targets.js";
 import {layers, borders, laws} from "./layer-data.js";
 import {label, planarSettings, canEditScene, viewedScene} from "./state.js";
 
@@ -78,7 +79,7 @@ export async function rollLayer(key) {
     if (!canEditScene(scene) || !manual.has(key) || !layerEnabled(planarSettings(scene), key)) return;
     const actors = new Map();
     for (const token of canvas.tokens.controlled) {
-        if (token.actor) actors.set(token.actor.uuid, token.actor);
+        if (token.actor && accepts(scene, token.actor)) actors.set(token.actor.uuid, token.actor);
     }
     const group = ["sand", "meteor"].includes(key);
     if (!group && !actors.size) return ui.notifications.warn(text("select"));

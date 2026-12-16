@@ -221,7 +221,11 @@
             "open": "Open macro launcher",
             "hint": "Run built-in macros and browse Laziriti's optional macro collection.",
             "laziriti": "Laziriti",
-            "own": "Own macros",
+            "own": "My macros",
+            "roulette": {
+                "title": "Outlands Roulette",
+                "description": "Pick a random location with equal odds per cell (161) or zone (11). Share the result in chat if you wish."
+            },
             "noScenePermission": "You need permission to create scenes to use this macro.",
             "pack": "Compendium",
             "current": "Current macros",

@@ -1,6 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
+import {openOutlandsRoulette} from "./outlands-roulette.js";
 import {BatchSceneImportApp, canCreateScene, SceneImportApp} from "./scene-import.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
@@ -11,6 +12,26 @@ const icon = "fa-solid fa-terminal";
 const title = `${C.ID}.masterMacros.title`;
 const label = key => localize(`masterMacros.${key}`);
 const normalize = text => text.normalize("NFKC").toLowerCase().replaceAll("ё", "е");
+
+function getOwnMacros() {
+    const cards = [];
+    if (canCreateScene()) {
+        cards.push({
+            action: "importScene", icon: "fa-layer-group",
+            title: label("sceneImport.title"), description: label("sceneImport.description")
+        }, {
+            action: "importScenes", icon: "fa-images",
+            title: label("sceneImport.batchTitle"), description: label("sceneImport.batchDescription")
+        });
+    }
+    if (game.user.isGM) {
+        cards.push({
+            action: "outlandsRoulette", icon: "fa-compass",
+            title: label("roulette.title"), description: label("roulette.description")
+        });
+    }
+    return cards;
+}
 
 function isSourcePack(pack) {
     return pack?.metadata.packageName === sourceId && pack.documentName === "Macro" && pack.visible;
@@ -41,6 +62,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         window: {title, icon, resizable: true},
         actions: {
             runMacro: MasterMacrosApp.runMacro,
+            outlandsRoulette: openOutlandsRoulette,
             importScene: () => SceneImportApp.open().catch(reportError),
             importScenes: () => BatchSceneImportApp.open().catch(reportError)
         }
@@ -82,10 +104,10 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     async _prepareContext(options) {
         const packs = getSourcePacks();
-        const ownAvailable = canCreateScene();
-        if (options.isFirstRender && ownAvailable && !packs.length) this.tabGroups.macros = "own";
+        const ownMacros = getOwnMacros();
+        if (options.isFirstRender && ownMacros.length && !packs.length) this.tabGroups.macros = "own";
         const tabs = this._prepareTabs("macros");
-        return {tabs, ownAvailable, ...await this.prepareLaziriti(packs)};
+        return {tabs, ownMacros, ...await this.prepareLaziriti(packs)};
     }
 
     async prepareLaziriti(packs) {
@@ -188,7 +210,7 @@ onComponentSetup("masterMacros", () => {
     });
 
     Hooks.on("getSceneControlButtons", controls => {
-        if (!canCreateScene() && !getSourcePacks().length) return;
+        if (!game.user.isGM && !canCreateScene() && !getSourcePacks().length) return;
         for (const control of Object.values(controls)) {
             if (!control.tools) continue;
             control.tools["master-macros"] = {

@@ -1,32 +1,22 @@
 <div class="mm-panels">
     <section class="tab {{tabs.own.cssClass}}" data-group="macros" data-tab="own">
         <div class="mm-launcher">
-            {{#if ownAvailable}}
+            {{#if ownMacros.length}}
                 <ul class="mm-list">
-                    <li>
-                        <button type="button" class="mm-card" data-action="importScene">
-                            <span class="mm-card-icon" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
-                            <span class="mm-macro-text">
-                                <strong>{{localize "master-module.masterMacros.sceneImport.title"}}</strong>
-                                <small>{{localize "master-module.masterMacros.sceneImport.description"}}</small>
-                            </span>
-                            <span class="mm-card-action">
-                                <i class="fa-solid fa-play" aria-hidden="true"></i> {{localize "master-module.masterMacros.run"}}
-                            </span>
-                        </button>
-                    </li>
-                    <li>
-                        <button type="button" class="mm-card" data-action="importScenes">
-                            <span class="mm-card-icon" aria-hidden="true"><i class="fa-solid fa-images"></i></span>
-                            <span class="mm-macro-text">
-                                <strong>{{localize "master-module.masterMacros.sceneImport.batchTitle"}}</strong>
-                                <small>{{localize "master-module.masterMacros.sceneImport.batchDescription"}}</small>
-                            </span>
-                            <span class="mm-card-action">
-                                <i class="fa-solid fa-play" aria-hidden="true"></i> {{localize "master-module.masterMacros.run"}}
-                            </span>
-                        </button>
-                    </li>
+                    {{#each ownMacros}}
+                        <li>
+                            <button type="button" class="mm-card" data-action="{{action}}">
+                                <span class="mm-card-icon" aria-hidden="true"><i class="fa-solid {{icon}}"></i></span>
+                                <span class="mm-macro-text">
+                                    <strong>{{title}}</strong>
+                                    <small>{{description}}</small>
+                                </span>
+                                <span class="mm-card-action">
+                                    <i class="fa-solid fa-play" aria-hidden="true"></i> {{localize "master-module.masterMacros.run"}}
+                                </span>
+                            </button>
+                        </li>
+                    {{/each}}
                 </ul>
             {{else}}
                 <div class="mm-status">

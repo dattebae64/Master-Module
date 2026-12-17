@@ -1,0 +1,117 @@
+<section class="mw-box" aria-label="Master Weather">
+    <header class="mw-head">
+        <h2><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Master Weather</h2>
+        <button type="button" data-action="page" data-page="climate" aria-pressed="{{#if climate}}true{{else}}false{{/if}}"
+            aria-label="{{localize "master-module.masterWeather.settings"}}" title="{{localize "master-module.masterWeather.settings"}}">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="page" data-page="help" aria-pressed="{{#if help}}true{{else}}false{{/if}}"
+            aria-label="{{localize "master-module.masterWeather.help"}}" title="{{localize "master-module.masterWeather.help"}}">
+            <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="dismiss" aria-label="{{localize "master-module.masterWeather.close"}}">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+    </header>
+    {{#if help}}
+        <div class="mw-body mw-help">
+            <h3>{{localize "master-module.masterWeather.help"}} · {{config.edition}}</h3>
+            <p>{{#if legacy}}{{localize "master-module.masterWeather.daily"}}{{else}}{{localize "master-module.masterWeather.stage"}}{{/if}}</p>
+            <p>{{localize "master-module.masterWeather.rolls"}}</p>
+            <p>{{#if legacy}}{{localize "master-module.masterWeather.ranges14"}}{{else}}{{localize "master-module.masterWeather.ranges24"}}{{/if}}</p>
+            {{#each rules}}
+                <details>
+                    <summary>{{name}}</summary>
+                    <p>{{text}}</p>
+                </details>
+            {{/each}}
+            <p class="mw-muted">{{localize "master-module.masterWeather.manual"}}</p>
+            <button type="button" data-action="page" data-page="forecast">{{localize "master-module.masterWeather.back"}}</button>
+        </div>
+    {{else if climate}}
+        <div class="mw-body mw-climate">
+            <h3>{{localize "master-module.masterWeather.settings"}}</h3>
+            <label>{{localize "master-module.masterWeather.seasonLabel"}}
+                <select name="season">
+                    {{#each seasons}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}{{#if @first}}{{#if ../calendar.name}} · {{../calendar.name}}{{/if}}{{/if}}</option>{{/each}}
+                </select>
+            </label>
+            <label>{{localize "master-module.masterWeather.preset"}}
+                <select name="climate">
+                    {{#each climates}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </label>
+            <p class="mw-muted">{{localize "master-module.masterWeather.norms"}}</p>
+            <div class="mw-norms">
+                {{#each normals}}
+                    <label>{{name}}<input name="{{id}}" type="number" step="0.1" min="-150" max="150" value="{{value}}" required></label>
+                {{/each}}
+                <label>{{localize "master-module.masterWeather.adjustment"}}<input name="adjustment" type="number" min="-150" max="150" step="0.1" value="{{config.adjustment}}" required></label>
+            </div>
+            <label>{{localize "master-module.masterWeather.formLabel"}}
+                <select name="form">
+                    {{#each forms}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </label>
+            <p class="mw-muted">{{localize "master-module.masterWeather.climateTip"}}</p>
+            <footer>
+                <button type="button" data-action="page" data-page="forecast">{{localize "master-module.masterWeather.cancel"}}</button>
+                <button class="mw-primary" type="button" data-action="done">{{localize "master-module.masterWeather.done"}}</button>
+            </footer>
+        </div>
+    {{else}}
+        <div class="mw-body">
+            <div class="mw-location">
+                <strong title="{{scene}}">{{scene}}</strong>
+                <select name="edition" aria-label="{{localize "master-module.masterWeather.rules"}}">
+                    {{#each editions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </div>
+            <div class="mw-sky {{#if wet}}mw-wet{{/if}} {{#if extreme}}mw-{{extreme}}{{/if}}" aria-live="polite">
+                <div class="mw-date">
+                    <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>
+                    <span>{{status}}</span>
+                </div>
+                <div class="mw-degrees">
+                    <i class="fa-solid fa-{{symbol}}" aria-hidden="true"></i>
+                    <strong>{{celsius}} °C</strong>
+                    <span>{{fahrenheit}} °F</span>
+                </div>
+            </div>
+            {{#if rows}}
+                <div class="mw-readings">
+                    {{#each rows}}
+                        <button type="button" class="mw-reading" data-action="roll" data-stat="{{stat}}"
+                            title="{{localize "master-module.masterWeather.reroll"}} · {{name}}">
+                            <i class="fa-solid fa-{{icon}}" aria-hidden="true"></i>
+                            <span>{{name}}</span><strong>{{value}}</strong>
+                            <span class="mw-dice"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>{{die}}{{#if d4}} <span title="1d4">d4·{{d4}}</span>{{/if}}</span>
+                        </button>
+                    {{/each}}
+                </div>
+                {{#if notes}}
+                    <button class="mw-notes" type="button" data-action="page" data-page="help">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <span>{{#each notes}}<span>{{this}}</span>{{/each}}</span>
+                    </button>
+                {{/if}}
+            {{else}}
+                <p class="mw-muted">{{#if canRestore}}{{localize "master-module.masterWeather.newDay"}}{{else}}{{localize "master-module.masterWeather.start"}}{{/if}}</p>
+            {{/if}}
+            <footer>
+                <button class="{{#unless rows}}mw-primary{{/unless}}" type="button" data-action="roll">
+                    <i class="fa-solid fa-dice-d20" aria-hidden="true"></i>
+                    {{#if rows}}{{localize "master-module.masterWeather.again"}}{{else}}{{localize "master-module.masterWeather.roll"}}{{/if}}
+                </button>
+                <button type="button" class="{{#if canApply}}mw-primary{{/if}}" data-action="apply" {{#unless canApply}}disabled{{/unless}}>
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.masterWeather.apply"}}
+                </button>
+            </footer>
+            {{#if canRestore}}
+                <button class="mw-restore" type="button" data-action="restore">
+                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> {{localize "master-module.masterWeather.restore"}}
+                </button>
+            {{/if}}
+        </div>
+    {{/if}}
+</section>

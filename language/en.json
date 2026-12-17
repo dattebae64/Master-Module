@@ -216,6 +216,116 @@
         "requestsAccepted": "GM confirmed the request operation.",
         "requestsDeclined": "The GM could not apply the request operation. Check the queue.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
+        "masterWeather": {
+            "title": "Master Weather",
+            "hint": "Roll weather and set effects for the viewed scene. Also available on the D&D 5e calendar.",
+            "settings": "Season and terrain",
+            "help": "Weather guide",
+            "close": "Close",
+            "seasonLabel": "Season",
+            "season": {
+                "auto": "Calendar",
+                "winter": "Winter",
+                "spring": "Spring",
+                "summer": "Summer",
+                "autumn": "Autumn",
+                "other": "Other"
+            },
+            "preset": "Climate",
+            "climate": {
+                "temperate": "Temperate",
+                "cold": "Cold",
+                "tropical": "Tropical",
+                "desert": "Desert"
+            },
+            "norms": "Sample normals in °C. Adjust each season and set a terrain offset for all seasons.",
+            "adjustment": "Offset",
+            "formLabel": "Precipitation",
+            "form": {
+                "auto": "Auto (≤ 32 °F)",
+                "rain": "Rain only",
+                "snow": "Snow only"
+            },
+            "climateTip": "Auto chooses snow at 32 °F or below. Applying a forecast saves these settings on the scene.",
+            "cancel": "Cancel",
+            "done": "Preview",
+            "back": "Back to forecast",
+            "rules": "Rules edition",
+            "edition": {
+                "2014": "2014 · Day",
+                "2024": "2024 · Journey stage"
+            },
+            "normal": "Normal",
+            "baseline": "Local normal",
+            "preview": "Preview",
+            "applied": "Applied",
+            "parameter": {
+                "temperature": "Deviation",
+                "wind": "Wind",
+                "precipitation": "Precipitation"
+            },
+            "wind": {
+                "none": "Calm",
+                "light": "Light",
+                "strong": "Strong"
+            },
+            "precipitation": {
+                "none": "None",
+                "rain": {
+                    "light": "Light rain",
+                    "strong": "Heavy rain"
+                },
+                "snow": {
+                    "light": "Light snow",
+                    "strong": "Heavy snow"
+                }
+            },
+            "newDay": "The last weather remains on the map. Roll and apply a new forecast when needed.",
+            "start": "Roll three dice independently. Preview and adjust your forecast before applying it.",
+            "roll": "Roll 3d20",
+            "again": "Reroll all",
+            "reroll": "Reroll separately",
+            "apply": "Apply",
+            "restore": "Restore original scene effect",
+            "extreme": {
+                "cold": "Cold. DC 10 Constitution save each hour.",
+                "heat": "Heat without water. Hourly Constitution saves start at DC 5."
+            },
+            "windWarning2014": "Disadvantage on ranged weapon attacks and hearing.",
+            "windWarning2024": "Disadvantage on ranged attacks with weapons.",
+            "rainWarning2014": "Poor visibility and hearing. Open flames go out.",
+            "snowWarning2014": "Disadvantage on sight-based Perception.",
+            "rainWarning2024": "Disadvantage on Perception. Open flames go out.",
+            "snowWarning2024": "Disadvantage on all Perception checks.",
+            "daily": "DMG 2014, ch. 5, pp. 109–110. Roll for the day. Select a result row to reroll just that die.",
+            "stage": "DMG 2024, ch. 2. Roll for a travel stage. Select a result row to reroll just that die.",
+            "rolls": "Roll 1d20 separately for each parameter. Temperature stays normal on 1–14, drops on 15–17 and rises on 18–20. Adjust by 1d4 × 10 °F, about 5.6 °C per step.",
+            "ranges14": "For wind and precipitation, 1–12 means none, 13–17 light and 18–20 strong. Light conditions impose no specific penalties.",
+            "ranges24": "For wind and precipitation, 1–14 means none, 15–17 light and 18–20 strong. Light conditions impose no specific penalties.",
+            "rule": {
+                "precipitation": "Precipitation and visibility",
+                "wind": "Strong wind and flight",
+                "cold": "Cold at 0 °F (−17.8 °C) or below",
+                "heat": "Heat at 100 °F (37.8 °C) or above",
+                "2014": {
+                    "precipitation": "Heavy rain or snow lightly obscures the area. Wisdom (Perception) checks relying on sight have disadvantage. Heavy rain also hinders hearing-based Perception and puts out open flames.",
+                    "wind": "Ranged weapon attacks and hearing-based Wisdom (Perception) checks have disadvantage. Wind puts out open flames and clears fog. A flying creature must land by the end of its turn or fall. In a desert a sandstorm can also hinder sight-based Perception.",
+                    "cold": "At the end of each exposed hour, make a DC 10 Constitution save. Failure adds one level of exhaustion. Cold resistance or immunity grants automatic success. Cold-weather gear or natural adaptation also grants automatic success.",
+                    "heat": "Without drinking water, make a Constitution save at the end of each hour. DC starts at 5 and rises by 1 each additional hour. Failure adds one level of exhaustion. Medium or heavy armor or heavy clothing imposes disadvantage. Fire resistance or immunity or natural heat adaptation grants automatic success."
+                },
+                "2024": {
+                    "precipitation": "Heavy rain or snow lightly obscures the area and imposes disadvantage on all Wisdom (Perception) checks. Heavy rain also puts out open flames.",
+                    "wind": "Ranged attacks with weapons have disadvantage. Wind puts out open flames and clears fog. A flying creature must land by the end of its turn or fall. A desert sandstorm can impose disadvantage on all Wisdom (Perception) checks.",
+                    "cold": "At the end of each exposed hour, make a DC 10 Constitution save. Failure adds one level of exhaustion. Cold resistance or immunity grants automatic success. Under the 2024 equipment rules, a bedroll also grants automatic success and a blanket grants advantage.",
+                    "heat": "Without drinking water, make a Constitution save at the end of each hour. DC starts at 5 and rises by 1 each additional hour. Failure adds one level of exhaustion. Medium or heavy armor imposes disadvantage. Fire resistance or immunity grants automatic success."
+                }
+            },
+            "manual": "The module changes scene precipitation. The GM handles disadvantage, saves, exhaustion and falling.",
+            "failed": "Could not update the weather. See the console for details.",
+            "noScene": "View a scene you have permission to edit.",
+            "changed": "The scene, date or weather has changed. Reopen the forecast.",
+            "unavailable": "Weather effect unavailable. The scene was left unchanged."
+        },
         "masterMacros": {
             "title": "Master Macros",
             "open": "Open macro launcher",

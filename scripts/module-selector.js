@@ -10,6 +10,7 @@ const components = {
     colors: "menus.colors",
     worldSettings: "worldSettings.title",
     masterMacros: "masterMacros.title",
+    masterWeather: "masterWeather.title",
     dungeonMule: "dungeonMule.title",
     planarPortals: "planarPortals.title",
     planarEffects: "planarEffects.title",

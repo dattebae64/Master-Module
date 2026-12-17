@@ -1,7 +1,7 @@
 {
   "id": "master-module",
   "title": "⭐ Master Module",
-  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, Dungeon Mule for D&D 5e, Planar Portals, Planar Effects, Monster Maker and Token Flip. Optional integrations with Dice So Nice and worldbuilding-macroses.",
+  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, Master Weather, Dungeon Mule for D&D 5e, Planar Portals, Planar Effects, Monster Maker and Token Flip. Optional integrations with Dice So Nice and worldbuilding-macroses.",
   "version": "2.5.0",
   "manifest": "https://github.com/dattebae64/Master-Module/releases/latest/download/module.json",
   "download": "https://github.com/dattebae64/Master-Module/releases/download/v2.5.0/master-module.zip",
@@ -30,6 +30,7 @@
     "styles/color-presets.css",
     "styles/world-settings.css",
     "styles/master-macros.css",
+    "styles/master-weather.css",
     "styles/dungeon-mule.css",
     "styles/planar-portals.css",
     "styles/planar-effects.css",

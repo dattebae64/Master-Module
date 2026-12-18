@@ -1,7 +1,7 @@
 import {Constants as C} from "../requests/constants.js";
 import {settingOperation} from "../world-settings/setting-operation.js";
 import {
-    available, checkCoins, coinName, commitInventoryBatch, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
+    available, checkCoins, coinName, coinSource, commitInventoryBatch, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
 } from "./inventory.js";
 
 const requestFlag = "dungeonMuleRequest";
@@ -32,7 +32,8 @@ function parseRequest(request) {
         items.push({id: row.id, quantity: row.quantity, container: row.container});
     }
     for (const row of request.coins) {
-        if (typeof row?.key !== "string" || !Object.hasOwn(CONFIG.DND5E.currencies, row.key)
+        const parsed = coinSource(row?.key);
+        if (!parsed || itemIds.has(parsed.bag)
             || coinKeys.has(row.key) || !Number.isFinite(row.amount) || row.amount <= 0) return null;
         coinKeys.add(row.key);
         coins.push({key: row.key, amount: row.amount});
@@ -82,7 +83,7 @@ export function pendingRequests(user) {
 export async function submitRequest(source, roots, coins) {
     if (!available()) throw new MuleError("unavailable");
     const items = selectInventoryItems(source, roots, game.user);
-    checkCoins(source, coins);
+    checkCoins(source, coins, null, game.user, items);
     if (!items.length && !coins.length) return;
     const pending = pendingRequests(game.user);
     if (pending.some(request => request.source === source.uuid)) throw new MuleError("pendingExists");

@@ -182,6 +182,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
         user: {isGM: true}, system: {id:"dnd5e"}, i18n: {lang:"en", localize: k => k},
         settings: {
             get: (_, k) => k === "rulesVersion" ? "legacy" : {},
+            register() {},
             registerMenu: (id, name, data) => { if (name === "weatherReport") menu = data; }
         },
         time: {components: {year: 0, day: 1, season: 0}, calendar: {seasons: {values: [{name:"Winter"}]}}}
@@ -284,4 +285,31 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     add({}, hidden);
     assert.deepEqual(hidden, []);
     assert.ok(!(await new menu.type().render()).rendered);
+});
+
+test("World daylight changes calendar events and night progress across seasons", async () => {
+    const {installDaylight} = await import("../scripts/weather-report/daylight.js");
+    const calendar = {
+        days: {hoursPerDay:24, minutesPerHour:60, secondsPerMinute:60},
+        seasons: {values: [{name:"DND5E.CALENDAR.Harptos.Season.Winter"}, {name:"Summer"}]},
+        sunrise: () => 6, sunset: () => 18, progressDay: () => -1, progressNight: () => -1,
+        timeToComponents: season => ({season})
+    };
+    let region = "icewindDale";
+    globalThis.game = {settings:{get: () => region}, time:{calendar, components:{season:0}}};
+    installDaylight();
+    installDaylight();
+    assert.equal(calendar.sunset(), 15);
+    assert.equal(calendar.sunrise(), 9);
+    assert.equal(calendar.sunset(1), 21);
+    assert.equal(calendar.progressDay({season:0,hour:0}), -0.5);
+    assert.equal(calendar.progressDay({season:0,hour:15}), 1);
+    assert.equal(calendar.progressNight({season:1,hour:12}), -0.5);
+    assert.equal(calendar.progressNight({season:0,hour:0}), 0.5);
+    assert.equal(calendar.progressNight({season:1,hour:3}), 1);
+    region = "chult";
+    assert.equal(calendar.sunset()*60, 1070);
+    region = "custom";
+    assert.equal(calendar.sunset(), 18);
+    assert.equal(calendar.progressNight(), -1);
 });

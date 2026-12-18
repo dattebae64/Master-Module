@@ -65,7 +65,7 @@ function setup({interleave, afterDispatch} = {}) {
             }
         }
     };
-    return {source, destination, hooks, committed, approve: () => decideRequest(user.id, requestId, {destinationUuid: destination.uuid})};
+    return {source, destination, hooks, committed, user, approve: () => decideRequest(user.id, requestId, {destinationUuid: destination.uuid})};
 }
 
 function actor(id, gp, isToken = false) {
@@ -137,4 +137,45 @@ test("Dungeon Mule remaps charges when two linked physical items move together",
     assert.deepEqual(newLamp.system.activities.consume.consumption.targets, [
         {type: "itemUses", target: newCells._id}, {type: "attribute", target: "resources.primary"}
     ]);
+});
+
+test("Dungeon Mule debits nested bags and actor once and combines the credit", async () => {
+    const {source, destination, user} = setup();
+    const {coinFields, inventoryOperations, commitInventoryBatch} = await import("../scripts/dungeon-mule/inventory.js");
+    const {pendingRequests} = await import("../scripts/dungeon-mule/requests.js");
+    const bag = (id, gp, container = null) => ({
+        id, type:"container", name:"Bag of Holding", testUserPermission: () => true,
+        system:{isPhysical:true, quantity:1, container, currency:{gp}}
+    });
+    const outer = bag("aaaaaaaaaaaaaaaa", 20);
+    const inner = bag("bbbbbbbbbbbbbbbb", 3, outer.id);
+    for (const item of [outer,inner]) source.items.set(item.id,item);
+    const fields = coinFields(source);
+    assert.deepEqual(fields.map(c => c.amount), [12,20,3]);
+    const coins = fields.map(({key},i) => ({key,amount:[2,5,3][i]}));
+    user.getFlag = (_,key) => key === "dungeonMuleRequest"
+        ? [{id:requestId,source:source.uuid,items:[],coins}] : undefined;
+    const [request] = pendingRequests(user);
+    const plan = () => inventoryOperations(source,destination,request,user);
+    const {operations,wallets} = plan();
+    assert.deepEqual(operations.flatMap(op => op.updates.map(u => u["system.currency.gp"])),[10,30,15,0]);
+    inner.system.currency.gp = 1;
+    assert.throws(plan, /coinUnavailable/);
+    await assert.rejects(commitInventoryBatch(operations,wallets,requestId), /coinConflictBefore/);
+    inner.system.currency.gp = 3;
+    inner.testUserPermission = () => false;
+    assert.throws(plan, /coinUnavailable/);
+    inner.testUserPermission = () => true;
+    request.items = [{id:inner.id,quantity:1,container:null}];
+    assert.throws(plan, /coinUnavailable/);
+    request.items = [];
+    foundry.documents.modifyBatch = ops => ops.map(op => op.updates.map(update => {
+        const owner = op.parent === source ? source.items.get(update._id) : update._id === source.id ? source : destination;
+        owner.system.currency.gp = update["system.currency.gp"];
+        return owner;
+    }));
+    await commitInventoryBatch(operations,wallets,requestId);
+    assert.equal(destination.system.currency.gp,30);
+    assert.equal(inner.system.currency.gp,0);
+    assert.equal(outer.system.currency.gp,15);
 });

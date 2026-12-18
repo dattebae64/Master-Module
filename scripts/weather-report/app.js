@@ -1,3 +1,4 @@
+import {clock, daylight, installDaylight, worldRegion} from "./daylight.js";
 import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
@@ -94,6 +95,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.dice = this.saved.dice;
                 this.conditions = this.saved.conditions;
             }
+            this.useRegion(worldRegion());
             WeatherReport.instance = this;
         }
         try {
@@ -102,6 +104,12 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             this.cleanup();
             throw reason;
         }
+    }
+
+    useRegion(region) {
+        if (!region || this.config.region === region) return;
+        this.config.region = region;
+        if (this.dice) this.dirty = true;
     }
 
     get canRestore() {
@@ -118,6 +126,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             : wind === "strong" ? "wind" : "cloud-sun";
         const seasonName = config.season === "auto" && calendar.name ? calendar.name : label("season." + season);
         const legacy = config.edition === "2014";
+        const sun = daylight(worldRegion(), calendar.season);
         const profile = regions[config.region];
         const bounds = profile?.[season];
         const notes = [];
@@ -134,6 +143,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         const type = precipitation && precipitation !== "none" ? form + "." + precipitation : "none";
         return {
+            sunrise: sun && clock(sun.sunrise), sunset: sun && clock(sun.sunset),
             editor: this.page === "editor",
             conditions, chaos: conditions?.mode === "chaos", manualMode: conditions?.mode === "manual",
             rawCelsius: result.celsius, editC: Number(result.celsius.toFixed(1)), editF: Number(result.fahrenheit.toFixed(1)),
@@ -204,7 +214,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (this.busy) return;
                 if (name === "region") {
                     if (event.target.value === "chaos") return this.perform("chaos", "region");
-                    this.conditions = null;
+                    return this.selectRegion(event.target.value).catch(error);
                 }
                 this.config = preferences({...this.config, [name]: event.target.value});
                 this.dirty = true;
@@ -248,6 +258,22 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         this.page = page === previous ? "forecast" : page;
         if (this.page === "editor") return this.refresh('[name="celsius"]');
         return this.refresh('[data-page="' + (this.page === "forecast" ? previous : page) + '"]');
+    }
+
+    async selectRegion(value) {
+        if (!game.user.isGM || this.busy) return;
+        this.busy = true;
+        this.element.setAttribute("aria-busy", "true");
+        try {
+            await game.settings.set(C.ID, "weatherRegion", value);
+            this.conditions = null;
+            this.useRegion(value);
+            this.dirty = true;
+        } finally {
+            this.busy = false;
+            this.element?.removeAttribute("aria-busy");
+            await this.refresh('[name="region"]');
+        }
     }
 
     setManual() {
@@ -310,6 +336,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.dice = next.dice;
                 this.conditions = next.conditions;
                 this.config = preferences(next.config);
+                this.useRegion(worldRegion());
                 this.dirty = false;
             }
             if (action === "chaos") return await this.refresh(stat === "region" ? '[name="region"]' : '[data-action="chaos"]');
@@ -342,6 +369,29 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
 
 onComponentSetup(key, () => {
     if (game.system.id !== "dnd5e") return;
+    game.settings.register(C.ID, "weatherRegion", {
+        scope: "world", config: true, restricted: true, type: String, default: "",
+        name: C.ID + ".weatherReport.worldRegion", hint: C.ID + ".weatherReport.worldHint",
+        choices: {"": label("legacyRegion"), ...Object.fromEntries(["custom", ...Object.keys(regions)]
+            .map(id => [id, label("region." + id)]))},
+        onChange(value) {
+            const app = WeatherReport.instance;
+            if (app && !app.busy) {
+                app.useRegion(value || app.saved?.config?.region || "custom");
+                if (app.page === "forecast") app.render().catch(error);
+            }
+            refreshClock();
+        }
+    });
+    function refreshClock() {
+        const hud = (globalThis.dnd5e ?? game.dnd5e)?.ui?.calendar;
+        if (hud?.rendered) hud.renderCore?.();
+    }
+    Hooks.once("ready", () => {
+        installDaylight();
+        refreshClock();
+    });
+    Hooks.on("updateWorldTime", installDaylight);
     registerAmbience();
     game.settings.registerMenu(C.ID, key, {
         name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true

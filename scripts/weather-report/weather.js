@@ -13,7 +13,7 @@ export const editions = ["2014", "2024"];
 export const forms = ["auto", "rain", "snow"];
 export const seasons = Object.keys(climates.temperate);
 
-function seasonKey(name) {
+export function seasonKey(name) {
     switch (name?.split(".").at(-1).trim().toLowerCase()) {
         case "winter": case "зима": return "winter";
         case "spring": case "весна": return "spring";

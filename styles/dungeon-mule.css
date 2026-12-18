@@ -3,6 +3,7 @@
 .dungeon-mule .dm-recipient label,
 .dungeon-mule .dm-request,
 .dungeon-mule .dm-wallet label {
+    overflow-wrap: anywhere;
   display: grid;
   gap: 5px;
   min-width: 0;

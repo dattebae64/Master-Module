@@ -43,16 +43,21 @@ function client({unlock, load, start} = {}) {
     const hooks = {}, playing = new Set(), starts = [];
     globalThis.Hooks = {on: (name, fn) => hooks[name] = fn};
     const environment = {};
-    globalThis.game = {user: {isGM:false}, audio: {
+    const levels = [];
+    globalThis.game = {user: {isGM:false}, settings: {
+        register(_id, _key, config) { this.setting = config; },
+        get() { return this.setting.default; }
+    }, audio: {
         unlock, environment,
         create(options) {
             assert.equal(options.context, environment);
             assert.equal(options.singleton, false);
             const id = options.src.split("/").pop();
             return {
+                set volume(value) { levels.push(value); },
                 async load() { await load; },
                 async play({loop, volume, fade}) {
-                    assert.ok(loop && volume > 0 && volume < 0.5 && fade > 0);
+                    assert.ok(loop && volume === 0.65 && fade > 0);
                     starts.push(id);
                     await start;
                     playing.add(id);
@@ -64,13 +69,15 @@ function client({unlock, load, start} = {}) {
     registerAmbience();
     const scene = {weather: "rain", state: state("rain", 17, 15), getFlag() {return this.state;}};
     hooks.canvasReady({scene});
-    return {scene, hooks, playing, starts};
+    return {scene, hooks, playing, starts, levels};
 }
 
 test("A player hears only their viewed scene, with no duplicate loops or unwanted changes to other sounds", async () => {
-    const {scene, hooks, playing, starts} = client();
+    const {scene, hooks, playing, starts, levels} = client();
     await tick();
     assert.deepEqual([...playing], ["breeze.ogg", "rain.ogg"]);
+    game.settings.setting.onChange(17);
+    assert.deepEqual(levels, [0.17, 0.17]);
     hooks.updateScene({...scene, weather: "fog"});
     hooks.updateScene(scene);
     hooks.canvasReady({scene});

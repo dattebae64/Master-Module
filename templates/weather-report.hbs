@@ -139,6 +139,12 @@
                     {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
+            {{#if sunrise}}
+                <div class="wr-location wr-muted">
+                    <span><i class="fa-solid fa-sun" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunrise"}} {{sunrise}}</span>
+                    <span><i class="fa-solid fa-moon" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunset"}} {{sunset}}</span>
+                </div>
+            {{/if}}
             <div class="wr-sky {{#if wet}}wr-wet{{/if}} {{#if extreme}}wr-{{extreme}}{{/if}}" aria-live="polite">
                 <div class="wr-date">
                     <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>

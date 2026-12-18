@@ -21,6 +21,17 @@ const warn = reason => console.warn(C.ID + " | Weather Report audio", reason);
 export function registerAmbience() {
     const active = new Map();
     let scene;
+    game.settings.register(C.ID, "weatherVolume", {
+        scope: "world", config: true, restricted: true, type: Number, default: 65,
+        name: C.ID + ".weatherReport.volume", hint: C.ID + ".weatherReport.volumeHint",
+        range: {min: 0, max: 100, step: 1},
+        onChange(value) {
+            for (const {sound} of active.values()) {
+                if (sound) sound.volume = value / 100;
+            }
+        }
+    });
+    const volume = () => game.settings.get(C.ID, "weatherVolume") / 100;
 
     async function start(track, entry) {
         const current = () => active.get(track) === entry;
@@ -35,7 +46,9 @@ export function registerAmbience() {
             });
             await sound.load();
             if (!current()) return;
-            await sound.play({loop: true, fade: 1200, volume: 0.27});
+            const initial = volume();
+            await sound.play({loop: true, fade: 1200, volume: initial});
+            if (current() && volume() !== initial) sound.volume = volume();
             // A scene change may also happen while playback is starting.
             if (current()) entry.sound = sound;
             else await sound.stop();

@@ -104,34 +104,57 @@ function coinScale(key) {
     return 10 ** digits;
 }
 
-export function coinFields(actor) {
-    return Object.entries(actor?.system.currency ?? {}).filter(([key, amount]) =>
-        Object.hasOwn(CONFIG.DND5E.currencies, key) && Number.isFinite(amount) && amount >= 0
-    ).map(([key, amount]) => ({
-        key, amount, step: 1 / coinScale(key), name: coinName(key)
-    }));
+// Keep legacy actor keys ("gp"). Embedded wallets use "itemId:gp" throughout the decision ledger.
+export function coinSource(value) {
+    const match = typeof value === "string" && /^(?:([a-z0-9]{16}):)?([a-z0-9_-]+)$/i.exec(value);
+    if (!match || !Object.hasOwn(CONFIG.DND5E.currencies, match[2])) return null;
+    return {bag: match[1], key: match[2]};
 }
 
-export function coinName(key) {
+export function coinFields(actor, excluded = new Set()) {
+    if (!actor) return [];
+    const bags = [...actor.items.values()].filter(item => item.type === "container"
+        && !excluded.has(item.id) && canSelectItem(item, game.user));
+    return [actor, ...bags].flatMap(wallet => Object.entries(wallet.system.currency ?? {})
+        .filter(([key, amount]) => Object.hasOwn(CONFIG.DND5E.currencies, key)
+            && Number.isFinite(amount) && (wallet === actor ? amount >= 0 : amount > 0))
+        .map(([key, amount]) => {
+            const id = wallet === actor ? key : wallet.id + ":" + key;
+            return {key: id, amount, step: 1 / coinScale(key), name: coinName(id, actor)};
+        }));
+}
+
+export function coinName(value, actor) {
+    const {bag, key} = coinSource(value);
     const {abbreviation, label: name} = denomination(key);
-    return game.i18n.localize(abbreviation ?? name ?? key);
+    const unit = game.i18n.localize(abbreviation ?? name ?? key);
+    return bag && actor ? unit + " · " + (actor.items.get(bag)?.name ?? bag) : unit;
 }
 
-export function checkCoins(source, coins, destination) {
-    const debit = {};
+export function checkCoins(source, coins, destination, requester = game.user, items = []) {
+    const debits = new Map();
     const credit = {};
-    for (const {key, amount} of coins) {
+    for (const row of coins) {
+        const parsed = coinSource(row.key);
+        if (!parsed) throw new MuleError("coinUnavailable");
+        const {bag, key} = parsed;
+        const wallet = bag ? source.items.get(bag) : source;
+        if (bag && (wallet?.type !== "container" || !canSelectItem(wallet, requester)
+            || items.some(item => item.id === bag))) throw new MuleError("coinUnavailable");
         const scale = coinScale(key);
-        const units = coinUnits(amount, scale);
-        const balance = coinUnits(source.system.currency?.[key], scale);
-        if (!units || balance < units) throw new MuleError("coinUnavailable");
-        debit[`system.currency.${key}`] = (balance - units) / scale;
+        const units = coinUnits(row.amount, scale);
+        const balance = coinUnits(wallet.system.currency?.[key], scale);
+        const path = "system.currency." + key;
+        const debit = debits.get(wallet) ?? {};
+        if (!units || balance < units || Object.hasOwn(debit, path)) throw new MuleError("coinUnavailable");
+        debit[path] = (balance - units) / scale;
+        debits.set(wallet, debit);
         if (!destination) continue;
-        const total = coinUnits(destination.system.currency?.[key], scale) + units;
+        const total = coinUnits(credit[path] ?? destination.system.currency?.[key], scale) + units;
         if (!Number.isSafeInteger(total)) throw new MuleError("coinUnavailable");
-        credit[`system.currency.${key}`] = total / scale;
+        credit[path] = total / scale;
     }
-    return {debit, credit};
+    return {debits, credit};
 }
 
 function remapItemActivities(copy, target, ids, uuids) {
@@ -156,7 +179,7 @@ export function inventoryOperations(source, target, request, requester) {
         return !old || row.quantity !== old.quantity || row.container !== old.container;
     })) throw new MuleError("inventoryChanged");
 
-    const {debit, credit} = checkCoins(source, request.coins, target);
+    const {debits, credit} = checkCoins(source, request.coins, target, requester, items);
     const operations = [];
     if (items.length) {
         const ids = new Map(items.map(row => [row.id, foundry.utils.randomID()]));
@@ -173,26 +196,40 @@ export function inventoryOperations(source, target, request, requester) {
         operations.push({action: "create", documentName: "Item", parent: target, data, keepId: true});
         operations.push({action: "delete", documentName: "Item", parent: source, ids: items.map(row => row.id)});
     }
-    const wallets = request.coins.length ? [[source, debit], [target, credit]].map(([actor, values]) => {
-        operations.push({
+    const wallets = [];
+    const bagUpdates = [];
+    const changes = [...debits];
+    if (request.coins.length) changes.push([target, credit]);
+    for (const [wallet, values] of changes) {
+        const bag = wallet !== source && wallet !== target;
+        const actor = bag ? source : wallet;
+        const update = {_id: wallet.id, ...values};
+        if (bag) bagUpdates.push(update);
+        else operations.push({
             action: "update", documentName: "Actor", parent: actor.parent,
-            updates: [{_id: actor.id, ...values}],
-            masterModuleMuleTransfer: request.id
+            updates: [update], masterModuleMuleTransfer: request.id
         });
-        return {
+        wallets.push({
             uuid: actor.uuid, baseId: actor.isToken ? actor.parent.actorId : actor.id,
-            coins: request.coins.map(({key}) => ({
-                key, before: actor.system.currency[key], after: values[`system.currency.${key}`]
-            }))
-        };
-    }) : [];
+            bag: bag ? wallet.id : null,
+            coins: Object.entries(values).map(([path, after]) => {
+                const key = path.split(".").at(-1);
+                return {key, before: wallet.system.currency[key], after};
+            })
+        });
+    }
+    if (bagUpdates.length) operations.push({
+        action: "update", documentName: "Item", parent: source,
+        updates: bagUpdates, masterModuleMuleTransfer: request.id
+    });
     return {operations, wallets};
 }
 
 export async function commitInventoryBatch(operations, wallets, transferId) {
     let conflict = false;
     const matchesBalances = stage => wallets.every(wallet => {
-        const currency = resolveActor(wallet.uuid)?.system.currency;
+        const actor = resolveActor(wallet.uuid);
+        const currency = (wallet.bag ? actor?.items.get(wallet.bag) : actor)?.system.currency;
         return wallet.coins.every(coin => currency?.[coin.key] === coin[stage]);
     });
 
@@ -205,18 +242,20 @@ export async function commitInventoryBatch(operations, wallets, transferId) {
             return false;
         }
     };
-    const afterUpdate = (actor, changes, options, prefix = "") => {
+    const afterUpdate = (actor, changes, options, prefix = "", bag = null) => {
         if (options?.masterModuleMuleTransfer === transferId || !actor) return;
         const path = `${prefix}system.currency`;
         const nested = prefix ? changes.delta : changes;
         const amounts = changes[path] ?? nested?.system?.currency;
-        if (wallets.some(wallet => (wallet.uuid === actor.uuid || (!actor.isToken && wallet.baseId === actor.id))
+        if (wallets.some(wallet => wallet.bag === bag && (wallet.uuid === actor.uuid || (!actor.isToken && wallet.baseId === actor.id))
             && wallet.coins.some(({key}) => Object.hasOwn(changes, `${path}.${key}`)
                 || Object.hasOwn(nested ?? {}, `system.currency.${key}`) || Object.hasOwn(amounts ?? {}, key)))) {
             conflict = true;
         }
     };
     const hooks = [
+        ["preUpdateItem", beforeUpdate],
+        ["updateItem", (item, changes, options) => afterUpdate(item.parent, changes, options, "", item.id)],
         ["preUpdateActor", beforeUpdate],
         ["preUpdateToken", beforeUpdate],
         ["updateActor", (actor, changes, options) => afterUpdate(actor, changes, options)],

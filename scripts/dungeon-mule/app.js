@@ -28,7 +28,7 @@ function describeRequest(user, request) {
     return {
         userId: user.id, userName: user.name, requestId: request.id, source: source?.name ?? label("missingSource"),
         items: rows(source, request.items),
-        coins: request.coins.map(({key, amount}) => ({name: coinName(key), amount, position: `coin:${key}`}))
+        coins: request.coins.map(({key, amount}) => ({name: coinName(key, source), amount, position: `coin:${key}`}))
     };
 }
 
@@ -125,7 +125,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
             items: rows(source, items), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
             inventory: rows(source, inventory.map(item => ({id: item.id, quantity: item.system.quantity, container: item.system.container}))),
             canSubmit: !this.busy && Boolean(source) && this.hasDraft,
-            coins: coinFields(source).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
+            coins: coinFields(source, selected).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
         };
     }
 
@@ -210,7 +210,12 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!actor || !ownsInventory(actor, game.user)) throw new MuleError("noSourcePermission");
         if (this.hasDraft && this.sourceUuid !== actor.uuid) throw new MuleError("oneSource");
         const selected = new Set([...this.itemIds, id]);
-        selectInventoryItems(actor, selected, game.user);
+        const contents = selectInventoryItems(actor, selected, game.user);
+        for (const {id} of contents) {
+            for (const key of this.coinAmounts.keys()) {
+                if (key.startsWith(id + ":")) this.coinAmounts.delete(key);
+            }
+        }
         this.sourceUuid = actor.uuid;
         this.itemIds = selected;
         await this.render();
@@ -248,7 +253,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static allCoins() {
         if (this.busy) return;
-        this.coinAmounts = new Map(coinFields(resolveActor(this.sourceUuid)).map(coin => [coin.key, coin.amount]));
+        this.coinAmounts = new Map(this.playerContext().coins.map(coin => [coin.key, coin.amount]));
         return this.render();
     }
 

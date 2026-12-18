@@ -218,6 +218,8 @@
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
             "title": "Weather Report",
+            "credits": "Weather sounds · CC0",
+            "sources": "Credits and sources on GitHub",
             "chaos": "Chaos",
             "chaosHelp": "Chaos picks temperature (−55 to +55 °C), wind and precipitation independently, ignoring region and season. Click again for a new forecast.",
             "manualHint": "Region and season do not override these conditions. Review the forecast and click Apply.",

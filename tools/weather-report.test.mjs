@@ -163,7 +163,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     class ApplicationV2 {
         element = {setAttribute() {}, removeAttribute() {}, querySelector() { return null; }};
         async render() { this.visible = await this._prepareContext(); this.rendered = true; return this; }
-        close() { this.rendered = false; this._onClose(); }
+        close({animate}) { assert.equal(animate, false); this.rendered = false; this._onClose(); }
         _onClose() {}
     }
     class Roll {
@@ -178,13 +178,19 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     add({}, buttons);
     assert.equal(buttons.length, 1);
     assert.equal(menu.restricted, true);
-    const open = () => buttons[0].onClick({});
+    const anchor = {};
+    game.tooltips = {element: anchor, deactivate() { this.element = null; }};
+    const open = () => buttons[0].onClick({target: {closest: () => anchor}});
     const app = await open();
+    assert.equal(game.tooltips.element, null);
     const actions = menu.type.DEFAULT_OPTIONS.actions;
     const act = (app, action, stat) => actions[action].call(app, {}, {dataset: {stat}});
     assert.equal(app.visible.legacy, true);
     assert.equal(app.visible.celsius, "-7");
     assert.equal(app.visible.config.region, "custom");
+    assert.equal(app.config.audio, true);
+    await act(app, "audio");
+    assert.equal(app.config.audio, false);
     app.config.region = "icewindDale";
     await act(app, "roll");
     assert.equal(writes.length, 0);
@@ -192,8 +198,14 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     await Promise.all([act(app, "apply"), act(app, "apply")]);
     assert.deepEqual(writes.map(w => w.weather), ["blizzard"]);
     assert.equal(flag.original, "fog");
-    app.close();
+    game.tooltips.element = anchor;
+    await open();
+    assert.equal(game.tooltips.element, null);
+    assert.equal(app.rendered, false);
     const next = await open();
+    assert.equal(next.config.audio, false);
+    await act(next, "audio");
+    assert.equal(flag.config.audio, false);
     assert.equal(next.visible.rows[0].die, 16);
     assert.equal(next.visible.config.region, "icewindDale");
     assert.equal(legacy.config.region, undefined);
@@ -201,6 +213,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     assert.equal(scene.weather, "blizzard");
     await act(next, "apply");
     assert.equal(scene.weather, "");
+    assert.equal(flag.config.audio, true);
     await act(next, "restore");
     assert.equal(scene.weather, "fog");
     await act(next, "roll");

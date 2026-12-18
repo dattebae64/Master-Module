@@ -1,6 +1,12 @@
 <section class="wr-box" aria-label="Weather Report">
     <header class="wr-head">
         <h2><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Weather Report</h2>
+        {{#if showAudio}}
+            <button type="button" data-action="audio" aria-pressed="{{#if config.audio}}true{{else}}false{{/if}}"
+                aria-label="{{localize "master-module.weatherReport.audio"}}" title="{{audioHint}}">
+                <i class="fa-solid {{#if config.audio}}fa-volume-low{{else}}fa-volume-xmark{{/if}}" aria-hidden="true"></i>
+            </button>
+        {{/if}}
         <button type="button" data-action="page" data-page="climate" aria-pressed="{{#if climate}}true{{else}}false{{/if}}"
             aria-label="{{localize "master-module.weatherReport.settings"}}" title="{{localize "master-module.weatherReport.settings"}}">
             <i class="fa-solid fa-sliders" aria-hidden="true"></i>
@@ -20,6 +26,7 @@
             <p>{{localize "master-module.weatherReport.rolls"}}</p>
             <p>{{#if legacy}}{{localize "master-module.weatherReport.ranges14"}}{{else}}{{localize "master-module.weatherReport.ranges24"}}{{/if}}</p>
             <p>{{localize "master-module.weatherReport.regionalHelp"}}</p>
+            <p>{{localize "master-module.weatherReport.audioHelp"}}</p>
             {{#each rules}}
                 <details>
                     <summary>{{name}}</summary>

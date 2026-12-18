@@ -1,0 +1,75 @@
+import {Constants as C, ROOT} from "../requests/constants.js";
+import {intensity} from "./weather.js";
+
+// Use the applied result, not today's season or a GM's unconfirmed preview.
+export function weatherTracks(state, weather) {
+    if (!state?.dice || !state.config?.audio || state.effect !== weather) return [];
+    const {dice, config} = state;
+    const tracks = [];
+    const wind = intensity(dice.wind, config.edition);
+    if (wind === "light") tracks.push("breeze");
+    if (wind === "strong") tracks.push("wind");
+    const heavy = intensity(dice.precipitation, config.edition) === "strong";
+    if (weather === "rain" || weather === "rainStorm") tracks.push(heavy ? "downpour" : "rain");
+    if (weather === "snow" || weather === "blizzard") tracks.push(heavy ? "blizzard" : "snow");
+    return tracks;
+}
+
+const warn = reason => console.warn(C.ID + " | Weather Report audio", reason);
+
+// Each client follows its own canvas. No broadcast, playlist or ambient sound documents.
+export function registerAmbience() {
+    const active = new Map();
+    let scene;
+
+    async function start(track, entry) {
+        const current = () => active.get(track) === entry;
+        try {
+            const audio = game.audio;
+            await audio.unlock;
+            if (!current()) return;
+            if (!audio.environment) throw new Error("Environment audio channel unavailable");
+            const sound = audio.create({
+                src: ROOT + "/assets/weather-report/" + track + ".ogg",
+                context: audio.environment, singleton: false
+            });
+            await sound.load();
+            if (!current()) return;
+            await sound.play({loop: true, fade: 1200, volume: 0.27});
+            // A scene change may also happen while playback is starting.
+            if (current()) entry.sound = sound;
+            else await sound.stop();
+        } catch (reason) {
+            if (current()) active.delete(track);
+            warn(reason);
+        }
+    }
+
+    function sync() {
+        const state = scene?.getFlag(C.ID, "weatherReport");
+        const wanted = weatherTracks(state, scene?.weather);
+        for (const [track, entry] of active) {
+            if (wanted.includes(track)) continue;
+            active.delete(track);
+            entry.sound?.stop({fade: 450}).catch(warn);
+        }
+        for (const track of wanted) {
+            if (active.has(track)) continue;
+            const entry = {};
+            active.set(track, entry);
+            void start(track, entry);
+        }
+    }
+
+    Hooks.on("canvasReady", canvas => {
+        scene = canvas.scene;
+        sync();
+    });
+    Hooks.on("updateScene", updated => {
+        if (scene === updated) sync();
+    });
+    Hooks.on("canvasTearDown", () => {
+        scene = undefined;
+        sync();
+    });
+}

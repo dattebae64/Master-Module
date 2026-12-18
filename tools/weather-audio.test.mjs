@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {setImmediate as tick} from "node:timers/promises";
+import {registerAmbience, weatherTracks} from "../scripts/weather-report/ambience.js";
+
+const state = (effect, wind, precipitation, edition = "2014") => ({
+    effect, config: {edition, audio: true}, dice: {wind, precipitation}
+});
+
+test("Weather audio follows applied dice, both editions and precipitation fallback presets", () => {
+    const tracks = (...args) => weatherTracks(state(...args), args[0]);
+    assert.deepEqual(tracks("", 1, 1), []);
+    assert.deepEqual(tracks("", 14, 1), ["breeze"]);
+    assert.deepEqual(tracks("", 14, 1, "2024"), []);
+    assert.deepEqual(tracks("rain", 18, 15), ["wind", "rain"]);
+    assert.deepEqual(tracks("rainStorm", 1, 20), ["downpour"]);
+    assert.deepEqual(tracks("snow", 1, 16), ["snow"]);
+    assert.deepEqual(tracks("blizzard", 15, 20), ["breeze", "blizzard"]);
+    assert.deepEqual(tracks("snow", 1, 20), ["blizzard"]);
+    assert.deepEqual(tracks("rain", 1, 20), ["downpour"]);
+    assert.deepEqual(weatherTracks(undefined, "rain"), []);
+    assert.deepEqual(weatherTracks(state("rain", 19, 16), "fog"), []);
+    assert.deepEqual(weatherTracks({...state("rain", 19, 16), dice: null}, "rain"), []);
+    for (const id of ["wind", "breeze", "rain", "downpour", "snow", "blizzard"]) {
+        const bytes = readFileSync(new URL("../assets/weather-report/" + id + ".ogg", import.meta.url));
+        assert.equal(bytes.subarray(0, 4).toString(), "OggS");
+        assert.ok(bytes.includes("vorbis"));
+    }
+});
+
+function client({unlock, load, start} = {}) {
+    const hooks = {}, playing = new Set(), starts = [];
+    globalThis.Hooks = {on: (name, fn) => hooks[name] = fn};
+    const environment = {};
+    globalThis.game = {user: {isGM:false}, audio: {
+        unlock, environment,
+        create(options) {
+            assert.equal(options.context, environment);
+            assert.equal(options.singleton, false);
+            const id = options.src.split("/").pop();
+            return {
+                async load() { await load; },
+                async play({loop, volume, fade}) {
+                    assert.ok(loop && volume > 0 && volume < 0.5 && fade > 0);
+                    starts.push(id);
+                    await start;
+                    playing.add(id);
+                },
+                async stop() { playing.delete(id); }
+            };
+        }
+    }};
+    registerAmbience();
+    const scene = {weather: "rain", state: state("rain", 17, 15), getFlag() {return this.state;}};
+    hooks.canvasReady({scene});
+    return {scene, hooks, playing, starts};
+}
+
+test("A player hears only their viewed scene, with no duplicate loops or unwanted changes to other sounds", async () => {
+    const {scene, hooks, playing, starts} = client();
+    await tick();
+    assert.deepEqual([...playing], ["breeze.ogg", "rain.ogg"]);
+    hooks.updateScene({...scene, weather: "fog"});
+    hooks.updateScene(scene);
+    hooks.canvasReady({scene});
+    await tick();
+    assert.equal(starts.length, 2);
+    scene.state.dice.wind = 19;
+    hooks.updateScene(scene);
+    await tick();
+    assert.deepEqual([...playing], ["rain.ogg", "wind.ogg"]);
+    assert.equal(starts.length, 3);
+    scene.state.config.audio = false;
+    hooks.updateScene(scene);
+    assert.equal(playing.size, 0);
+    scene.state.config.audio = true;
+    hooks.updateScene(scene);
+    await tick();
+    assert.equal(playing.size, 2);
+    scene.weather = "fog";
+    hooks.updateScene(scene);
+    assert.equal(playing.size, 0);
+});
+
+test("Changing scenes cancels stale audio during browser unlock, loading or playback startup", async () => {
+    for (const step of ["unlock", "load", "start"]) {
+        let resume;
+        const {hooks, playing, starts} = client({[step]:new Promise(resolve => { resume = resolve; })});
+        await tick();
+        hooks.canvasTearDown();
+        hooks.canvasReady({scene: {weather:"snow", getFlag: () => state("snow", 1, 16)}});
+        resume();
+        await tick();
+        assert.deepEqual([...playing], ["snow.ogg"]);
+        if (step !== "start") assert.deepEqual(starts, ["snow.ogg"]);
+        hooks.canvasTearDown();
+        assert.equal(playing.size, 0);
+    }
+});

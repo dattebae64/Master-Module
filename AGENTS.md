@@ -10,6 +10,8 @@ Master Module is a Foundry VTT v14 module (id `master-module`). The baseline is 
 
 ## Releases
 
+- The owner set 11.0.0 as the baseline for the eleven Module Selector components. For X.Y.Z, bump X for a new component, Y for a medium or large update to an existing component, and Z for fixes, small changes or other maintenance. Use the highest applicable bump per release and reset lower places to zero.
+
 - When the owner explicitly requests a release, update the version and versioned `download` in `module.json`, keep its permanent `manifest` URL unchanged, and run `node tools/check.mjs`.
 - Push the approved release commit to `main`, then push its new matching `vX.Y.Z` tag separately. Do not move an existing tag. **Publish Foundry release** runs on the tag push and assembles and uploads both assets on GitHub's runner using its built-in repository token. Do not upload with `gh release` from Codex or request a personal token.
 - Check the [workflow run](https://github.com/dattebae64/Master-Module/actions/workflows/publish-foundry.yml). Report a release as published only after the run verifies the public versioned ZIP and the permanent manifest. For an existing unpublished tag with no run, dispatch this workflow from `main` with that tag instead of re-tagging.

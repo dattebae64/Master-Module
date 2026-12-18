@@ -43,6 +43,7 @@ export function preferences(saved, legacy) {
     const valid = value => Number.isFinite(value) && Math.abs(value) <= 150;
     return {
         region: Object.hasOwn(regions, saved?.region) ? saved.region : "custom",
+        audio: saved?.audio !== false,
         limits: saved?.limits !== false,
         edition: editions.includes(saved?.edition) ? saved.edition : legacy ? "2014" : "2024",
         season: seasons.includes(saved?.season) ? saved.season : "auto",

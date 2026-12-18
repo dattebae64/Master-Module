@@ -81,6 +81,8 @@
   border-bottom: 1px solid var(--wr-line);
 }
 #master-module-weather-report .wr-head h2 { flex: 1; }
+#master-module-weather-report .wr-head [data-action="audio"][aria-pressed="true"] { color: var(--wr-emphasis); }
+#master-module-weather-report .wr-head [data-action="audio"][aria-pressed="false"] { color: var(--wr-subtle); }
 #master-module-weather-report .wr-head h2 i { color: var(--wr-gold); margin-right: 4px; }
 #master-module-weather-report .wr-head button { width: 30px; background: transparent; border-color: transparent; }
 #master-module-weather-report .wr-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px 12px 12px; }

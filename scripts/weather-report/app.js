@@ -1,3 +1,4 @@
+import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
@@ -47,6 +48,12 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         classes: ["weather-report"],
         window: {title, icon, frame: false, positioned: false},
         actions: {
+            audio() {
+                if (this.busy || this.page !== "forecast") return;
+                this.config.audio = !this.config.audio;
+                this.dirty = true;
+                return this.refresh('[data-action="audio"]');
+            },
             dismiss() { return this.close(); },
             page(_event, button) { return this.changePage(button.dataset.page); },
             done() { return this.setClimate(); },
@@ -109,6 +116,8 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         if (wind === "strong") notes.push(label("windWarning" + config.edition));
         if (precipitation === "strong") notes.push(label(form + "Warning" + config.edition));
         return {
+            showAudio: this.page === "forecast",
+            audioHint: label(config.audio ? "mute" : "unmute"),
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
             regions: options(["custom", ...Object.keys(regions)], config.region, "region"),
@@ -255,6 +264,13 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
+    close(options = {}) {
+        // A collapsed frameless application still paints a border and a shadow during the default animation.
+        const target = game.tooltips?.element;
+        if (target && (target === this.anchor || this.element?.contains?.(target))) game.tooltips.deactivate();
+        return super.close({...options, animate: false});
+    }
+
     cleanup() {
         this.listeners.abort();
         if (WeatherReport.instance === this) WeatherReport.instance = undefined;
@@ -268,6 +284,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
 
 onComponentSetup(key, () => {
     if (game.system.id !== "dnd5e") return;
+    registerAmbience();
     game.settings.registerMenu(C.ID, key, {
         name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true
     });
@@ -276,9 +293,11 @@ onComponentSetup(key, () => {
         buttons.push({
             action: key, icon, position: "end", tooltip: label("title"),
             onClick(event) {
+                const anchor = event.target?.closest?.("button");
+                if (anchor && game.tooltips?.element === anchor) game.tooltips.deactivate();
                 if (WeatherReport.instance) return WeatherReport.instance.close();
                 const app = new WeatherReport();
-                app.anchor = event.target?.closest?.("button");
+                app.anchor = anchor;
                 return app.render({force: true}).catch(error);
             }
         });

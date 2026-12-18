@@ -218,6 +218,10 @@
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
             "title": "Weather Report",
+            "audio": "Weather sounds",
+            "mute": "Mute weather when applied",
+            "unmute": "Enable weather sounds when applied",
+            "audioHelp": "The speaker button toggles wind and precipitation sounds for this scene when you click Apply. Each participant controls the volume with the Environment slider.",
             "hint": "Roll weather and set effects for the viewed scene. Also available on the D&D 5e calendar.",
             "regionLabel": "Region",
             "region": {

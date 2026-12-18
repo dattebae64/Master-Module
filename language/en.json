@@ -220,7 +220,7 @@
             "title": "Weather Report",
             "sources": "Credits and sources on GitHub",
             "chaos": "Chaos",
-            "chaosHelp": "Chaos picks temperature (−55 to +55 °C), wind and precipitation independently, ignoring region and season. Click again for a new forecast.",
+            "chaosHelp": "Chaos picks temperature (−55 to +55 °C), wind and precipitation independently, ignoring region and season. Select Chaos under Region. Use Reroll all for another forecast.",
             "manualHint": "Region and season do not override these conditions. Review the forecast and click Apply.",
             "cause": {
                 "heat": "Extreme heat",

@@ -143,7 +143,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             audioHint: label(config.audio ? "mute" : "unmute"),
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
-            regions: options(["custom", ...Object.keys(regions)], config.region, "region"),
+            regions: options(["custom", ...Object.keys(regions)], conditions ? null : config.region, "region"),
             regionName: label("region." + config.region),
             regional: Boolean(profile),
             normal: conditions ? null : number(result.normal),
@@ -202,6 +202,10 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             const selector = '[name="' + name + '"]';
             root.querySelector(selector)?.addEventListener("change", event => {
                 if (this.busy) return;
+                if (name === "region") {
+                    if (event.target.value === "chaos") return this.perform("chaos", "region");
+                    this.conditions = null;
+                }
                 this.config = preferences({...this.config, [name]: event.target.value});
                 this.dirty = true;
                 this.refresh(selector).catch(error);
@@ -308,7 +312,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.config = preferences(next.config);
                 this.dirty = false;
             }
-            if (action === "chaos") return await this.refresh('[data-action="chaos"]');
+            if (action === "chaos") return await this.refresh(stat === "region" ? '[name="region"]' : '[data-action="chaos"]');
             await this.refresh(stat ? '[data-stat="' + stat + '"]' : '[data-action="roll"]:not([data-stat])');
         } catch (reason) {
             error(reason);

@@ -6,6 +6,10 @@
                 aria-label="{{localize "master-module.weatherReport.audio"}}" title="{{audioHint}}">
                 <i class="fa-solid {{#if config.audio}}fa-volume-low{{else}}fa-volume-xmark{{/if}}" aria-hidden="true"></i>
             </button>
+            <button type="button" data-action="page" data-page="editor" title="Master Weather" aria-label="Master Weather"
+                aria-pressed="{{#if manualMode}}true{{else}}false{{/if}}">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i>
+            </button>
         {{/if}}
         <button type="button" data-action="page" data-page="climate" aria-pressed="{{#if climate}}true{{else}}false{{/if}}"
             aria-label="{{localize "master-module.weatherReport.settings"}}" title="{{localize "master-module.weatherReport.settings"}}">
@@ -127,23 +131,14 @@
                     {{#each editions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </div>
-            <div class="wr-modes">
-                <button type="button" data-action="chaos" aria-pressed="{{#if chaos}}true{{else}}false{{/if}}"
-                    title="{{localize "master-module.weatherReport.chaosHelp"}}">
-                    <i class="fa-solid fa-shuffle" aria-hidden="true"></i> {{localize "master-module.weatherReport.chaos"}}
-                </button>
-                <button type="button" data-action="page" data-page="editor" aria-pressed="{{#if manualMode}}true{{else}}false{{/if}}">
-                    <i class="fa-solid fa-pen" aria-hidden="true"></i> Master Weather
-                </button>
-            </div>
-            {{#unless conditions}}
             <label class="wr-region">
                 <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{localize "master-module.weatherReport.regionLabel"}}</span>
                 <select name="region">
+                    {{#if manualMode}}<option selected disabled value="manual">Master Weather</option>{{/if}}
+                    <option value="chaos" {{#if chaos}}selected{{/if}}>{{localize "master-module.weatherReport.chaos"}}</option>
                     {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
-            {{/unless}}
             <div class="wr-sky {{#if wet}}wr-wet{{/if}} {{#if extreme}}wr-{{extreme}}{{/if}}" aria-live="polite">
                 <div class="wr-date">
                     <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>
@@ -155,9 +150,9 @@
                     <span>{{fahrenheit}} °F</span>
                 </div>
                 {{#if conditions}}
-                    <div class="wr-bounds">
+                    <div class="wr-bounds wr-conditions">
                         {{#each rows}}
-                            <span><i class="fa-solid fa-{{icon}}" aria-hidden="true"></i> {{#if @first}}{{name}} · {{/if}}{{value}}</span>
+                            <span><i class="fa-solid fa-{{icon}}" aria-hidden="true"></i> {{name}} · {{value}}</span>
                         {{/each}}
                     </div>
                 {{else if regional}}
@@ -196,9 +191,9 @@
                 <p class="wr-muted">{{#if canRestore}}{{localize "master-module.weatherReport.newDay"}}{{else}}{{localize "master-module.weatherReport.start"}}{{/if}}</p>
             {{/if}}
             <footer>
-                <button class="{{#unless rows}}wr-primary{{/unless}}" type="button" data-action="roll">
-                    <i class="fa-solid fa-dice-d20" aria-hidden="true"></i>
-                    {{#if conditions}}{{localize "master-module.weatherReport.roll"}}{{else if rows}}{{localize "master-module.weatherReport.again"}}{{else}}{{localize "master-module.weatherReport.roll"}}{{/if}}
+                <button class="{{#unless rows}}wr-primary{{/unless}}" type="button" data-action="{{#if chaos}}chaos{{else}}roll{{/if}}">
+                    <i class="fa-solid {{#if chaos}}fa-shuffle{{else}}fa-dice-d20{{/if}}" aria-hidden="true"></i>
+                    {{#if manualMode}}{{localize "master-module.weatherReport.roll"}}{{else if rows}}{{localize "master-module.weatherReport.again"}}{{else}}{{localize "master-module.weatherReport.roll"}}{{/if}}
                 </button>
                 <button type="button" class="{{#if canApply}}wr-primary{{/if}}" data-action="apply" {{#unless canApply}}disabled{{/unless}}>
                     <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.weatherReport.apply"}}

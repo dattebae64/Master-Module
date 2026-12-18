@@ -2,7 +2,10 @@ import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
-import {calendarDay, climates, editions, forecast, forms, parameters, preferences, rollWeather, seasons, visualEffect} from "./weather.js";
+import {
+    calendarDay, chaosWeather, climates, editions, forecast, forms, manualWeather, parameters,
+    precipitationTypes, preferences, rollWeather, seasons, visualEffect, winds
+} from "./weather.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const key = "weatherReport";
@@ -34,9 +37,9 @@ function readings(result, dice) {
         precipitation: label("precipitation." + (precipitation === "none" ? "none" : form + "." + precipitation))
     };
     const icons = {temperature: "temperature-half", wind: "wind", precipitation: form === "snow" ? "snowflake" : "cloud-rain"};
-    return parameters.map(stat => ({
+    return (dice ? parameters : ["wind", "precipitation"]).map(stat => ({
         stat, name: label("parameter." + stat), value: values[stat], icon: icons[stat],
-        die: dice[stat], d4: stat === "temperature" ? dice.d4 : null
+        die: dice?.[stat], d4: stat === "temperature" ? dice?.d4 : null
     }));
 }
 
@@ -57,6 +60,8 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             dismiss() { return this.close(); },
             page(_event, button) { return this.changePage(button.dataset.page); },
             done() { return this.setClimate(); },
+            manual() { return this.setManual(); },
+            chaos() { return this.perform("chaos"); },
             roll(_event, button) { return this.perform("roll", button.dataset.stat); },
             apply() { return this.perform("apply"); },
             restore() { return this.perform("restore"); }
@@ -85,7 +90,10 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             this.snapshot = snapshot(this.scene);
             this.saved = stateOf(this.scene);
             this.config = preferences(this.saved?.config, game.settings.get("dnd5e", "rulesVersion") === "legacy");
-            if (this.canRestore && this.saved.day === this.calendar.day) this.dice = this.saved.dice;
+            if (this.canRestore && this.saved.day === this.calendar.day) {
+                this.dice = this.saved.dice;
+                this.conditions = this.saved.conditions;
+            }
             WeatherReport.instance = this;
         }
         try {
@@ -97,14 +105,15 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     get canRestore() {
-        return Boolean(this.saved?.dice && this.saved.effect === this.scene.weather);
+        return Boolean((this.saved?.dice || this.saved?.conditions) && this.saved.effect === this.scene.weather);
     }
 
     async _prepareContext() {
-        const {config, calendar, dice} = this;
-        const result = forecast(config, calendar, dice);
+        const {config, calendar, dice, conditions} = this;
+        const hasForecast = Boolean(dice || conditions);
+        const result = forecast(config, calendar, dice, conditions);
         const {form, precipitation, wind, extreme, season} = result;
-        const wet = dice && precipitation !== "none";
+        const wet = hasForecast && precipitation !== "none";
         const symbol = wet ? (form === "snow" ? "snowflake" : "cloud-showers-heavy")
             : wind === "strong" ? "wind" : "cloud-sun";
         const seasonName = config.season === "auto" && calendar.name ? calendar.name : label("season." + season);
@@ -112,10 +121,24 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         const profile = regions[config.region];
         const bounds = profile?.[season];
         const notes = [];
-        if (extreme) notes.push(label("extreme." + extreme));
-        if (wind === "strong") notes.push(label("windWarning" + config.edition));
-        if (precipitation === "strong") notes.push(label(form + "Warning" + config.edition));
+        if (extreme) notes.push({
+            icon: extreme === "cold" ? "temperature-low" : "temperature-high",
+            cause: label("cause." + extreme), text: label("extreme." + extreme)
+        });
+        if (wind === "strong") notes.push({
+            icon: "wind", cause: label("cause.wind"), text: label("windWarning" + config.edition)
+        });
+        if (precipitation === "strong") notes.push({
+            icon: form === "snow" ? "snowflake" : "cloud-showers-heavy",
+            cause: label("precipitation." + form + ".strong"), text: label(form + "Warning" + config.edition)
+        });
+        const type = precipitation && precipitation !== "none" ? form + "." + precipitation : "none";
         return {
+            editor: this.page === "editor",
+            conditions, chaos: conditions?.mode === "chaos", manualMode: conditions?.mode === "manual",
+            rawCelsius: result.celsius, editC: Number(result.celsius.toFixed(1)), editF: Number(result.fahrenheit.toFixed(1)),
+            winds: options(winds, wind ?? "none", "wind"),
+            precipitations: options(precipitationTypes, type, "precipitation"),
             showAudio: this.page === "forecast",
             audioHint: label(config.audio ? "mute" : "unmute"),
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
@@ -123,14 +146,14 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             regions: options(["custom", ...Object.keys(regions)], config.region, "region"),
             regionName: label("region." + config.region),
             regional: Boolean(profile),
-            normal: number(result.normal),
+            normal: conditions ? null : number(result.normal),
             range: bounds && config.limits ? bounds[0] + "…" + bounds[2] + " °C" : null,
             limited: result.limited,
-            rolledC: number(result.rolledC),
+            rolledC: conditions ? null : number(result.rolledC),
             adjustment: config.adjustment ? number(config.adjustment) : null,
-            status: label(!dice ? "baseline" : this.dirty ? "preview" : "applied"),
+            status: label(!hasForecast ? "baseline" : this.dirty ? "preview" : "applied"),
             celsius: number(result.celsius), fahrenheit: number(result.fahrenheit),
-            rows: dice && readings(result, dice), canApply: dice && this.dirty,
+            rows: hasForecast && readings(result, dice), canApply: hasForecast && this.dirty,
             canRestore: this.canRestore, editions: options(editions, config.edition, "edition"),
             climates: options(Object.keys(climates), config.climate, "climate"),
             seasons: options(["auto", ...seasons], config.season, "season"),
@@ -162,6 +185,19 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             }, {capture: true, signal});
         }
         this.positionMenu();
+        if (context.editor) {
+            const c = root.querySelector('[name="celsius"]');
+            const f = root.querySelector('[name="fahrenheit"]');
+            this.editCelsius = context.rawCelsius;
+            c.addEventListener("input", () => {
+                this.editCelsius = c.valueAsNumber;
+                f.value = c.validity.valid ? (c.valueAsNumber * 9 / 5 + 32).toFixed(1) : "";
+            });
+            f.addEventListener("input", () => {
+                this.editCelsius = (f.valueAsNumber - 32) * 5 / 9;
+                c.value = f.validity.valid ? this.editCelsius.toFixed(1) : "";
+            });
+        }
         for (const name of ["edition", "region"]) {
             const selector = '[name="' + name + '"]';
             root.querySelector(selector)?.addEventListener("change", event => {
@@ -206,7 +242,18 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.busy) return;
         const previous = this.page;
         this.page = page === previous ? "forecast" : page;
+        if (this.page === "editor") return this.refresh('[name="celsius"]');
         return this.refresh('[data-page="' + (this.page === "forecast" ? previous : page) + '"]');
+    }
+
+    setManual() {
+        if (this.busy || this.page !== "editor" || !game.user.isGM) return;
+        const field = name => this.element.querySelector('[name="' + name + '"]');
+        if (!field("celsius").reportValidity() || !field("fahrenheit").reportValidity()) return;
+        this.conditions = manualWeather(this.editCelsius ?? field("celsius").valueAsNumber, field("wind").value, field("precipitation").value);
+        this.dice = null;
+        this.dirty = true;
+        return this.changePage("forecast");
     }
 
     setClimate() {
@@ -234,27 +281,34 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         this.busy = true;
         this.element.setAttribute("aria-busy", "true");
         try {
-            if (action === "roll") {
+            if (action === "chaos") {
+                this.conditions = await chaosWeather();
+                this.dice = null;
+                this.dirty = true;
+            } else if (action === "roll") {
                 this.dice = await rollWeather(this.dice, stat);
+                this.conditions = null;
                 this.dirty = true;
             } else {
                 const restore = action === "restore";
-                if (restore ? !this.canRestore : !this.dice || !this.dirty) return;
-                const effect = restore ? this.saved.original : visualEffect(forecast(this.config, this.calendar, this.dice), CONFIG.weatherEffects);
+                if (restore ? !this.canRestore : (!this.dice && !this.conditions) || !this.dirty) return;
+                const effect = restore ? this.saved.original : visualEffect(forecast(this.config, this.calendar, this.dice, this.conditions), CONFIG.weatherEffects);
                 if (typeof effect !== "string" || (effect && !CONFIG.weatherEffects[effect])) {
                     return ui.notifications.warn(label("unavailable"));
                 }
                 const original = this.canRestore ? this.saved.original : this.scene.weather;
-                const next = restore ? {config: this.saved.config, dice: null, effect: null, original: null, day: null}
-                    : {config: this.config, dice: this.dice, day: this.calendar.day, effect, original};
+                const next = restore ? {config: this.saved.config, dice: null, conditions: null, effect: null, original: null, day: null}
+                    : {config: this.config, dice: this.dice, conditions: this.conditions, day: this.calendar.day, effect, original};
                 const updated = await this.scene.update({weather: effect, ["flags." + C.ID + "." + key]: next});
                 if (!updated || this.scene.weather !== effect) return ui.notifications.warn(label("failed"));
                 this.saved = stateOf(this.scene);
                 this.snapshot = snapshot(this.scene);
                 this.dice = next.dice;
+                this.conditions = next.conditions;
                 this.config = preferences(next.config);
                 this.dirty = false;
             }
+            if (action === "chaos") return await this.refresh('[data-action="chaos"]');
             await this.refresh(stat ? '[data-stat="' + stat + '"]' : '[data-action="roll"]:not([data-stat])');
         } catch (reason) {
             error(reason);

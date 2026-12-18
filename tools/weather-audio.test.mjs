@@ -29,6 +29,16 @@ test("Weather audio follows applied dice, both editions and precipitation fallba
     }
 });
 
+test("Manual and chaotic weather play the chosen conditions without any DMG dice", () => {
+    const saved = {config: {audio:true}, dice:null, effect:"rain"};
+    for (const mode of ["chaos", "manual"]) {
+        saved.conditions = {mode, precipitation:"strong", wind:"light"};
+        assert.deepEqual(weatherTracks(saved, "rain"), ["breeze", "downpour"]);
+        assert.deepEqual(weatherTracks(saved, "snow"), []);
+        assert.deepEqual(weatherTracks({...saved,config:{audio:false}}, "rain"), []);
+    }
+});
+
 function client({unlock, load, start} = {}) {
     const hooks = {}, playing = new Set(), starts = [];
     globalThis.Hooks = {on: (name, fn) => hooks[name] = fn};

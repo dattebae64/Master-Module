@@ -218,6 +218,14 @@
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
             "title": "Weather Report",
+            "chaos": "Chaos",
+            "chaosHelp": "Chaos picks temperature (−55 to +55 °C), wind and precipitation independently, ignoring region and season. Click again for a new forecast.",
+            "manualHint": "Region and season do not override these conditions. Review the forecast and click Apply.",
+            "cause": {
+                "heat": "Extreme heat",
+                "cold": "Extreme cold",
+                "wind": "Strong wind"
+            },
             "audio": "Weather sounds",
             "mute": "Mute weather when applied",
             "unmute": "Enable weather sounds when applied",
@@ -296,7 +304,7 @@
                 "strong": "Strong"
             },
             "precipitation": {
-                "none": "None",
+                "none": "No precipitation",
                 "rain": {
                     "light": "Light rain",
                     "strong": "Heavy rain"
@@ -314,12 +322,12 @@
             "apply": "Apply",
             "restore": "Restore original scene effect",
             "extreme": {
-                "cold": "Cold. DC 10 Constitution save each hour.",
-                "heat": "Heat without water. Hourly Constitution saves start at DC 5."
+                "cold": "DC 10 Constitution save each hour.",
+                "heat": "Without water, hourly Constitution saves start at DC 5."
             },
             "windWarning2014": "Disadvantage on ranged weapon attacks and hearing.",
             "windWarning2024": "Disadvantage on ranged attacks with weapons.",
-            "rainWarning2014": "Poor visibility and hearing. Open flames go out.",
+            "rainWarning2014": "Disadvantage on sight and hearing Perception checks. Open flames go out.",
             "snowWarning2014": "Disadvantage on sight-based Perception.",
             "rainWarning2024": "Disadvantage on Perception. Open flames go out.",
             "snowWarning2024": "Disadvantage on all Perception checks.",

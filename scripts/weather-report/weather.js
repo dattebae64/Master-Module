@@ -74,8 +74,33 @@ export function intensity(d20, edition) {
     return d20 <= 17 ? "light" : "strong";
 }
 
-export function forecast(config, calendar, dice) {
+export const winds = ["none", "light", "strong"];
+export const precipitationTypes = ["none", "rain.light", "rain.strong", "snow.light", "snow.strong"];
+
+export function manualWeather(celsius, wind, type) {
+    if (!Number.isFinite(celsius) || Math.abs(celsius) > 150 || !winds.includes(wind)
+        || !precipitationTypes.includes(type)) throw new RangeError("Invalid weather conditions");
+    const [form, precipitation = "none"] = type.split(".");
+    return {mode: "manual", celsius, wind, form, precipitation};
+}
+
+export async function chaosWeather(roll = foundryRoll) {
+    const celsius = await roll("1d111") - 56;
+    const wind = winds[await roll("1d3") - 1];
+    const type = precipitationTypes[await roll("1d5") - 1];
+    return {...manualWeather(celsius, wind, type), mode: "chaos"};
+}
+
+function exposure(fahrenheit) {
+    return fahrenheit <= 0 ? "cold" : fahrenheit >= 100 ? "heat" : null;
+}
+
+export function forecast(config, calendar, dice, conditions) {
     const season = config.season === "auto" ? calendar.season : config.season;
+    if (conditions) {
+        const fahrenheit = conditions.celsius * 9 / 5 + 32;
+        return {...conditions, season, fahrenheit, extreme: exposure(fahrenheit)};
+    }
     const profile = regions[config.region]?.[season];
     const normal = profile?.[1] ?? config.normals[season];
     const baseline = normal + config.adjustment;
@@ -86,7 +111,7 @@ export function forecast(config, calendar, dice) {
         ? Math.max(profile[0], Math.min(profile[2], rolledC)) : rolledC;
     const limited = celsius !== rolledC;
     const fahrenheit = limited ? celsius * 9 / 5 + 32 : baseline * 9 / 5 + 32 + deviation;
-    const extreme = fahrenheit <= 0 ? "cold" : fahrenheit >= 100 ? "heat" : null;
+    const extreme = exposure(fahrenheit);
     const form = config.form === "auto" ? (fahrenheit <= 32 ? "snow" : "rain") : config.form;
     const wind = dice && intensity(dice.wind, config.edition);
     const precipitation = dice && intensity(dice.precipitation, config.edition);

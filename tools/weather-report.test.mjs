@@ -1,11 +1,40 @@
 import test from "node:test";
 import {regions} from "../scripts/weather-report/regions.js";
 import assert from "node:assert/strict";
-import {calendarDay, forecast, preferences, intensity, rollWeather, visualEffect} from "../scripts/weather-report/weather.js";
+import {calendarDay, chaosWeather, forecast, manualWeather, preferences, intensity, rollWeather, visualEffect} from "../scripts/weather-report/weather.js";
 
 const winter = {season: "winter"};
 const weather = (config, temperature, wind = 1, precipitation = 1, d4 = 1) =>
     forecast(preferences(config), winter, {temperature, wind, precipitation, d4});
+
+test("Chaos draws every combination independently without regional or seasonal limits", async () => {
+    const config = preferences({region:"chult", adjustment:30, form:"rain"});
+    const combinations = new Set();
+    for (const temp of [1,111]) for (const wind of [1,2,3]) for (const type of [1,2,3,4,5]) {
+        const draws = [temp,wind,type];
+        const calls = [];
+        const conditions = await chaosWeather(formula => { calls.push(formula); return draws.shift(); });
+        assert.deepEqual(calls, ["1d111", "1d3", "1d5"]);
+        const result = forecast(config, winter, null, conditions);
+        assert.equal(result.celsius, temp - 56);
+        assert.equal(result.extreme, temp === 1 ? "cold" : "heat");
+        combinations.add([result.celsius,result.wind,result.form,result.precipitation].join("/"));
+    }
+    assert.equal(combinations.size, 30);
+});
+
+test("Manual conditions preserve impossible weather and apply the right exposure and visuals", () => {
+    const config = preferences({region:"icewindDale", form:"rain"});
+    const custom = manualWeather(39, "strong", "snow.strong");
+    const result = forecast(config, winter, null, custom);
+    assert.equal(result.extreme, "heat");
+    assert.equal(result.wind, "strong");
+    assert.equal(visualEffect(result, {blizzard:{}}), "blizzard");
+    assert.equal(visualEffect(manualWeather(0, "none", "none"), {}), "");
+    for (const value of [151, NaN, -151, Infinity]) assert.throws(() => manualWeather(value, "none", "none"));
+    assert.throws(() => manualWeather(5, "invalid", "none"));
+    assert.throws(() => manualWeather(5, "none", "hail"));
+});
 
 test("Weather probabilities cover all twenty faces in each edition", () => {
     const faces = Array.from({length: 20}, (_, i) => i + 1);
@@ -216,11 +245,39 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     assert.equal(flag.config.audio, true);
     await act(next, "restore");
     assert.equal(scene.weather, "fog");
-    await act(next, "roll");
-    canvas.scene = {...scene};
-    await act(next, "apply");
+    rolls.unshift(111, 3, 5);
+    await act(next, "chaos");
     assert.equal(writes.length, 3);
-    assert.equal(next.rendered, false);
+    assert.deepEqual(next.visible.notes.map(n => n.icon), ["temperature-high", "wind", "snowflake"]);
+    await act(next, "apply");
+    assert.equal(flag.dice, null);
+    assert.equal(flag.conditions.mode, "chaos");
+    assert.equal(scene.weather, "blizzard");
+    next.close();
+    const editor = await open();
+    assert.equal(editor.visible.chaos, true);
+    assert.equal(editor.visible.celsius, "55");
+    await editor.changePage("editor");
+    const fields = {celsius:{valueAsNumber:-15}, fahrenheit:{valueAsNumber:5},
+        wind:{value:"strong"}, precipitation:{value:"snow.strong"}};
+    editor.element.querySelector = selector => {
+        const input = fields[selector.match(/name="(.*?)"/)?.[1]];
+        return input && {...input, reportValidity: () => true};
+    };
+    await act(editor, "manual");
+    assert.equal(writes.length, 4);
+    assert.equal(editor.visible.fahrenheit, "5");
+    assert.deepEqual(editor.visible.notes.map(n => n.cause), [
+        "master-module.weatherReport.cause.wind", "master-module.weatherReport.precipitation.snow.strong"
+    ]);
+    await act(editor, "apply");
+    assert.equal(flag.conditions.mode, "manual");
+    await act(editor, "roll");
+    assert.equal(editor.visible.conditions, null);
+    canvas.scene = {...scene};
+    await act(editor, "apply");
+    assert.equal(writes.length, 5);
+    assert.equal(editor.rendered, false);
     assert.deepEqual(notices, ["master-module.weatherReport.changed"]);
     game.user.isGM = false;
     const hidden = [];

@@ -342,6 +342,18 @@ onComponentSetup(key, () => {
     game.settings.registerMenu(C.ID, key, {
         name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true
     });
+    Hooks.on("renderSettingsConfig", (_app, root) => {
+        const menu = root.querySelector(`[data-key="${C.ID}.${key}"], [data-menu="${C.ID}.${key}"], [name="${C.ID}.${key}"]`);
+        const hint = menu?.closest(".form-group")?.querySelector(".hint, .notes");
+        if (!hint || hint.querySelector(".wr-sources")) return;
+        const link = document.createElement("a");
+        link.className = "wr-sources";
+        link.href = "https://github.com/dattebae64/Master-Module/blob/main/assets/weather-report/CREDITS.md";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = label("sources");
+        hint.append(" ", link);
+    });
     Hooks.on("dnd5e.prepareCalendarButtons", (_hud, buttons) => {
         if (!game.user.isGM || buttons.some(button => button.action === key)) return;
         buttons.push({

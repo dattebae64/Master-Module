@@ -173,10 +173,8 @@
 #master-module-weather-report .wr-norms input { text-align: right; width: 100%; }
 #master-module-weather-report .wr-help { max-height: min(450px, 65vh); overflow: auto; }
 #master-module-weather-report .wr-help details { border-top: 1px solid var(--wr-line); padding-top: 7px; }
-#master-module-weather-report :is(.wr-help,.wr-credits) summary { color: var(--wr-gold); font-weight: 650; }
+#master-module-weather-report .wr-help summary { color: var(--wr-gold); font-weight: 650; }
 #master-module-weather-report .wr-help details p { padding-top: 5px; }
-#master-module-weather-report .wr-credits p { margin-block: 4px; }
-#master-module-weather-report .wr-credits a { color: var(--wr-emphasis); text-decoration: underline; }
 #master-module-weather-report .wr-region {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

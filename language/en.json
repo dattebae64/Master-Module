@@ -218,7 +218,6 @@
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
             "title": "Weather Report",
-            "credits": "Weather sounds · CC0",
             "sources": "Credits and sources on GitHub",
             "chaos": "Chaos",
             "chaosHelp": "Chaos picks temperature (−55 to +55 °C), wind and precipitation independently, ignoring region and season. Click again for a new forecast.",
@@ -232,7 +231,7 @@
             "mute": "Mute weather when applied",
             "unmute": "Enable weather sounds when applied",
             "audioHelp": "The speaker button toggles wind and precipitation sounds for this scene when you click Apply. Each participant controls the volume with the Environment slider.",
-            "hint": "Roll weather and set effects for the viewed scene. Also available on the D&D 5e calendar.",
+            "hint": "Scene weather and effects. Also available on the D&D 5e calendar. Sound credits (CC0) — Kinoton, UnderlinedDesigns, remcovs, bastipictures, kyles, martypinso.",
             "regionLabel": "Region",
             "region": {
                 "custom": "Custom terrain",

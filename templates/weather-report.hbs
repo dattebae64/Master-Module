@@ -1,0 +1,160 @@
+<section class="wr-box" aria-label="Weather Report">
+    <header class="wr-head">
+        <h2><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Weather Report</h2>
+        <button type="button" data-action="page" data-page="climate" aria-pressed="{{#if climate}}true{{else}}false{{/if}}"
+            aria-label="{{localize "master-module.weatherReport.settings"}}" title="{{localize "master-module.weatherReport.settings"}}">
+            <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="page" data-page="help" aria-pressed="{{#if help}}true{{else}}false{{/if}}"
+            aria-label="{{localize "master-module.weatherReport.help"}}" title="{{localize "master-module.weatherReport.help"}}">
+            <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="dismiss" aria-label="{{localize "master-module.weatherReport.close"}}">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+    </header>
+    {{#if help}}
+        <div class="wr-body wr-help">
+            <h3>{{localize "master-module.weatherReport.help"}} · {{config.edition}}</h3>
+            <p>{{#if legacy}}{{localize "master-module.weatherReport.daily"}}{{else}}{{localize "master-module.weatherReport.stage"}}{{/if}}</p>
+            <p>{{localize "master-module.weatherReport.rolls"}}</p>
+            <p>{{#if legacy}}{{localize "master-module.weatherReport.ranges14"}}{{else}}{{localize "master-module.weatherReport.ranges24"}}{{/if}}</p>
+            <p>{{localize "master-module.weatherReport.regionalHelp"}}</p>
+            {{#each rules}}
+                <details>
+                    <summary>{{name}}</summary>
+                    <p>{{text}}</p>
+                </details>
+            {{/each}}
+            <p class="wr-muted">{{localize "master-module.weatherReport.manual"}}</p>
+            <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.back"}}</button>
+        </div>
+    {{else if climate}}
+        <div class="wr-body wr-climate">
+            <h3>{{regionName}}</h3>
+            <label>{{localize "master-module.weatherReport.seasonLabel"}}
+                <select name="season">
+                    {{#each seasons}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}{{#if @first}}{{#if ../calendar.name}} · {{../calendar.name}}{{/if}}{{/if}}</option>{{/each}}
+                </select>
+            </label>
+            {{#if regional}}
+                <table class="wr-regional">
+                    <thead>
+                        <tr>
+                            <th scope="col">{{localize "master-module.weatherReport.seasonLabel"}}</th>
+                            <th scope="col">{{localize "master-module.weatherReport.normalLabel"}}</th>
+                            <th scope="col">{{localize "master-module.weatherReport.rangeLabel"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {{#each normals}}
+                            <tr {{#if current}}class="wr-current"{{/if}} data-season="{{id}}">
+                                <th scope="row">{{name}}</th>
+                                <td>{{normal}} °C</td>
+                                <td>{{low}}…{{high}} °C</td>
+                            </tr>
+                        {{/each}}
+                    </tbody>
+                </table>
+                <label>{{localize "master-module.weatherReport.limits"}}
+                    <select name="limits">
+                        <option value="region" {{#if config.limits}}selected{{/if}}>{{localize "master-module.weatherReport.regional"}}</option>
+                        <option value="dmg" {{#unless config.limits}}selected{{/unless}}>{{localize "master-module.weatherReport.unlimited"}}</option>
+                    </select>
+                </label>
+                <p class="wr-muted">{{localize "master-module.weatherReport.profilesHint"}}</p>
+            {{else}}
+                <label>{{localize "master-module.weatherReport.preset"}}
+                    <select name="climate">
+                        {{#each climates}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                    </select>
+                </label>
+                <p class="wr-muted">{{localize "master-module.weatherReport.norms"}}</p>
+                <div class="wr-norms">
+                    {{#each normals}}
+                        <label>{{name}}<input name="{{id}}" type="number" step="0.1" min="-150" max="150" value="{{value}}" required></label>
+                    {{/each}}
+                </div>
+            {{/if}}
+            <label>{{localize "master-module.weatherReport.adjustment"}} (°C)<input name="adjustment" type="number" min="-150" max="150" step="0.1" value="{{config.adjustment}}" required></label>
+            <label>{{localize "master-module.weatherReport.formLabel"}}
+                <select name="form">
+                    {{#each forms}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </label>
+            <p class="wr-muted">{{localize "master-module.weatherReport.climateTip"}}</p>
+            <footer>
+                <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.cancel"}}</button>
+                <button class="wr-primary" type="button" data-action="done">{{localize "master-module.weatherReport.done"}}</button>
+            </footer>
+        </div>
+    {{else}}
+        <div class="wr-body">
+            <div class="wr-location">
+                <strong title="{{scene}}">{{scene}}</strong>
+                <select name="edition" aria-label="{{localize "master-module.weatherReport.rules"}}">
+                    {{#each editions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </div>
+            <label class="wr-region">
+                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{localize "master-module.weatherReport.regionLabel"}}</span>
+                <select name="region">
+                    {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                </select>
+            </label>
+            <div class="wr-sky {{#if wet}}wr-wet{{/if}} {{#if extreme}}wr-{{extreme}}{{/if}}" aria-live="polite">
+                <div class="wr-date">
+                    <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>
+                    <span>{{status}}</span>
+                </div>
+                <div class="wr-degrees">
+                    <i class="fa-solid fa-{{symbol}}" aria-hidden="true"></i>
+                    <strong>{{celsius}} °C</strong>
+                    <span>{{fahrenheit}} °F</span>
+                </div>
+                {{#if regional}}
+                    <div class="wr-bounds">
+                        <span>{{localize "master-module.weatherReport.normalLabel"}} {{normal}} °C</span>
+                        {{#if adjustment}}<span>{{localize "master-module.weatherReport.adjustment"}} {{adjustment}} °C</span>{{/if}}
+                        <span>{{#if range}}{{localize "master-module.weatherReport.rangeLabel"}} {{range}}{{else}}{{localize "master-module.weatherReport.unlimited"}}{{/if}}</span>
+                    </div>
+                {{/if}}
+                {{#if limited}}<p class="wr-limited">{{localize "master-module.weatherReport.limited"}} {{rolledC}} °C → {{celsius}} °C</p>{{/if}}
+            </div>
+            {{#if rows}}
+                <div class="wr-readings">
+                    {{#each rows}}
+                        <button type="button" class="wr-reading" data-action="roll" data-stat="{{stat}}"
+                            title="{{localize "master-module.weatherReport.reroll"}} · {{name}}">
+                            <i class="fa-solid fa-{{icon}}" aria-hidden="true"></i>
+                            <span>{{name}}</span><strong>{{value}}</strong>
+                            <span class="wr-dice"><i class="fa-solid fa-dice-d20" aria-hidden="true"></i>{{die}}{{#if d4}} <span title="1d4">d4·{{d4}}</span>{{/if}}</span>
+                        </button>
+                    {{/each}}
+                </div>
+                {{#if notes}}
+                    <button class="wr-notes" type="button" data-action="page" data-page="help">
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <span>{{#each notes}}<span>{{this}}</span>{{/each}}</span>
+                    </button>
+                {{/if}}
+            {{else}}
+                <p class="wr-muted">{{#if canRestore}}{{localize "master-module.weatherReport.newDay"}}{{else}}{{localize "master-module.weatherReport.start"}}{{/if}}</p>
+            {{/if}}
+            <footer>
+                <button class="{{#unless rows}}wr-primary{{/unless}}" type="button" data-action="roll">
+                    <i class="fa-solid fa-dice-d20" aria-hidden="true"></i>
+                    {{#if rows}}{{localize "master-module.weatherReport.again"}}{{else}}{{localize "master-module.weatherReport.roll"}}{{/if}}
+                </button>
+                <button type="button" class="{{#if canApply}}wr-primary{{/if}}" data-action="apply" {{#unless canApply}}disabled{{/unless}}>
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.weatherReport.apply"}}
+                </button>
+            </footer>
+            {{#if canRestore}}
+                <button class="wr-restore" type="button" data-action="restore">
+                    <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> {{localize "master-module.weatherReport.restore"}}
+                </button>
+            {{/if}}
+        </div>
+    {{/if}}
+</section>

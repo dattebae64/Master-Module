@@ -10,7 +10,7 @@ const components = {
     colors: "menus.colors",
     worldSettings: "worldSettings.title",
     masterMacros: "masterMacros.title",
-    masterWeather: "masterWeather.title",
+    weatherReport: "weatherReport.title",
     dungeonMule: "dungeonMule.title",
     planarPortals: "planarPortals.title",
     planarEffects: "planarEffects.title",
@@ -20,7 +20,10 @@ const components = {
 };
 
 function preferences() {
-    return game.settings.get(C.ID, setting) ?? {};
+    // Preserve the disabled weather component from v2.6 worlds and imported settings.
+    const {masterWeather, ...saved} = game.settings.get(C.ID, setting) ?? {};
+    if (masterWeather === false) saved.weatherReport ??= false;
+    return saved;
 }
 
 export function onComponentSetup(component, initialize) {

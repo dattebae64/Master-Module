@@ -1,3 +1,5 @@
+import {regions} from "./regions.js";
+
 // Illustrative normals in °C, adjustable per scene. The DMG specifies deviations, not local temperatures.
 export const climates = {
     temperate: {winter: -4, spring: 11, summer: 23, autumn: 10, other: 12},
@@ -40,6 +42,8 @@ export function preferences(saved, legacy) {
     const climate = Object.hasOwn(climates, saved?.climate) ? saved.climate : "temperate";
     const valid = value => Number.isFinite(value) && Math.abs(value) <= 150;
     return {
+        region: Object.hasOwn(regions, saved?.region) ? saved.region : "custom",
+        limits: saved?.limits !== false,
         edition: editions.includes(saved?.edition) ? saved.edition : legacy ? "2014" : "2024",
         season: seasons.includes(saved?.season) ? saved.season : "auto",
         form: forms.includes(saved?.form) ? saved.form : "auto",
@@ -71,15 +75,21 @@ export function intensity(d20, edition) {
 
 export function forecast(config, calendar, dice) {
     const season = config.season === "auto" ? calendar.season : config.season;
-    const baseline = config.normals[season] + config.adjustment;
+    const profile = regions[config.region]?.[season];
+    const normal = profile?.[1] ?? config.normals[season];
+    const baseline = normal + config.adjustment;
     const deviation = !dice || dice.temperature <= 14 ? 0 : dice.d4 * (dice.temperature <= 17 ? -10 : 10);
-    const fahrenheit = baseline * 9 / 5 + 32 + deviation;
-    const celsius = baseline + deviation * 5 / 9;
+    // Keep the DMG roll intact for rerolls, region changes and the uncapped option.
+    const rolledC = baseline + deviation * 5 / 9;
+    const celsius = profile && config.limits
+        ? Math.max(profile[0], Math.min(profile[2], rolledC)) : rolledC;
+    const limited = celsius !== rolledC;
+    const fahrenheit = limited ? celsius * 9 / 5 + 32 : baseline * 9 / 5 + 32 + deviation;
     const extreme = fahrenheit <= 0 ? "cold" : fahrenheit >= 100 ? "heat" : null;
     const form = config.form === "auto" ? (fahrenheit <= 32 ? "snow" : "rain") : config.form;
     const wind = dice && intensity(dice.wind, config.edition);
     const precipitation = dice && intensity(dice.precipitation, config.edition);
-    return {season, baseline, deviation, fahrenheit, celsius, extreme, form, wind, precipitation};
+    return {season, normal, baseline, deviation, rolledC, limited, fahrenheit, celsius, extreme, form, wind, precipitation};
 }
 
 // Foundry 14 stores one weather effect on the Scene, shared by its levels.

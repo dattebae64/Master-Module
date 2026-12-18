@@ -1,16 +1,17 @@
+import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {calendarDay, climates, editions, forecast, forms, parameters, preferences, rollWeather, seasons, visualEffect} from "./weather.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
-const key = "masterWeather";
+const key = "weatherReport";
 const title = C.ID + "." + key + ".title";
 const icon = "fa-solid fa-cloud-sun";
 const label = name => localize(key + "." + name);
 const dateNow = () => calendarDay(game.time, name => game.i18n.localize(name));
 const viewedScene = () => globalThis.canvas?.scene ?? game.scenes.viewed;
 const canEdit = scene => game.user.isGM && scene?.canUserModify(game.user, "update");
-const stateOf = scene => scene.getFlag(C.ID, key);
+const stateOf = scene => scene.getFlag(C.ID, key) ?? scene.getFlag(C.ID, "masterWeather");
 const snapshot = scene => JSON.stringify([scene.weather, stateOf(scene)]);
 const number = value => value.toLocaleString(game.i18n.lang, {maximumFractionDigits: 1});
 const options = (values, chosen, prefix) => values.map(value => ({
@@ -18,7 +19,7 @@ const options = (values, chosen, prefix) => values.map(value => ({
 }));
 
 function error(reason) {
-    console.error(C.ID + " | Master Weather", reason);
+    console.error(C.ID + " | Weather Report", reason);
     ui.notifications.error(label("failed"));
 }
 
@@ -38,12 +39,12 @@ function readings(result, dice) {
     }));
 }
 
-class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
+class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     static instance;
 
     static DEFAULT_OPTIONS = {
-        id: "master-module-weather",
-        classes: ["master-weather"],
+        id: "master-module-weather-report",
+        classes: ["weather-report"],
         window: {title, icon, frame: false, positioned: false},
         actions: {
             dismiss() { return this.close(); },
@@ -55,7 +56,7 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     };
 
-    static PARTS = {body: {template: ROOT + "/templates/master-weather.hbs"}};
+    static PARTS = {body: {template: ROOT + "/templates/weather-report.hbs"}};
     page = "forecast";
     dirty = false;
     busy = false;
@@ -64,9 +65,9 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
     async render(...args) {
         if (!game.user.isGM) return this;
         if (!this.scene) {
-            if (MasterWeather.instance) {
-                MasterWeather.instance.bringToFront();
-                return MasterWeather.instance;
+            if (WeatherReport.instance) {
+                WeatherReport.instance.bringToFront();
+                return WeatherReport.instance;
             }
             this.scene = viewedScene();
             if (!canEdit(this.scene)) {
@@ -78,7 +79,7 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
             this.saved = stateOf(this.scene);
             this.config = preferences(this.saved?.config, game.settings.get("dnd5e", "rulesVersion") === "legacy");
             if (this.canRestore && this.saved.day === this.calendar.day) this.dice = this.saved.dice;
-            MasterWeather.instance = this;
+            WeatherReport.instance = this;
         }
         try {
             return await super.render(...args);
@@ -101,6 +102,8 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
             : wind === "strong" ? "wind" : "cloud-sun";
         const seasonName = config.season === "auto" && calendar.name ? calendar.name : label("season." + season);
         const legacy = config.edition === "2014";
+        const profile = regions[config.region];
+        const bounds = profile?.[season];
         const notes = [];
         if (extreme) notes.push(label("extreme." + extreme));
         if (wind === "strong") notes.push(label("windWarning" + config.edition));
@@ -108,6 +111,14 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
+            regions: options(["custom", ...Object.keys(regions)], config.region, "region"),
+            regionName: label("region." + config.region),
+            regional: Boolean(profile),
+            normal: number(result.normal),
+            range: bounds && config.limits ? bounds[0] + "…" + bounds[2] + " °C" : null,
+            limited: result.limited,
+            rolledC: number(result.rolledC),
+            adjustment: config.adjustment ? number(config.adjustment) : null,
             status: label(!dice ? "baseline" : this.dirty ? "preview" : "applied"),
             celsius: number(result.celsius), fahrenheit: number(result.fahrenheit),
             rows: dice && readings(result, dice), canApply: dice && this.dirty,
@@ -115,7 +126,10 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
             climates: options(Object.keys(climates), config.climate, "climate"),
             seasons: options(["auto", ...seasons], config.season, "season"),
             forms: options(forms, config.form, "form"),
-            normals: seasons.map(id => ({id, name: label("season." + id), value: config.normals[id]})),
+            normals: seasons.map(id => ({
+                id, name: label("season." + id), value: config.normals[id], current: id === season,
+                low: profile?.[id][0], normal: profile?.[id][1], high: profile?.[id][2]
+            })),
             rules: ["precipitation", "wind", "cold", "heat"].map(id => ({
                 name: label("rule." + id), text: label("rule." + config.edition + "." + id)
             }))
@@ -135,15 +149,25 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.anchor?.focus();
             }, {capture: true, signal});
             if (this.anchor) document.addEventListener("pointerdown", event => {
-                if (!root.contains(event.target) && !event.target.closest("#calendar-hud [data-action=masterWeather]")) this.close();
+                if (!root.contains(event.target) && !event.target.closest("#calendar-hud [data-action=weatherReport]")) this.close();
             }, {capture: true, signal});
         }
         this.positionMenu();
-        root.querySelector('[name="edition"]')?.addEventListener("change", event => {
-            if (this.busy || !editions.includes(event.target.value)) return;
-            this.config.edition = event.target.value;
-            this.dirty = true;
-            this.refresh('[name="edition"]');
+        for (const name of ["edition", "region"]) {
+            const selector = '[name="' + name + '"]';
+            root.querySelector(selector)?.addEventListener("change", event => {
+                if (this.busy) return;
+                this.config = preferences({...this.config, [name]: event.target.value});
+                this.dirty = true;
+                this.refresh(selector).catch(error);
+            });
+        }
+        root.querySelector('[name="season"]')?.addEventListener("change", event => {
+            const value = event.target.value;
+            const season = value === "auto" ? this.calendar.season : value;
+            for (const row of root.querySelectorAll("tr[data-season]")) {
+                row.classList.toggle("wr-current", row.dataset.season === season);
+            }
         });
         root.querySelector('[name="climate"]')?.addEventListener("change", event => {
             const preset = climates[event.target.value];
@@ -179,11 +203,14 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
     setClimate() {
         const field = name => this.element.querySelector('[name="' + name + '"]');
         for (const input of this.element.querySelectorAll("input")) if (!input.reportValidity()) return;
-        this.config = {
-            ...this.config, climate: field("climate").value, season: field("season").value, form: field("form").value,
-            adjustment: field("adjustment").valueAsNumber,
+        const changes = field("limits") ? {limits: field("limits").value === "region"} : {
+            climate: field("climate").value,
             normals: Object.fromEntries(seasons.map(id => [id, field(id).valueAsNumber]))
         };
+        this.config = preferences({
+            ...this.config, ...changes, season: field("season").value, form: field("form").value,
+            adjustment: field("adjustment").valueAsNumber
+        });
         this.dirty = true;
         return this.changePage("forecast");
     }
@@ -230,7 +257,7 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
 
     cleanup() {
         this.listeners.abort();
-        if (MasterWeather.instance === this) MasterWeather.instance = undefined;
+        if (WeatherReport.instance === this) WeatherReport.instance = undefined;
     }
 
     _onClose(options) {
@@ -242,24 +269,24 @@ class MasterWeather extends HandlebarsApplicationMixin(ApplicationV2) {
 onComponentSetup(key, () => {
     if (game.system.id !== "dnd5e") return;
     game.settings.registerMenu(C.ID, key, {
-        name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: MasterWeather, restricted: true
+        name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true
     });
     Hooks.on("dnd5e.prepareCalendarButtons", (_hud, buttons) => {
         if (!game.user.isGM || buttons.some(button => button.action === key)) return;
         buttons.push({
             action: key, icon, position: "end", tooltip: label("title"),
             onClick(event) {
-                if (MasterWeather.instance) return MasterWeather.instance.close();
-                const app = new MasterWeather();
+                if (WeatherReport.instance) return WeatherReport.instance.close();
+                const app = new WeatherReport();
                 app.anchor = event.target?.closest?.("button");
                 return app.render({force: true}).catch(error);
             }
         });
     });
-    const close = () => MasterWeather.instance?.close();
+    const close = () => WeatherReport.instance?.close();
     Hooks.on("canvasTearDown", close);
     Hooks.on("updateWorldTime", () => {
-        const app = MasterWeather.instance;
+        const app = WeatherReport.instance;
         if (app && app.calendar.day !== dateNow().day) close();
     });
     Hooks.on("updateUser", user => {

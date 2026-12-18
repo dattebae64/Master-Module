@@ -1,6 +1,7 @@
 import test from "node:test";
+import {regions} from "../scripts/weather-report/regions.js";
 import assert from "node:assert/strict";
-import {calendarDay, forecast, preferences, intensity, rollWeather, visualEffect} from "../scripts/master-weather/weather.js";
+import {calendarDay, forecast, preferences, intensity, rollWeather, visualEffect} from "../scripts/weather-report/weather.js";
 
 const winter = {season: "winter"};
 const weather = (config, temperature, wind = 1, precipitation = 1, d4 = 1) =>
@@ -83,14 +84,66 @@ test("Visuals distinguish heavy rain and blizzard, and safely handle missing pre
     assert.equal(visualEffect(weather({}, 1, 20, 20), {}), null);
 });
 
+test("A fixed DMG roll respects regional seasonal bounds before snow, visuals and hazards", () => {
+    const freeze = {temperature: 15, wind: 17, precipitation: 19, d4: 4};
+    const heat = {...freeze, temperature: 20};
+    const chult = preferences({region: "chult"});
+    const dale = preferences({region: "icewindDale"});
+    const summer = {season: "summer"};
+    const cold = forecast(chult, winter, freeze);
+    assert.equal(cold.normal, 27);
+    assert.equal(cold.deviation, -40);
+    assert.equal(cold.celsius, 19);
+    assert.equal(cold.form, "rain");
+    assert.equal(cold.extreme, null);
+    assert.equal(cold.limited, true);
+    assert.equal(forecast(dale, summer, heat).celsius, 14);
+    assert.equal(forecast(dale, winter, heat).form, "snow");
+    assert.equal(forecast(dale, winter, freeze).extreme, "cold");
+    assert.equal(forecast(chult, summer, heat).extreme, "heat");
+    assert.equal(forecast({...dale, limits: false}, summer, heat).fahrenheit, 79.2);
+    const raw = forecast({...chult, adjustment: -7, limits: false}, winter, freeze);
+    assert.equal(raw.fahrenheit, 28);
+    assert.equal(raw.form, "snow");
+    assert.equal(forecast({...chult, adjustment: -7}, winter, freeze).form, "rain");
+    assert.equal(forecast({...dale, season: "summer"}, winter, heat).celsius, 14);
+});
+
+test("Every region covers all seasons and keeps the original wind and precipitation probabilities", () => {
+    for (const [region, profile] of Object.entries(regions)) {
+        const config = preferences({region});
+        for (const season of Object.keys(config.normals)) {
+            const [low, normal, high] = profile[season];
+            assert.ok(low < normal && normal < high);
+            assert.equal(forecast(config, {season}).celsius, normal);
+            for (let d20 = 1; d20 <= 20; d20++) {
+                const result = forecast(config, {season}, {temperature:d20, wind:d20, precipitation:d20, d4:4});
+                assert.ok(result.celsius >= low && result.celsius <= high);
+                assert.equal(result.wind, intensity(d20, config.edition));
+                assert.equal(result.precipitation, result.wind);
+            }
+        }
+    }
+});
+
+test("Custom and pre-2.7 temperatures survive a round trip through a named region", () => {
+    const local = preferences({climate:"cold", adjustment: 3, normals:{winter: -11}, edition:"2014"});
+    assert.equal(local.region, "custom");
+    const trip = preferences({...local, region:"chult"});
+    assert.equal(forecast(trip, winter).celsius, 30);
+    assert.deepEqual(preferences({...trip, region:"custom"}), local);
+    assert.deepEqual(preferences({...trip, region:"unknown"}), local);
+});
+
 test("Calendar launcher previews privately, commits once, restores, and rejects stale scene writes", async () => {
     const hooks = new Map(), writes = [], notices = [], rolls = [16, 5, 19, 2, 1, 10, 4, 17];
     let flag, menu;
+    const legacy = {config: {climate: "cold", adjustment: 2, normals: {winter: -9}}};
     const scene = {
-        name: "Pass", weather: "fog", canUserModify: user => user.isGM, getFlag: () => flag,
+        name: "Pass", weather: "fog", canUserModify: user => user.isGM, getFlag: (_, k) => k === "masterWeather" ? legacy : flag,
         async update(patch) {
             writes.push(patch);
-            flag = structuredClone(patch["flags.master-module.masterWeather"]);
+            flag = structuredClone(patch["flags.master-module.weatherReport"]);
             this.weather = patch.weather;
             return this;
         }
@@ -100,7 +153,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
         user: {isGM: true}, system: {id:"dnd5e"}, i18n: {lang:"en", localize: k => k},
         settings: {
             get: (_, k) => k === "rulesVersion" ? "legacy" : {},
-            registerMenu: (id, name, data) => { if (name === "masterWeather") menu = data; }
+            registerMenu: (id, name, data) => { if (name === "weatherReport") menu = data; }
         },
         time: {components: {year: 0, day: 1, season: 0}, calendar: {seasons: {values: [{name:"Winter"}]}}}
     };
@@ -117,7 +170,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
         async evaluate() { return {total: rolls.shift()}; }
     }
     globalThis.foundry = {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}, dice: {Roll}};
-    await import("../scripts/master-weather/app.js");
+    await import("../scripts/weather-report/app.js");
     hooks.get("setup")();
     const add = hooks.get("dnd5e.prepareCalendarButtons");
     const buttons = [];
@@ -130,6 +183,9 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     const actions = menu.type.DEFAULT_OPTIONS.actions;
     const act = (app, action, stat) => actions[action].call(app, {}, {dataset: {stat}});
     assert.equal(app.visible.legacy, true);
+    assert.equal(app.visible.celsius, "-7");
+    assert.equal(app.visible.config.region, "custom");
+    app.config.region = "icewindDale";
     await act(app, "roll");
     assert.equal(writes.length, 0);
     assert.equal(app.visible.canApply, true);
@@ -139,6 +195,8 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     app.close();
     const next = await open();
     assert.equal(next.visible.rows[0].die, 16);
+    assert.equal(next.visible.config.region, "icewindDale");
+    assert.equal(legacy.config.region, undefined);
     await act(next, "roll", "precipitation");
     assert.equal(scene.weather, "blizzard");
     await act(next, "apply");
@@ -150,7 +208,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     await act(next, "apply");
     assert.equal(writes.length, 3);
     assert.equal(next.rendered, false);
-    assert.deepEqual(notices, ["master-module.masterWeather.changed"]);
+    assert.deepEqual(notices, ["master-module.weatherReport.changed"]);
     game.user.isGM = false;
     const hidden = [];
     add({}, hidden);

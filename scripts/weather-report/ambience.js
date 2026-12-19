@@ -4,12 +4,13 @@ import {intensity} from "./weather.js";
 // Use the applied result, not today's season or a GM's unconfirmed preview.
 export function weatherTracks(state, weather) {
     if (!state?.config?.audio || (!state.dice && !state.conditions) || state.effect !== weather) return [];
-    const {dice, config, conditions} = state;
+    const {dice, conditions} = state;
     const tracks = [];
-    const wind = conditions ? conditions.wind : intensity(dice.wind, config.edition);
+    const oldCalm = !conditions && !state.weatherTable && state.config.edition === "2024" && dice.wind <= 14;
+    const wind = conditions ? conditions.wind : oldCalm ? "none" : intensity(dice.wind);
     if (wind === "light") tracks.push("breeze");
     if (wind === "strong") tracks.push("wind");
-    const heavy = (conditions ? conditions.precipitation : intensity(dice.precipitation, config.edition)) === "strong";
+    const heavy = (conditions ? conditions.precipitation : intensity(dice.precipitation)) === "strong";
     if (weather === "rain" || weather === "rainStorm") tracks.push(heavy ? "downpour" : "rain");
     if (weather === "snow" || weather === "blizzard") tracks.push(heavy ? "blizzard" : "snow");
     return tracks;

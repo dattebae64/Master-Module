@@ -217,6 +217,24 @@
         "requestsDeclined": "The GM could not apply the request operation. Check the queue.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
+            "legacyGuide": {
+                "search": "Search rules",
+                "placeholder": "Fog, blizzard, ice…",
+                "hint": "The module changes scene weather. The GM resolves checks and consequences.",
+                "empty": "No rules matched your search.",
+                "chultRain": {
+                    "title": "Rain in Chult.",
+                    "text": "Halve missile weapon ranges. In heavy rain, visibility is 150 ft except for Huge or larger objects."
+                },
+                "chultStorm": {
+                    "title": "Tropical storm possible.",
+                    "text": "25% chance on a heavy-rain day (ToA, p. 11). Roll separately."
+                },
+                "icewindBlizzard": {
+                    "title": "Icewind Dale blizzard.",
+                    "text": "If using the Rime of the Frostmaiden blizzard, see the guide for sight, concentration and navigation rules."
+                }
+            },
             "title": "Weather Report",
             "sources": "Credits and sources on GitHub",
             "chaos": "Chaos",
@@ -343,7 +361,146 @@
             "stage": "DMG 2024, ch. 2. Roll for a travel stage. Select a result row to reroll just that die.",
             "rolls": "Roll 1d20 separately for each parameter. Temperature stays normal on 1–14, drops on 15–17 and rises on 18–20. Adjust by 1d4 × 10 °F, about 5.6 °C per step.",
             "ranges14": "For wind and precipitation, 1–12 means none, 13–17 light and 18–20 strong. Light conditions impose no specific penalties.",
-            "ranges24": "For wind and precipitation, 1–14 means none, 15–17 light and 18–20 strong. Light conditions impose no specific penalties.",
+            "ranges24": "Roll wind and precipitation separately. A roll of 1–12 gives none, 13–17 gives light, and 18–20 gives strong wind or heavy precipitation. Light conditions impose no specific penalties.",
+            "reference2024": {
+                "travel": {
+                    "title": "Travel and visibility",
+                    "fog": {
+                        "name": "Fog",
+                        "text": "Patchy fog lightly obscures an area, imposing Disadvantage on sight-based Perception checks. Heavy fog heavily obscures an area. A creature is Blinded when trying to see something there."
+                    },
+                    "range": {
+                        "name": "Viewing distance",
+                        "text": "On a clear day, see about 2 miles in the open or up to 40 miles from high ground. A lookout in a crow’s nest can see up to 10 miles with clear skies and relatively calm seas, halved under overcast skies. Rain limits visibility to 1 mile and light fog to 100–300 feet. Encounter distance also depends on terrain."
+                    },
+                    "navigation": {
+                        "name": "Navigation and tracking",
+                        "text": "Without landmarks, a Wisdom (Survival) check against the terrain’s Navigation DC may be needed. Changed weather can prompt a fresh tracking check."
+                    },
+                    "blizzard": {
+                        "name": "Blizzard as an obstacle",
+                        "text": "The DM can give each character 1d4 Exhaustion levels if the group pushes through a blizzard instead of sheltering. This is a DMG example. Apply strong wind and heavy snowfall using their own rules."
+                    },
+                    "lightning": {
+                        "name": "Natural lightning strike",
+                        "text": "A lightning strike is an example of 2d10 improvised damage in the DMG. Chance and save DC depend on the scene. The Calim Desert has a separate procedure."
+                    }
+                },
+                "hazards": {
+                    "title": "Ice, water, and altitude",
+                    "slippery": {
+                        "name": "Slippery ice",
+                        "text": "Difficult Terrain. On first moving onto it on a turn or starting a turn there, make a DC 10 Dexterity save. On a failure, fall Prone."
+                    },
+                    "thin": {
+                        "name": "Thin ice",
+                        "text": "Each 10-foot square supports 3d10 × 10 pounds total. Exceeding that load breaks the section and drops creatures on it into frigid water."
+                    },
+                    "frigid": {
+                        "name": "Frigid water",
+                        "text": "After a number of minutes equal to the creature’s Constitution score, make a DC 10 Constitution save each additional minute. Failure adds one Exhaustion level. Cold Resistance, Cold Immunity, or natural adaptation to frigid water grants automatic success."
+                    },
+                    "deep": {
+                        "name": "Deep water",
+                        "text": "Below 100 feet, a creature without a Swim Speed makes a DC 10 Constitution save after each hour of swimming. Failure adds one Exhaustion level."
+                    },
+                    "altitude": {
+                        "name": "High altitude",
+                        "text": "At 10,000 feet or higher, each hour of travel counts as two toward the travel limit. Beyond eight counted hours, make an hourly Constitution save with DC 10 plus hours over eight. Failure adds one Exhaustion level. Acclimation takes at least 30 days. Only natives can acclimate above 20,000 feet."
+                    },
+                    "dehydration": {
+                        "name": "Dehydration",
+                        "text": "Daily water by size from Tiny through Gargantuan is ¼, 1, 1, 4, 16, and 64 gallons. Drinking less than half adds one Exhaustion level at day’s end. The creature must drink a full day’s supply before this Exhaustion can be removed."
+                    }
+                },
+                "icewind": {
+                    "title": "Icewind Dale",
+                    "table": {
+                        "name": "Regional rolls",
+                        "text": "Roll three d20s. Temperature is colder by 1d4 × 20 °F on 1, colder by 1d4 × 10 °F on 2–5, seasonal on 6–16, and warmer by 1d4 × 10 °F on 17–20. For wind and precipitation, roll separately. 1–6 is strong/heavy, 7–12 is light, and 13–20 is none."
+                    },
+                    "winter": {
+                        "name": "Winter and Auril",
+                        "text": "Extreme cold is normal in winter. Under Auril’s everlasting winter, light is at most Dim Light and each weather roll takes −5. The source does not specify how to read results below 1."
+                    },
+                    "terrain": {
+                        "name": "Pace on snow and ice",
+                        "text": "Fast pace over snow or hard ice requires suitable equipment such as skis, snowshoes, or a sled. Mud and thin ice limit travel to Slow pace."
+                    }
+                },
+                "calim": {
+                    "title": "Calim Desert",
+                    "table": {
+                        "name": "Regional rolls",
+                        "text": "Roll three d20s per stage. Daytime temperature is 80–100 °F on 1–5, 101–120 °F on 6–15, and over 120 °F on 16–20. Wind is calm on 1–10, light on 11–15, strong on 16–19, and a sandstorm on 20. Precipitation is absent on 1–19 and heavy rain on 20. Night travel avoids extreme heat."
+                    },
+                    "sand": {
+                        "name": "Calim sandstorm",
+                        "text": "Typically at least 300 feet across and lasts 1d6 hours. The area is Heavily Obscured and open flames go out. Make a DC 10 Constitution save after each hour inside. Failure adds one Exhaustion level."
+                    },
+                    "thunder": {
+                        "name": "Calim lightning storm",
+                        "text": "With strong wind and heavy precipitation, a storm occurs on a 25% chance and lasts 1 hour. Each creature rolls a d6 after every minute inside. On a 1, make a DC 15 Dexterity save against 3d10 Lightning damage, half on a success. DC 10 Nature or Survival can predict the storm 1d4 hours in advance."
+                    },
+                    "mirage": {
+                        "name": "Mirage",
+                        "text": "Use the Study action and an Intelligence (Investigation) check to identify a mirage, DC 10 for ordinary or DC 15 for magical. Ordinary mirages make no sound and recede. Magical ones can imitate sounds and smells. Physical contact reveals the illusion."
+                    }
+                },
+                "gear": {
+                    "title": "Gear and magic",
+                    "basic": {
+                        "name": "Blanket and bedroll",
+                        "text": "A creature wrapped in a blanket has Advantage on saves against extreme cold. A creature inside a bedroll automatically succeeds on those saves. A bedroll fits one Small or Medium creature."
+                    },
+                    "clothing": {
+                        "name": "Faerûn clothing",
+                        "text": "Desert Clothing (10 GP) grants automatic success against extreme heat when worn without Medium or Heavy armor. Warm Fungal Clothing (15 GP) grants automatic success against extreme cold. Once the fungus is eaten, it becomes ordinary Traveler’s Clothes. Winter Camouflage (50 GP) grants Advantage on Stealth in suitable terrain. Hire a sled team for 4 GP per day."
+                    },
+                    "items": {
+                        "name": "Magic items",
+                        "text": "Boots of the Winterlands grant Cold Resistance and let you ignore Difficult Terrain caused by snow or ice. Ring of Warmth protects at 0 °F or lower and reduces incoming Cold damage by 2d8. The Temperate minor property protects at 0 °F or lower and 100 °F or higher."
+                    },
+                    "spells": {
+                        "name": "Forecast, shelter, and lightning",
+                        "text": "Druidcraft predicts local weather for 24 hours and the sign lasts one round. Tiny Hut keeps its interior dry and comfortable. Call Lightning cast outdoors in a storm uses that storm and deals an extra 1d10 damage. Strong wind disperses Fog Cloud."
+                    },
+                    "control": {
+                        "name": "Control Weather",
+                        "text": "Cast outdoors over 10 minutes, affecting a 5-mile radius with Concentration up to 8 hours. Entering a building ends it. Shift temperature, precipitation, and wind by one stage per 1d4 × 10 minutes. You can also change the wind direction. See the spell for its stages."
+                    }
+                },
+                "airships": {
+                    "title": "Airship weather",
+                    "wards": {
+                        "name": "Wind wards",
+                        "text": "Active wind wards keep the deck wind-free and breathable and grant Advantage on saves to avoid being pushed off the deck. An offline engine can expose occupants to high altitude and strong wind."
+                    },
+                    "turbulence": {
+                        "name": "Turbulence and high altitude",
+                        "text": "Turbulence requires a DC 10 Constitution save for everyone aboard. Failure leaves them Poisoned for 1d4 hours. Extreme altitude lasts 1d4 hours, brings extreme cold, halves weight, and doubles High Jump and Long Jump distances."
+                    },
+                    "lightning": {
+                        "name": "Storm and strong wind",
+                        "text": "A lightning storm lasts 1d4 hours and heavily obscures the area around the ship. A creature starting its turn on deck makes a DC 10 Dexterity save or takes 1d8 Lightning damage. Strong wind lasts 1d4 hours. On entry, a failed DC 15 Constitution save by the pilot inverts the ship."
+                    }
+                },
+                "scenes": {
+                    "title": "Lairs, adventures, and planes",
+                    "delves": {
+                        "name": "Dragon Delves",
+                        "text": "In Before the Storm, a magical vane protects the village against storms from the Plane of Air. In The Shivering Death, extreme cold applies in the lair. Fog in its cavern heavily obscures the area and returns 1 minute after strong wind disperses it. The Dragons of Sandstone City has a scripted sandstorm."
+                    },
+                    "lairs": {
+                        "name": "Dragon lair weather",
+                        "text": "Within 1 mile of an adult or ancient blue dragon’s lair, storms and dust lightly obscure the area. Chilly fog does the same around a white dragon’s lair. An adult or ancient bronze dragon can cast Control Weather in its lair."
+                    },
+                    "planes": {
+                        "name": "Planar phenomena",
+                        "text": "Astral psychic wind changes the group’s route and calls for an individual DC 15 Intelligence save against its psychic effect. An ether cyclone can delay or transport travelers. Passive Perception 15+ gives a minute of warning. Both use outcome tables in the DMG’s Cosmology chapter."
+                    }
+                }
+            },
             "rule": {
                 "precipitation": "Precipitation and visibility",
                 "wind": "Strong wind and flight",
@@ -358,7 +515,7 @@
                 "2024": {
                     "precipitation": "Heavy rain or snow lightly obscures the area and imposes disadvantage on all Wisdom (Perception) checks. Heavy rain also puts out open flames.",
                     "wind": "Ranged attacks with weapons have disadvantage. Wind puts out open flames and clears fog. A flying creature must land by the end of its turn or fall. A desert sandstorm can impose disadvantage on all Wisdom (Perception) checks.",
-                    "cold": "At the end of each exposed hour, make a DC 10 Constitution save. Failure adds one level of exhaustion. Cold resistance or immunity grants automatic success. Under the 2024 equipment rules, a bedroll also grants automatic success and a blanket grants advantage.",
+                    "cold": "At the end of each hour exposed to extreme cold, make a DC 10 Constitution save. Failure adds one level of Exhaustion. Cold Resistance or Immunity grants automatic success. A creature in a bedroll succeeds automatically, and a creature wrapped in a blanket has Advantage.",
                     "heat": "Without drinking water, make a Constitution save at the end of each hour. DC starts at 5 and rises by 1 each additional hour. Failure adds one level of exhaustion. Medium or heavy armor imposes disadvantage. Fire resistance or immunity grants automatic success."
                 }
             },

@@ -12,7 +12,13 @@ test("Weather audio follows applied dice, both editions and precipitation fallba
     const tracks = (...args) => weatherTracks(state(...args), args[0]);
     assert.deepEqual(tracks("", 1, 1), []);
     assert.deepEqual(tracks("", 14, 1), ["breeze"]);
-    assert.deepEqual(tracks("", 14, 1, "2024"), []);
+    assert.deepEqual(tracks("", 12, 1, "2024"), []);
+    for (const wind of [13, 14]) {
+        const old = state("", wind, 1, "2024");
+        assert.deepEqual(weatherTracks(old, ""), []);
+        assert.deepEqual(weatherTracks({...old, weatherTable: 2}, ""), ["breeze"]);
+    }
+    assert.deepEqual(tracks("", 15, 1, "2024"), ["breeze"]);
     assert.deepEqual(tracks("rain", 18, 15), ["wind", "rain"]);
     assert.deepEqual(tracks("rainStorm", 1, 20), ["downpour"]);
     assert.deepEqual(tracks("snow", 1, 16), ["snow"]);

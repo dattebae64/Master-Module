@@ -122,6 +122,10 @@ Advanced Requests — Nazgob. Исходные пресеты цветов — D
 
 **Полевые записи Freesound · CC0** — Kinoton, UnderlinedDesigns, remcovs, bastipictures, kyles, martypinso. [Авторы и оригиналы по дорожкам](assets/weather-report/CREDITS.md).
 
+Кнопка **?** открывает справочник выбранной редакции. В нём 106 карточек для 2014 года и 29 для 2024-го с поиском и источниками. В редакции 2014 прогноз подсказывает местные правила дождя в Чульте и метели в Долине Ледяного Ветра. Спасброски и последствия определяет мастер.
+
+Для обеих редакций ветер и осадки определяются отдельно. На 1–12 явления нет, на 13–17 оно слабое, на 18–20 сильное. Если в сохранённом прогнозе 2024 года выпало 13 или 14, откройте его в тот же игровой день и нажмите **Применить**, чтобы обновить сцену и звук без переброса.
+
 Правила приведены по таблицам мастера со ссылками на [DMG 2014, гл. 5](https://www.dndbeyond.com/sources/dnd/dmg-2014/adventure-environments#Weather) и [DMG 2024, гл. 2](https://www.dndbeyond.com/sources/dnd/dmg-2024/running-the-game#Weather). См. также [эффекты среды 2024](https://www.dndbeyond.com/sources/dnd/br-2024/dms-toolbox#EnvironmentalEffects).
 
 ## Dungeon Mule

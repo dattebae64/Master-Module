@@ -1,3 +1,4 @@
+import {bindRuleSearch, legacyAdvisories, legacyGuide} from "./rules-2014.js";
 import {clock, daylight, installDaylight, worldRegion} from "./daylight.js";
 import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
@@ -10,6 +11,68 @@ import {
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const key = "weatherReport";
+const rules2024 = [
+    {
+        id: "travel",
+        items: ["fog", "range", "navigation", "blizzard", "lightning"],
+        sources: [
+            {label: "DMG · Running Exploration", url: "https://roll20.net/compendium/dnd5e/Rules:Running%20Exploration?expansion=33359"},
+            {label: "PHB · Vision and Light", url: "https://www.dndbeyond.com/sources/dnd/br-2024/playing-the-game#VisionandLight"},
+            {label: "DMG · Improvising Damage", url: "https://www.dndbeyond.com/sources/dnd/dmg-2024/running-the-game#ImprovisingDamage"}
+        ]
+    },
+    {
+        id: "hazards",
+        items: ["slippery", "thin", "frigid", "deep", "altitude", "dehydration"],
+        sources: [
+            {label: "DMG · Environmental Effects", url: "https://www.dndbeyond.com/sources/dnd/br-2024/dms-toolbox#EnvironmentalEffects"},
+            {label: "PHB · Dehydration", url: "https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary#DehydrationHazard"}
+        ]
+    },
+    {
+        id: "icewind",
+        items: ["table", "winter", "terrain"],
+        sources: [
+            {label: "Adventures in Faerûn · Icewind Dale", url: "https://www.dndbeyond.com/sources/dnd/fraif/icewind-dale"}
+        ]
+    },
+    {
+        id: "calim",
+        items: ["table", "sand", "thunder", "mirage"],
+        sources: [
+            {label: "Adventures in Faerûn · Calimshan", url: "https://www.dndbeyond.com/sources/dnd/fraif/calimshan"}
+        ]
+    },
+    {
+        id: "gear",
+        items: ["basic", "clothing", "items", "spells", "control"],
+        sources: [
+            {label: "Heroes of Faerûn · Aurora’s Whole Realms Catalog", url: "https://www.dndbeyond.com/sources/dnd/frhof/auroras-whole-realms-catalog"},
+            {label: "PHB · Equipment", url: "https://www.dndbeyond.com/sources/dnd/br-2024/equipment#AdventuringGear"},
+            {label: "DMG · Magic Items", url: "https://www.dndbeyond.com/sources/dnd/br-2024/magic-items-a-z"},
+            {label: "PHB · Spell Descriptions", url: "https://www.dndbeyond.com/sources/dnd/br-2024/spell-descriptions"}
+        ]
+    },
+    {
+        id: "airships",
+        items: ["wards", "turbulence", "lightning"],
+        sources: [
+            {label: "Forge of the Artificer · Elemental Airships"}
+        ]
+    },
+    {
+        id: "scenes",
+        items: ["delves", "lairs", "planes"],
+        sources: [
+            {label: "Dragon Delves"},
+            {label: "Monster Manual · Blue Dragon"},
+            {label: "Monster Manual · White Dragon"},
+            {label: "Monster Manual · Bronze Dragon"},
+            {label: "DMG · Astral Plane", url: "https://roll20.net/compendium/dnd5e/Rules:Astral%20Plane?expansion=33359"},
+            {label: "DMG · Ethereal Plane", url: "https://roll20.net/compendium/dnd5e/Rules:Ethereal%20Plane?expansion=33359"}
+        ]
+    }
+];
 const title = C.ID + "." + key + ".title";
 const icon = "fa-solid fa-cloud-sun";
 const label = name => localize(key + "." + name);
@@ -94,6 +157,9 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             if (this.canRestore && this.saved.day === this.calendar.day) {
                 this.dice = this.saved.dice;
                 this.conditions = this.saved.conditions;
+                // Old forecasts treated 13-14 as calm/dry. Require confirmation before changing the scene.
+                if (this.dice && !this.conditions && this.config.edition === "2024" && !this.saved.weatherTable
+                    && [this.dice.wind, this.dice.precipitation].some(n => n === 13 || n === 14)) this.dirty = true;
             }
             this.useRegion(worldRegion());
             WeatherReport.instance = this;
@@ -141,8 +207,12 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             icon: form === "snow" ? "snowflake" : "cloud-showers-heavy",
             cause: label("precipitation." + form + ".strong"), text: label(form + "Warning" + config.edition)
         });
+        if (hasForecast) for (const id of legacyAdvisories(config, result, conditions)) {
+            notes.push({icon: "book-open", cause: label("legacyGuide." + id + ".title"), text: label("legacyGuide." + id + ".text")});
+        }
         const type = precipitation && precipitation !== "none" ? form + "." + precipitation : "none";
         return {
+            legacyGuide: legacyGuide(config.edition, this.page, game.i18n.lang),
             sunrise: sun && clock(sun.sunrise), sunset: sun && clock(sun.sunset),
             editor: this.page === "editor",
             conditions, chaos: conditions?.mode === "chaos", manualMode: conditions?.mode === "manual",
@@ -172,6 +242,14 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 id, name: label("season." + id), value: config.normals[id], current: id === season,
                 low: profile?.[id][0], normal: profile?.[id][1], high: profile?.[id][2]
             })),
+            references: this.page === "help" && !legacy ? rules2024.map(({id, items, sources}) => ({
+                name: label("reference2024." + id + ".title"),
+                items: items.map(item => ({
+                    name: label("reference2024." + id + "." + item + ".name"),
+                    text: label("reference2024." + id + "." + item + ".text")
+                })),
+                sources
+            })) : [],
             rules: ["precipitation", "wind", "cold", "heat"].map(id => ({
                 name: label("rule." + id), text: label("rule." + config.edition + "." + id)
             }))
@@ -195,6 +273,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             }, {capture: true, signal});
         }
         this.positionMenu();
+        if (context.help) bindRuleSearch(root);
         if (context.editor) {
             const c = root.querySelector('[name="celsius"]');
             const f = root.querySelector('[name="fahrenheit"]');
@@ -328,7 +407,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 }
                 const original = this.canRestore ? this.saved.original : this.scene.weather;
                 const next = restore ? {config: this.saved.config, dice: null, conditions: null, effect: null, original: null, day: null}
-                    : {config: this.config, dice: this.dice, conditions: this.conditions, day: this.calendar.day, effect, original};
+                    : {weatherTable: 2, config: this.config, dice: this.dice, conditions: this.conditions, day: this.calendar.day, effect, original};
                 const updated = await this.scene.update({weather: effect, ["flags." + C.ID + "." + key]: next});
                 if (!updated || this.scene.weather !== effect) return ui.notifications.warn(label("failed"));
                 this.saved = stateOf(this.scene);

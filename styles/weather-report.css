@@ -213,3 +213,19 @@
   color: var(--wr-emphasis);
   background: var(--wr-input);
 }
+
+#master-module-weather-report .wr-rules-guide {
+    display: grid;
+    gap: 7px;
+}
+#master-module-weather-report .wr-rules-search {
+    display: grid;
+    gap: 4px;
+}
+#master-module-weather-report .wr-rule-card {
+    margin: 6px 0 0 12px;
+}
+#master-module-weather-report .wr-rule-card summary .wr-muted {
+    font-weight: normal;
+}
+#master-module-weather-report .wr-rules-guide [hidden] { display: none; }

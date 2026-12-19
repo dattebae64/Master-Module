@@ -39,12 +39,14 @@ test("Manual conditions preserve impossible weather and apply the right exposure
 test("Weather probabilities cover all twenty faces in each edition", () => {
     const faces = Array.from({length: 20}, (_, i) => i + 1);
     for (const edition of ["2014", "2024"]) {
-        const byStrength = faces.map(n => intensity(n, edition));
+        const byStrength = faces.map(n => intensity(n));
         const count = which => byStrength.filter(strength => strength === which).length;
-        assert.deepEqual(["none", "light", "strong"].map(count), edition === "2014" ? [12, 5, 3] : [14, 3, 3]);
+        assert.deepEqual(["none", "light", "strong"].map(count), [12, 5, 3]);
         const values = faces.map(n => weather({edition}, n).deviation);
         assert.deepEqual(values, [...Array(14).fill(0), -10, -10, -10, 10, 10, 10]);
-        assert.equal(weather({edition}, 10, 13, 14).precipitation, edition === "2014" ? "light" : "none");
+        const light = weather({edition}, 10, 13, 14);
+        assert.equal(light.wind, "light");
+        assert.equal(light.precipitation, "light");
     }
 });
 
@@ -148,7 +150,7 @@ test("Every region covers all seasons and keeps the original wind and precipitat
             for (let d20 = 1; d20 <= 20; d20++) {
                 const result = forecast(config, {season}, {temperature:d20, wind:d20, precipitation:d20, d4:4});
                 assert.ok(result.celsius >= low && result.celsius <= high);
-                assert.equal(result.wind, intensity(d20, config.edition));
+                assert.equal(result.wind, intensity(d20));
                 assert.equal(result.precipitation, result.wind);
             }
         }
@@ -216,6 +218,15 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     const actions = menu.type.DEFAULT_OPTIONS.actions;
     const act = (app, action, stat) => actions[action].call(app, {}, {dataset: {stat}});
     assert.equal(app.visible.legacy, true);
+    app.page = "help";
+    assert.deepEqual((await app._prepareContext()).references, []);
+    app.config.edition = "2024";
+    const {references} = await app._prepareContext();
+    assert.equal(references.length, 7);
+    assert.equal(references.flatMap(group => group.items).length, 29);
+    assert.ok(references.every(group => group.sources.length > 0));
+    app.config.edition = "2014";
+    app.page = "forecast";
     assert.equal(app.visible.celsius, "-7");
     assert.equal(app.visible.config.region, "custom");
     assert.equal(app.config.audio, true);
@@ -269,8 +280,17 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     assert.equal(writes.length, 4);
     assert.equal(editor.visible.fahrenheit, "5");
     assert.deepEqual(editor.visible.notes.map(n => n.cause), [
-        "master-module.weatherReport.cause.wind", "master-module.weatherReport.precipitation.snow.strong"
+        "master-module.weatherReport.cause.wind", "master-module.weatherReport.precipitation.snow.strong",
+        "master-module.weatherReport.legacyGuide.icewindBlizzard.title"
     ]);
+    await editor.changePage("help");
+    assert.ok(editor.visible.legacyGuide.some(group => group.cards.some(card => card.id === "sigil_fog")));
+    editor.config.edition = "2024";
+    assert.equal((await editor._prepareContext()).legacyGuide, null);
+    editor.config.edition = "2014";
+    await editor.changePage("forecast");
+    assert.equal(editor.visible.legacyGuide, null);
+    assert.equal(writes.length, 4);
     await act(editor, "apply");
     assert.equal(flag.conditions.mode, "manual");
     await act(editor, "roll");
@@ -280,6 +300,25 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     assert.equal(writes.length, 5);
     assert.equal(editor.rendered, false);
     assert.deepEqual(notices, ["master-module.weatherReport.changed"]);
+    canvas.scene = scene;
+    scene.weather = "";
+    flag = {day: app.calendar.day, original: "fog", effect: "", config: {edition: "2024", region: "icewindDale"},
+        dice: {temperature: 2, wind: 13, precipitation: 14, d4: 0}};
+    const preview = await open();
+    assert.equal(preview.visible.canApply, true);
+    assert.equal(writes.length, 5);
+    assert.equal(scene.weather, "");
+    await act(preview, "apply");
+    assert.equal(scene.weather, "snow");
+    assert.equal(flag.weatherTable, 2);
+    assert.equal(flag.dice.wind, 13);
+    assert.equal(flag.dice.precipitation, 14);
+    preview.close();
+    const confirmed = await open();
+    assert.equal(confirmed.visible.canApply, false);
+    await act(confirmed, "restore");
+    assert.equal(scene.weather, "fog");
+    confirmed.close();
     game.user.isGM = false;
     const hidden = [];
     add({}, hidden);

@@ -29,6 +29,42 @@
             <p>{{#if legacy}}{{localize "master-module.weatherReport.daily"}}{{else}}{{localize "master-module.weatherReport.stage"}}{{/if}}</p>
             <p>{{localize "master-module.weatherReport.rolls"}}</p>
             <p>{{#if legacy}}{{localize "master-module.weatherReport.ranges14"}}{{else}}{{localize "master-module.weatherReport.ranges24"}}{{/if}}</p>
+            <div class="wr-rules-guide">
+                <label class="wr-rules-search">
+                    <span>{{localize "master-module.weatherReport.legacyGuide.search"}}</span>
+                    <input type="search" data-wr-rules-search placeholder="{{localize "master-module.weatherReport.legacyGuide.placeholder"}}">
+                </label>
+                <p class="wr-muted">{{localize "master-module.weatherReport.legacyGuide.hint"}}</p>
+                <p class="wr-muted" data-wr-rules-empty role="status" hidden>{{localize "master-module.weatherReport.legacyGuide.empty"}}</p>
+                {{#each legacyGuide}}
+                    <details data-wr-rule-group="{{name}}">
+                        <summary>{{name}}</summary>
+                        {{#each cards}}
+                            <details class="wr-rule-card" data-wr-rule-card="{{id}}">
+                                <summary>{{title}}{{#if original}} <span class="wr-muted">· {{original}}</span>{{/if}}</summary>
+                                {{#each text}}<p>{{this}}</p>{{/each}}
+                                {{#each sources}}<p class="wr-muted">{{this}}</p>{{/each}}
+                            </details>
+                        {{/each}}
+                    </details>
+                {{/each}}
+                {{#each references}}
+                    <details data-wr-rule-group="{{name}}">
+                        <summary>{{name}}</summary>
+                        {{#each items}}
+                            <details class="wr-rule-card" data-wr-rule-card>
+                                <summary>{{name}}</summary>
+                                <p>{{text}}</p>
+                            </details>
+                        {{/each}}
+                        <p class="wr-muted">
+                            {{#each sources}}
+                                {{#if url}}<a href="{{url}}" target="_blank" rel="noopener noreferrer">{{label}}</a>{{else}}{{label}}{{/if}}{{#unless @last}} · {{/unless}}
+                            {{/each}}
+                        </p>
+                    </details>
+                {{/each}}
+            </div>
             <p>{{localize "master-module.weatherReport.regionalHelp"}}</p>
             <p>{{localize "master-module.weatherReport.chaosHelp"}}</p>
             <p>{{localize "master-module.weatherReport.audioHelp"}}</p>

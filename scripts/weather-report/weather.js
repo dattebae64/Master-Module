@@ -69,8 +69,8 @@ export async function rollWeather(previous, key, roll = foundryRoll) {
     return dice;
 }
 
-export function intensity(d20, edition) {
-    if (d20 <= (edition === "2014" ? 12 : 14)) return "none";
+export function intensity(d20) {
+    if (d20 <= 12) return "none";
     return d20 <= 17 ? "light" : "strong";
 }
 
@@ -113,8 +113,8 @@ export function forecast(config, calendar, dice, conditions) {
     const fahrenheit = limited ? celsius * 9 / 5 + 32 : baseline * 9 / 5 + 32 + deviation;
     const extreme = exposure(fahrenheit);
     const form = config.form === "auto" ? (fahrenheit <= 32 ? "snow" : "rain") : config.form;
-    const wind = dice && intensity(dice.wind, config.edition);
-    const precipitation = dice && intensity(dice.precipitation, config.edition);
+    const wind = dice && intensity(dice.wind);
+    const precipitation = dice && intensity(dice.precipitation);
     return {season, normal, baseline, deviation, rolledC, limited, fahrenheit, celsius, extreme, form, wind, precipitation};
 }
 

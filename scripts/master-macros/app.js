@@ -1,6 +1,7 @@
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
+import {exportPlayerCharacters} from "./player-characters.js";
 import {openOutlandsRoulette} from "./outlands-roulette.js";
 import {BatchSceneImportApp, canCreateScene, SceneImportApp} from "./scene-import.js";
 
@@ -28,6 +29,9 @@ function getOwnMacros() {
         cards.push({
             action: "outlandsRoulette", icon: "fa-compass",
             title: label("roulette.title"), description: label("roulette.description")
+        }, {
+            action: "exportPlayerCharacters", icon: "fa-file-zipper",
+            title: label("characters.title"), description: label("characters.description")
         });
     }
     return cards;
@@ -62,6 +66,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         window: {title, icon, resizable: true},
         actions: {
             runMacro: MasterMacrosApp.runMacro,
+            exportPlayerCharacters,
             outlandsRoulette: openOutlandsRoulette,
             importScene: () => SceneImportApp.open().catch(reportError),
             importScenes: () => BatchSceneImportApp.open().catch(reportError)

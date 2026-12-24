@@ -535,6 +535,14 @@
                 "title": "Outlands Roulette",
                 "description": "Pick a random location with equal odds per cell (161) or zone (11). Share the result in chat if you wish."
             },
+            "characters": {
+                "title": "Export player characters",
+                "description": "Download a ZIP with one JSON file per character selected in a player profile, including offline players.",
+                "empty": "No players have selected a character in their profile.",
+                "ready": "Your archive is ready. Characters included: {count}.",
+                "partial": "Characters included: {count}. Failed to export: {failed}. See the console for details.",
+                "failed": "Could not create the character archive. See the console for details."
+            },
             "noScenePermission": "You need permission to create scenes to use this macro.",
             "pack": "Compendium",
             "current": "Current macros",

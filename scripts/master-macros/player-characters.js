@@ -39,10 +39,11 @@ export function characterExport(characters, now = new Date()) {
         try {
             // Use the same portable document conversion as Foundry's Export Data.
             const data = actor.toCompendium(null, {clearOwnership: true, clearFolder: true, clearState: false, clearFlags: false});
-            data.flags ??= {};
-            data.flags.exportSource = {
-                world: game.world.id, system: game.system.id, coreVersion: game.version, systemVersion: game.system.version
-            };
+            // Foundry v14 exposes flags.exportSource only as a read-only compatibility getter.
+            data._stats = {...data._stats, exportSource: {
+                world: game.world.id, uuid: actor.uuid, coreVersion: game.version,
+                systemId: game.system.id, systemVersion: game.system.version
+            }};
             const name = filenamePart(actor.name) || "Actor";
             const number = String(files.length + 1).padStart(2, "0");
             files.push({name: `${number} - ${name} - ${suffix}.json`, json: JSON.stringify(data, null, 2)});

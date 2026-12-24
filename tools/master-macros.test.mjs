@@ -107,7 +107,7 @@ test("character exports retain actor data and distinguish equal names, with loca
     const data = files.map(f => JSON.parse(f.json));
     assert.deepEqual(data.map(a => a.items[0].name), ["one", "two"]);
     assert.equal(data[0].flags.example, true);
-    assert.equal(data[0].flags.exportSource.system, "dnd5e");
+    assert.equal(data[0]._stats.exportSource.systemId, "dnd5e");
     game.world.title = "🦊".repeat(200);
     game.actors.party.name = "Я".repeat(150);
     first.name = "Ф".repeat(150);
@@ -139,4 +139,27 @@ test("character ZIP directory points to intact UTF-8 JSON files with valid check
         offset += 46 + length;
     }
     assert.equal(offset, end);
+});
+
+test("Foundry v14 read-only flags.exportSource does not block a four-character archive", async () => {
+    const {characterExport} = await import("../scripts/master-macros/player-characters.js");
+    const {jsonArchive} = await import("../scripts/master-macros/json-archive.js");
+    const flags = Object.defineProperty({example: true}, "exportSource", {
+        get() { throw new Error("Legacy getter should not be read"); }
+    });
+    const actors = new Map(Array.from({length: 4}, (_, i) => [i, {
+        name: "Hero " + i,
+        toCompendium() { return {name: this.name, flags, _stats: {systemId: "dnd5e"}}; }
+    }]));
+    globalThis.game = {actors, world: {title: "Test"}, system: {id: "dnd5e"}};
+    const {files, failed} = characterExport(actors);
+    assert.equal(failed, 0);
+    assert.equal(files.length, 4);
+    for (const file of files) {
+        const data = JSON.parse(file.json);
+        assert.equal(data.flags.example, true);
+        assert.equal(data._stats.systemId, "dnd5e");
+    }
+    const zip = Buffer.from(await jsonArchive(files).arrayBuffer());
+    assert.equal(zip.readUInt16LE(zip.length - 12), 4);
 });

@@ -16,8 +16,8 @@ function ring(ids, radius) {
 
 export const wheelPositions = [
     ...ring(outer, 43),
-    {id: "outlands", x: 50, y: 17},
-    {id: "astral", x: 29, y: 24},
+    {id: "outlands", x: 50, y: 16.5},
+    {id: "astral", x: 32, y: 23},
     ...ring(inner, 22.5),
     {id: "ethereal", x: 50, y: 61},
     {id: "feywild", x: 39, y: 50},

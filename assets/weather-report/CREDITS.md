@@ -1,14 +1,13 @@
-# Weather Report · Авторы звуков
+# Weather Report · Полевые записи Freesound
 
-Все шесть полевых записей с Freesound опубликованы под [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) согласно списку источников из Weather-Report-CC0-v2.zip.
+Семь HQ MP3 из Weather-Report-Unprocessed-HQ.zip. Файлы переименованы. Содержимое записей сохранено без изменений.
 
-| Погода | Автор | Оригинал | Файл | Длительность |
-|---|---|---|---|---|
-| Слабый ветер | Kinoton | [Gale In The Dunes](https://freesound.org/people/Kinoton/sounds/393567/) | `breeze.ogg` | 226 с |
-| Сильный ветер | UnderlinedDesigns | [Ambient Wind *Real Wind*](https://freesound.org/people/UnderlinedDesigns/sounds/172666/) | `wind.ogg` | 621 с |
-| Слабый дождь | remcovs | [Mild rain](https://freesound.org/people/remcovs/sounds/162572/) | `rain.ogg` | 81 с |
-| Ливень | bastipictures | [distant rain](https://freesound.org/people/bastipictures/sounds/243775/) | `downpour.ogg` | 46 с |
-| Тихий снег | kyles | [Winter forest wind](https://freesound.org/people/kyles/sounds/637566/) | `snow.ogg` | 55 с |
-| Метель | martypinso | [DMP013016 HEAVYSNOWSTORM](https://freesound.org/people/martypinso/sounds/22606/) | `blizzard.ogg` | 212 с |
-
-Для тихого снега использована запись ветра в зимнем лесу. Файлы перенесены из архива целиком. Повтором управляет Foundry.
+| Файл | Автор и оригинал | Лицензия |
+|---|---|---|
+| `breeze.mp3` | Kinoton, [Gale In The Dunes](https://freesound.org/people/Kinoton/sounds/393567/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `wind.mp3` | Leandros.Ntounis, [Wind, strong. through rocks 1.wav](https://freesound.org/people/Leandros.Ntounis/sounds/163609/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `rain.mp3` | _lynks, [Soft Rain Loop](https://freesound.org/people/_lynks/sounds/595717/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `downpour.mp3` | bastipictures, [distant rain](https://freesound.org/people/bastipictures/sounds/243775/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `snow.mp3` | kyles, [Winter forest wind](https://freesound.org/people/kyles/sounds/637566/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `blizzard.mp3` | martypinso, [DMP013016 HEAVYSNOWSTORM](https://freesound.org/people/martypinso/sounds/22606/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `wind-atacama.mp3` | felix.blume, [Wind blowing into some cactus spine, on the top of the mountain, in the desert of Atacama (Chile).](https://freesound.org/people/felix.blume/sounds/156414/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

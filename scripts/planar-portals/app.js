@@ -1,5 +1,8 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
-import {placeSettingsWindow} from "../window-position.js";
+import {
+    animations, animationPath, cancelPlacement, colorMatrix, placePortal, planeColor, removeLastPortal,
+    sequencerAvailable, sizes, swatches
+} from "./placement.js";
 import {onComponentSetup} from "../module-selector.js";
 import {negativeQuasiplanes, positiveQuasiplanes, wheelPositions} from "./wheel.js";
 
@@ -12,6 +15,7 @@ const normalize = text => text.normalize("NFKC").toLowerCase().replaceAll("ё", 
 
 let catalogue;
 let audience = false;
+const preferences = {style: "vortex", size: "medium", color: null, autoplay: true, list: false};
 let sharedBusy = false;
 let current;
 let generation = 0;
@@ -68,8 +72,7 @@ async function playPlane(plane, volume) {
         || !plane.sound.startsWith(`assets/planar-portals/${plane.id}--`)) return;
 
     const sceneId = globalThis.canvas?.scene?.id;
-    const shared = audience && sceneRecipients(sceneId).length > 0;
-    if (audience && !shared) ui.notifications.info(label("localFallback"));
+    const shared = audience;
     sharedBusy = shared;
     const request = ++generation;
     const finish = () => {
@@ -98,10 +101,7 @@ async function playPlane(plane, volume) {
             if (current?.sound?.playing) await current.sound.stop();
             if (request !== generation) return;
             const recipients = shared ? sceneRecipients(sceneId) : [];
-            if (shared && !recipients.length) {
-                sharedBusy = false;
-                ui.notifications.info(label("localFallback"));
-            }
+            sharedBusy = recipients.length > 0;
             const sound = await helper.play({
                 src, autoplay: true, loop: false, channel: "interface", volume
             }, recipients.length ? {recipients} : false);
@@ -126,12 +126,15 @@ async function playPlane(plane, volume) {
 class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static #app;
     static DEFAULT_OPTIONS = {
-        id: "master-module-planar-portals", classes: ["planar-portals"], position: {width: 1020, height: "auto"},
+        id: "master-module-planar-portals", classes: ["planar-portals"], position: {width: 1000, height: 770},
         window: {title: `${prefix}.title`, icon, resizable: true},
-        actions: {play: PlanarPortalsApp.play, replay: PlanarPortalsApp.replay}
+        actions: {
+            play: PlanarPortalsApp.play, replay: PlanarPortalsApp.replay,
+            createPortal: PlanarPortalsApp.createPortal, removePortal: removeLastPortal
+        }
     };
     static PARTS = {
-        body: {template: `${ROOT}/templates/planar-portals.hbs`, scrollable: [".pp-content"]}
+        body: {template: `${ROOT}/templates/planar-portals.hbs`}
     };
 
     selectedId = "material";
@@ -142,7 +145,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const root = this.#app?.element;
         if (!root?.isConnected) return;
         const buttons = [...root.querySelectorAll("[data-plane]")];
-        for (const button of [...buttons, root.querySelector('[data-action="replay"]')].filter(Boolean)) {
+        for (const button of root.querySelectorAll('[data-action="replay"], [data-action="createPortal"]')) {
             button.setAttribute("aria-disabled", String(sharedBusy));
         }
         for (const button of buttons) button.classList.toggle("pp-playing", current?.id === button.dataset.plane);
@@ -157,13 +160,28 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!game.user.isGM) return this;
         const app = PlanarPortalsApp.#app ??= this;
         if (app === this) return super.render(...args);
-        await app.render(...args);
+        if (app.minimized) await app.maximize();
         app.bringToFront();
         return app;
     }
 
+    _configureRenderOptions(options) {
+        super._configureRenderOptions(options);
+        if (!this.rendered) {
+            const position = options.position ?? {};
+            options.position = {
+                ...position,
+                width: Math.min(position.width ?? this.position.width, window.innerWidth - 24),
+                height: Math.min(position.height ?? this.position.height, window.innerHeight - 24)
+            };
+        }
+    }
+
     _onClose(options) {
-        if (PlanarPortalsApp.#app === this) PlanarPortalsApp.#app = undefined;
+        if (PlanarPortalsApp.#app === this) {
+            cancelPlacement();
+            PlanarPortalsApp.#app = undefined;
+        }
         super._onClose(options);
     }
 
@@ -174,7 +192,12 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const at = id => rows.get(id);
             return {
                 audience, volume: game.settings.get(C.ID, volumeKey),
-                query: this.query, showLegacy: this.showLegacy,
+                query: this.query, showLegacy: this.showLegacy, autoplay: preferences.autoplay,
+                sequencer: sequencerAvailable(), swatches,
+                styles: animations.map(id => ({id, name: label(id), selected: id === preferences.style})),
+                sizes: Object.entries(sizes).map(([id, width]) => ({
+                    id, name: label(id), width, selected: id === preferences.size
+                })),
                 wheel: wheelPositions.map(({id, x, y}) => ({...at(id), x, y})),
                 positive: [at("positive"), ...positiveQuasiplanes.map(at)],
                 negative: [at("negative"), ...negativeQuasiplanes.map(at)],
@@ -188,7 +211,6 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     _onRender(context, options) {
         super._onRender(context, options);
-        placeSettingsWindow(this);
         if (context.failed) return;
         const root = this.element;
         const search = root.querySelector('[name="search"]');
@@ -199,19 +221,50 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         });
         volume.addEventListener("input", () => {root.querySelector("output").value = `${volume.value}%`;});
         volume.addEventListener("change", () => game.settings.set(C.ID, volumeKey, volume.valueAsNumber).catch(report));
+        root.querySelector('[name="autoplay"]').addEventListener("change", event => {
+            preferences.autoplay = event.target.checked;
+        });
+        if (context.sequencer) {
+            for (const key of ["style", "size"]) {
+                root.querySelector(`[name="${key}"]`).addEventListener("change", event => {
+                    preferences[key] = event.target.value;
+                    this.updatePreview();
+                });
+            }
+            const setColor = color => {
+                preferences.color = color;
+                this.updatePreview();
+            };
+            root.querySelector('[name="color"]').addEventListener("input", event => setColor(event.target.value));
+            for (const button of root.querySelectorAll("[data-color]")) {
+                button.addEventListener("click", () => setColor(button.dataset.color || null));
+            }
+        }
+        const map = root.querySelector(".pp-map");
+        const listButton = root.querySelector(".pp-view");
         const filter = () => {
             this.query = search.value;
             this.showLegacy = legacy.checked;
             const query = normalize(this.query.trim());
-            let hasMatches = false;
+            map.classList.toggle("pp-list", preferences.list || Boolean(query));
+            listButton.setAttribute("aria-pressed", String(preferences.list));
+            listButton.disabled = Boolean(query);
+            let firstMatch;
             for (const node of root.querySelectorAll("[data-plane]")) {
                 node.hidden = !node.dataset.search.includes(query) || (node.dataset.legacy === "true" && !this.showLegacy);
-                hasMatches ||= !node.hidden;
+                if (!node.hidden) firstMatch ??= node;
             }
-            root.querySelector(".pp-no-results").hidden = hasMatches;
+            root.querySelector(".pp-no-results").hidden = Boolean(firstMatch);
             if (!this.showLegacy && this.planes.get(this.selectedId)?.hiddenByDefault) this.selectedId = "material";
+            if (firstMatch && root.querySelector(`[data-plane="${this.selectedId}"]`)?.hidden) {
+                this.selectedId = firstMatch.dataset.plane;
+            }
             this.refreshSelection();
         };
+        listButton.addEventListener("click", () => {
+            preferences.list = !preferences.list;
+            filter();
+        });
         search.addEventListener("input", filter);
         legacy.addEventListener("change", filter);
         filter();
@@ -226,12 +279,42 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         for (const detail of this.element.querySelectorAll("[data-details]")) {
             detail.hidden = detail.dataset.details !== this.selectedId;
         }
+        this.updatePreview();
+    }
+
+    updatePreview() {
+        const video = this.element.querySelector("video");
+        if (!video) return;
+        const path = animationPath(preferences.style);
+        if (video.getAttribute("src") !== path) video.setAttribute("src", path);
+        const color = preferences.color ?? planeColor(this.planes.get(this.selectedId));
+        const {hue, saturate, brightness} = colorMatrix(color);
+        video.style.filter = `hue-rotate(${hue}deg) saturate(${1 + saturate}) brightness(${brightness})`;
+        this.element.querySelector('[name="color"]').value = color;
+        for (const button of this.element.querySelectorAll("[data-color]")) {
+            button.setAttribute("aria-pressed", String(button.dataset.color === (preferences.color ?? "")));
+        }
+    }
+
+    static async createPortal(_event, target) {
+        if (target.disabled || sharedBusy) return;
+        const plane = this.planes.get(this.selectedId);
+        target.disabled = true;
+        try {
+            await placePortal(this, {
+                plane, style: preferences.style, size: preferences.size,
+                color: preferences.color ?? planeColor(plane),
+                play: () => PlanarPortalsApp.replay.call(this)
+            });
+        } finally {
+            target.disabled = false;
+        }
     }
 
     static play(_event, target) {
         this.selectedId = target.dataset.plane;
         this.refreshSelection();
-        return PlanarPortalsApp.replay.call(this);
+        if (preferences.autoplay) return PlanarPortalsApp.replay.call(this);
     }
 
     static replay() {

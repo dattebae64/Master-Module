@@ -22,6 +22,12 @@ const warn = reason => console.warn(C.ID + " | Weather Report audio", reason);
 export function registerAmbience() {
     const active = new Map();
     let scene;
+    game.settings.register(C.ID, "weatherWindTrack", {
+        scope: "world", config: true, restricted: true, type: String, default: "wind",
+        name: C.ID + ".weatherReport.windTrack",
+        choices: {wind: C.ID + ".weatherReport.rocks", "wind-atacama": C.ID + ".weatherReport.atacama"},
+        onChange: () => sync()
+    });
     game.settings.register(C.ID, "weatherVolume", {
         scope: "world", config: true, restricted: true, type: Number, default: 65,
         name: C.ID + ".weatherReport.volume", hint: C.ID + ".weatherReport.volumeHint",
@@ -42,7 +48,7 @@ export function registerAmbience() {
             if (!current()) return;
             if (!audio.environment) throw new Error("Environment audio channel unavailable");
             const sound = audio.create({
-                src: ROOT + "/assets/weather-report/" + track + ".ogg",
+                src: ROOT + "/assets/weather-report/" + track + ".mp3",
                 context: audio.environment, singleton: false
             });
             await sound.load();
@@ -61,7 +67,8 @@ export function registerAmbience() {
 
     function sync() {
         const state = scene?.getFlag(C.ID, "weatherReport");
-        const wanted = weatherTracks(state, scene?.weather);
+        const wanted = weatherTracks(state, scene?.weather).map(track =>
+            track === "wind" && game.settings.get(C.ID, "weatherWindTrack") === "wind-atacama" ? "wind-atacama" : track);
         for (const [track, entry] of active) {
             if (wanted.includes(track)) continue;
             active.delete(track);

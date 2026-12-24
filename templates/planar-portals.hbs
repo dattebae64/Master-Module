@@ -3,38 +3,27 @@
         <p role="status">{{localize "master-module.planarPortals.catalogueError"}}</p>
     {{else}}
         {{#*inline "plane"}}
-            <button type="button" class="pp-node"
-                    data-action="play" data-plane="{{id}}" data-group="{{group}}" data-search="{{search}}"
-                    data-legacy="{{legacy}}" data-name="{{name}}" title="{{name}}" aria-label="{{name}}"
+            <button type="button" class="pp-node" data-action="play" data-plane="{{id}}" data-group="{{group}}"
+                    data-search="{{search}}" data-legacy="{{legacy}}" data-name="{{name}}" title="{{name}}" aria-label="{{name}}"
                     {{#if x}}style="--pp-x:{{x}}%; --pp-y:{{y}}%"{{/if}}>
-                {{#if iconUrl}}<img class="pp-icon" src="{{iconUrl}}" alt="">{{/if}}
+                <img class="pp-icon" src="{{iconUrl}}" width="32" height="32" alt="">
                 <span class="pp-name">{{shortName}}</span>
             </button>
         {{/inline}}
-        <div class="pp-options">
-            <label>
-                <span>{{localize "master-module.planarPortals.search"}}</span>
-                <input type="search" name="search" autocomplete="off" value="{{query}}">
-            </label>
-            <label>
-                <span>{{localize "master-module.planarPortals.audience"}}</span>
-                <select name="audience">
-                    <option value="local" {{#unless audience}}selected{{/unless}}>{{localize "master-module.planarPortals.local"}}</option>
-                    <option value="scene" {{#if audience}}selected{{/if}}>{{localize "master-module.planarPortals.scene"}}</option>
-                </select>
-            </label>
-            <label>
-                <span>{{localize "master-module.planarPortals.volume"}} <output>{{volume}}%</output></span>
-                <input type="range" name="volume" min="0" max="100" step="1" value="{{volume}}">
-            </label>
-            <label class="pp-legacy">
-                <input type="checkbox" name="legacy" {{#if showLegacy}}checked{{/if}}>
-                {{localize "master-module.planarPortals.legacy"}}
-            </label>
-        </div>
-        <p class="pp-no-results" role="status" hidden>{{localize "master-module.planarPortals.noResults"}}</p>
-        <div class="pp-layout">
+        <div class="pp-atlas">
+            <div class="pp-options">
+                <input type="search" name="search" autocomplete="off" value="{{query}}"
+                       placeholder="{{localize 'master-module.planarPortals.search'}}" aria-label="{{localize 'master-module.planarPortals.search'}}">
+                <label class="pp-check">
+                    <input type="checkbox" name="legacy" {{#if showLegacy}}checked{{/if}}>
+                    {{localize "master-module.planarPortals.legacy"}}
+                </label>
+                <button class="pp-view" type="button" aria-pressed="false">
+                    <i class="fa-solid fa-list" aria-hidden="true"></i>{{localize "master-module.planarPortals.list"}}
+                </button>
+            </div>
             <div class="pp-map" role="group" aria-label="{{localize 'master-module.planarPortals.wheel'}}">
+                <p class="pp-no-results" role="status" hidden>{{localize "master-module.planarPortals.noResults"}}</p>
                 <div class="pp-energy pp-energy-positive">
                     {{#each positive}}{{> plane}}{{/each}}
                 </div>
@@ -49,33 +38,83 @@
                     {{#each negative}}{{> plane}}{{/each}}
                 </div>
             </div>
-            <aside class="pp-inspector" aria-label="{{localize 'master-module.planarPortals.details'}}">
-                <div class="pp-inspector-body">
-                    {{#each planes}}
-                        <section data-details="{{id}}" hidden>
-                            <p class="pp-category">{{groupLabel}}</p>
-                            <h2>{{name}}</h2>
-                            <p class="pp-tone">{{localNote}} · {{frequencyHz}} {{localize "master-module.planarPortals.hz"}}</p>
-                            <dl>
-                                {{#each colors}}
-                                    <dt>{{label}}</dt>
-                                    <dd>
-                                        {{#if hex}}<span aria-hidden="true" style="--pp-swatch:{{hex}}"></span>{{/if}}
-                                        {{name}}
-                                    </dd>
-                                {{/each}}
-                                {{#if material}}<dt>{{localize "master-module.planarPortals.material"}}</dt><dd>{{material}}</dd>{{/if}}
-                                <dt>{{localize "master-module.planarPortals.source"}}</dt><dd>{{source}}</dd>
-                            </dl>
-                        </section>
-                    {{/each}}
-                    <button class="pp-replay" type="button" data-action="replay">
-                        <i class="fa-solid fa-circle-play" aria-hidden="true"></i>
-                        {{localize "master-module.planarPortals.play"}}
-                    </button>
-                    <p class="pp-status" role="status"></p>
-                </div>
-            </aside>
         </div>
+        <aside class="pp-inspector" aria-label="{{localize 'master-module.planarPortals.details'}}">
+            <div class="pp-info">
+                {{#each planes}}
+                    <section data-details="{{id}}" hidden>
+                        <img class="pp-emblem" src="{{iconUrl}}" alt="">
+                        <p class="pp-category">{{groupLabel}}</p>
+                        <h2>{{name}}</h2>
+                        <p class="pp-tone">{{localNote}} · {{frequencyHz}} {{localize "master-module.planarPortals.hz"}} · {{source}}</p>
+                        <dl>
+                            {{#each colors}}
+                                <dt>{{label}}</dt>
+                                <dd><span aria-hidden="true" style="--pp-swatch:{{hex}}"></span>{{name}}</dd>
+                            {{/each}}
+                            {{#if material}}<dt>{{localize "master-module.planarPortals.material"}}</dt><dd>{{material}}</dd>{{/if}}
+                        </dl>
+                    </section>
+                {{/each}}
+            </div>
+            <div class="pp-sound">
+                <div class="pp-pair">
+                    <label>
+                        {{localize "master-module.planarPortals.audience"}}
+                        <select name="audience">
+                            <option value="local" {{#unless audience}}selected{{/unless}}>{{localize "master-module.planarPortals.local"}}</option>
+                            <option value="scene" {{#if audience}}selected{{/if}}>{{localize "master-module.planarPortals.scene"}}</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>{{localize "master-module.planarPortals.volume"}} <output>{{volume}}%</output></span>
+                        <input type="range" name="volume" min="0" max="100" step="1" value="{{volume}}">
+                    </label>
+                </div>
+                <label class="pp-check">
+                    <input type="checkbox" name="autoplay" {{#if autoplay}}checked{{/if}}>
+                    {{localize "master-module.planarPortals.autoplay"}}
+                </label>
+                <button type="button" data-action="replay">
+                    <i class="fa-solid fa-circle-play" aria-hidden="true"></i>{{localize "master-module.planarPortals.play"}}
+                </button>
+                <p class="pp-status" role="status"></p>
+            </div>
+            {{#if sequencer}}
+                <div class="pp-design">
+                    <div class="pp-controls">
+                        <video autoplay loop muted playsinline aria-hidden="true"></video>
+                        <label>
+                            {{localize "master-module.planarPortals.animation"}}
+                            <select name="style">
+                                {{#each styles}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+                            </select>
+                        </label>
+                        <label>
+                            {{localize "master-module.planarPortals.size"}}
+                            <select name="size">
+                                {{#each sizes}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} · {{width}} × {{width}}</option>{{/each}}
+                            </select>
+                        </label>
+                    </div>
+                    <div class="pp-palette">
+                        <button type="button" data-color="">{{localize "master-module.planarPortals.autoColor"}}</button>
+                        <label>{{localize "master-module.planarPortals.customColor"}} <input type="color" name="color"></label>
+                    </div>
+                    <div class="pp-swatches">
+                        {{#each swatches}}<button type="button" data-color="{{this}}" style="--pp-swatch:{{this}}" aria-label="{{this}}"></button>{{/each}}
+                    </div>
+                    <div class="pp-actions">
+                        <button class="pp-create" type="button" data-action="createPortal">
+                            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>{{localize "master-module.planarPortals.create"}}
+                        </button>
+                        <button type="button" data-action="removePortal" title="{{localize 'master-module.planarPortals.undo'}}"
+                                aria-label="{{localize 'master-module.planarPortals.undo'}}"><i class="fa-solid fa-rotate-left"></i></button>
+                    </div>
+                </div>
+            {{else}}
+                <p class="pp-unavailable"><i class="fa-solid fa-circle-info"></i> {{localize "master-module.planarPortals.needsSequencer"}}</p>
+            {{/if}}
+        </aside>
     {{/if}}
 </section>

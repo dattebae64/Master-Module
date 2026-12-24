@@ -28,10 +28,9 @@ test("Weather audio follows applied dice, both editions and precipitation fallba
     assert.deepEqual(weatherTracks(undefined, "rain"), []);
     assert.deepEqual(weatherTracks(state("rain", 19, 16), "fog"), []);
     assert.deepEqual(weatherTracks({...state("rain", 19, 16), dice: null}, "rain"), []);
-    for (const id of ["wind", "breeze", "rain", "downpour", "snow", "blizzard"]) {
-        const bytes = readFileSync(new URL("../assets/weather-report/" + id + ".ogg", import.meta.url));
-        assert.equal(bytes.subarray(0, 4).toString(), "OggS");
-        assert.ok(bytes.includes("vorbis"));
+    for (const id of ["wind", "breeze", "rain", "downpour", "snow", "blizzard", "wind-atacama"]) {
+        const bytes = readFileSync(new URL("../assets/weather-report/" + id + ".mp3", import.meta.url));
+        assert.ok(bytes.subarray(0, 3).toString() === "ID3" || (bytes.readUInt16BE() & 0xffe0) === 0xffe0);
     }
 });
 
@@ -51,8 +50,8 @@ function client({unlock, load, start} = {}) {
     const environment = {};
     const levels = [];
     globalThis.game = {user: {isGM:false}, settings: {
-        register(_id, _key, config) { this.setting = config; },
-        get() { return this.setting.default; }
+        register(_id, key, config) { this[key] = config; },
+        get(_id, key) { return this[key].value ?? this[key].default; }
     }, audio: {
         unlock, environment,
         create(options) {
@@ -81,8 +80,8 @@ function client({unlock, load, start} = {}) {
 test("A player hears only their viewed scene, with no duplicate loops or unwanted changes to other sounds", async () => {
     const {scene, hooks, playing, starts, levels} = client();
     await tick();
-    assert.deepEqual([...playing], ["breeze.ogg", "rain.ogg"]);
-    game.settings.setting.onChange(17);
+    assert.deepEqual([...playing], ["breeze.mp3", "rain.mp3"]);
+    game.settings.weatherVolume.onChange(17);
     assert.deepEqual(levels, [0.17, 0.17]);
     hooks.updateScene({...scene, weather: "fog"});
     hooks.updateScene(scene);
@@ -92,8 +91,13 @@ test("A player hears only their viewed scene, with no duplicate loops or unwante
     scene.state.dice.wind = 19;
     hooks.updateScene(scene);
     await tick();
-    assert.deepEqual([...playing], ["rain.ogg", "wind.ogg"]);
+    assert.deepEqual([...playing], ["rain.mp3", "wind.mp3"]);
     assert.equal(starts.length, 3);
+    game.settings.weatherWindTrack.value = "wind-atacama";
+    game.settings.weatherWindTrack.onChange();
+    await tick();
+    assert.deepEqual([...playing], ["rain.mp3", "wind-atacama.mp3"]);
+    assert.equal(starts.filter(id => id === "rain.mp3").length, 1);
     scene.state.config.audio = false;
     hooks.updateScene(scene);
     assert.equal(playing.size, 0);
@@ -115,8 +119,8 @@ test("Changing scenes cancels stale audio during browser unlock, loading or play
         hooks.canvasReady({scene: {weather:"snow", getFlag: () => state("snow", 1, 16)}});
         resume();
         await tick();
-        assert.deepEqual([...playing], ["snow.ogg"]);
-        if (step !== "start") assert.deepEqual(starts, ["snow.ogg"]);
+        assert.deepEqual([...playing], ["snow.mp3"]);
+        if (step !== "start") assert.deepEqual(starts, ["snow.mp3"]);
         hooks.canvasTearDown();
         assert.equal(playing.size, 0);
     }

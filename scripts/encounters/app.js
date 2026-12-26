@@ -3,7 +3,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {playerCharacters} from "../master-macros/player-characters.js";
 import {proficiency, ratingName, ratings, worldEdition, xpFor} from "./rules.js";
 import {eligible, Roster} from "./roster.js";
-import {scaledCopy, suggestion} from "./scaling.js";
+import {ratedName, scaledCopy, suggestion} from "./scaling.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const label = key => localize("encounters." + key);
@@ -19,11 +19,16 @@ function report(error) {
     ui.notifications.error(label("failed"));
 }
 
-function calculatorContext(roster) {
+function calculatorContext(roster, rulesOpen) {
     const result = roster.result();
     const {heroes, total, adjusted, factor, counted, monsters, legacy, difficulty, perHero, margin} = result;
     return {
-        ...result, calculator: true, encounterName: roster.name,
+        ...result, calculator: true, encounterName: roster.name, rulesOpen,
+        rulesEdition: legacy ? "2014" : "2024",
+        rulesHint: label(legacy ? "tip2014" : "tip2024"),
+        rulesText: label(legacy ? "rules2014" : "rules2024"),
+        rulesExample: label(legacy ? "example2014" : "example2024"),
+        breakdown: result.breakdown.map(row => ({...row, contributions: row.contributions.map(number)})),
         editions: ["auto", "2014", "2024"].map(id => ({
             id, selected: roster.edition === id, name: id === "auto" ? label("auto") + " · " + worldEdition() : id
         })),
@@ -97,7 +102,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _prepareContext() {
-        return this.roster ? calculatorContext(this.roster) : scalingContext(this.source, this.draft);
+        return this.roster ? calculatorContext(this.roster, this.rulesOpen) : scalingContext(this.source, this.draft);
     }
 
     _onRender(context, options) {
@@ -150,8 +155,10 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         const collect = (entries, pack) => {
             for (const entry of entries) {
                 if (!types.includes(entry.type) || entry.visible === false || !normal(entry.name).includes(query)) continue;
+                const cr = entry.type === "npc" ? entry.system?.details?.cr : undefined;
                 matches.push({
                     name: entry.name, origin: pack?.title ?? label("world"),
+                    rating: ratings.includes(cr) ? label("cr") + " " + ratingName(cr) : null,
                     uuid: pack ? pack.getUuid?.(entry._id) ?? "Compendium." + pack.collection + ".Actor." + entry._id : entry.uuid
                 });
             }
@@ -161,13 +168,21 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
             results.replaceChildren();
             matches.sort((a, b) => Number(normal(b.name) === query) - Number(normal(a.name) === query)
                 || a.name.localeCompare(b.name, game.i18n.lang));
-            for (const {name, origin, uuid} of matches.slice(0, 50)) {
+            for (const {name, origin, uuid, rating} of matches.slice(0, 50)) {
                 const button = doc.createElement("button");
                 button.type = "button";
                 button.dataset.action = "operate";
                 button.dataset.op = "lookup";
                 button.dataset.uuid = uuid;
-                button.textContent = name + " · " + origin;
+                const text = doc.createElement("span");
+                text.textContent = name + " · " + origin;
+                button.title = text.textContent;
+                button.append(text);
+                if (rating) {
+                    const badge = doc.createElement("strong");
+                    badge.textContent = rating;
+                    button.append(badge);
+                }
                 results.append(button);
             }
             if (!matches.length || pending) results.append(label(pending ? "searching" : "noResults"));
@@ -177,7 +192,10 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         await new Promise(resolve => setTimeout(resolve, 200));
         if (this.searchVersion !== version) return;
         const packs = [...game.packs.values()].filter(pack => pack.visible && pack.documentName === "Actor");
-        await Promise.allSettled(packs.map(async pack => collect((await pack.getIndex()).values(), pack)));
+        await Promise.allSettled(packs.map(async pack => {
+            const index = await pack.getIndex({fields: ["system.details.cr"]});
+            if (this.searchVersion === version) collect(index.values(), pack);
+        }));
         if (this.searchVersion === version) draw(false);
     }
 
@@ -213,7 +231,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     suggest(target) {
         this.draft = {
             ...suggestion(this.source, target),
-            name: this.source.name + " (" + label("cr") + " " + ratingName(target) + ")"
+            name: ratedName(this.source.name, target, label("cr"))
         };
     }
 
@@ -236,6 +254,12 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     async operate(target) {
         if (this.busy || !allowed()) return;
         const {op, uuid} = target.dataset;
+        if (op === "rules" && this.roster) {
+            this.rulesOpen = !this.rulesOpen;
+            await this.render();
+            this.element.querySelector('[data-op="rules"]')?.focus({preventScroll: true});
+            return;
+        }
         if (op === "lookup") return this.load(uuid);
         if (op === "selected") return this.add((globalThis.canvas?.tokens?.controlled ?? []).map(t => t.document.actor));
         if (op === "party") {
@@ -289,6 +313,7 @@ class MasterCalculator extends ActorTool {
         window: {title: C.ID + ".encounters.calculator", icon: "fa-solid fa-calculator"}
     };
     roster = new Roster();
+    rulesOpen = false;
     constructor(...args) {
         super(...args);
         this.roster.name = label("encounter");

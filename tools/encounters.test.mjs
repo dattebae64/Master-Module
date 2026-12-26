@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {calculate, encounterData, proficiency, ratingName, ratings, worldEdition, xpFor} from "../scripts/encounters/rules.js";
 import {Roster} from "../scripts/encounters/roster.js";
-import {scaledCopy, suggestion} from "../scripts/encounters/scaling.js";
+import {ratedName, scaledCopy, suggestion} from "../scripts/encounters/scaling.js";
 
 const party = [{count: 4, level: 5}];
 const enemy = (xp, count = 1, minor = false) => ({xp, count, minor});
@@ -19,6 +19,42 @@ test("2024 uses inclusive upper budgets with no monster multiplier, even for mix
     assert.deepEqual(mixed.tiers.map(t => t.xp), [8400, 16200, 26400]);
     assert.equal(mixed.factor, 1);
     assert.equal(mixed.perHero, 1500);
+});
+
+test("2024 meter fills successive budget bands and caps overflow without hiding the excess", () => {
+    const encounter = xp => calculate("2024", [{level: 3, count: 4}], [enemy(xp)]);
+    const fills = xp => encounter(xp).tiers.map(tier => tier.fill);
+    assert.deepEqual(fills(300), [50, 0, 0]);
+    assert.deepEqual(fills(600), [100, 0, 0]);
+    assert.deepEqual(fills(750), [100, 50, 0]);
+    assert.deepEqual(fills(900), [100, 100, 0]);
+    assert.deepEqual(fills(1250), [100, 100, 50]);
+    assert.deepEqual(fills(1850), [100, 100, 100]);
+    assert.equal(encounter(1850).difficulty, "over");
+    assert.equal(encounter(1850).margin, -250);
+    assert.deepEqual(calculate("2024", [], [enemy(700)]).tiers.map(t => t.fill), [0, 0, 0]);
+    assert.deepEqual(calculate("2014", party, []).tiers.map(t => t.fill), [0, 0, 0, 0]);
+});
+
+test("2014 meter uses adjusted XP and highlights the last reached threshold", () => {
+    const result = calculate("2014", party, [enemy(500, 2)]);
+    assert.equal(result.adjusted, 1500);
+    assert.equal(result.difficulty, "easy");
+    assert.deepEqual(result.tiers.map(t => t.fill), [100, 50, 0, 0]);
+    assert.deepEqual(result.tiers.map(t => t.active), [true, false, false, false]);
+    const deadly = calculate("2014", party, [enemy(4400)]);
+    assert.deepEqual(deadly.tiers.map(t => t.fill), [100, 100, 100, 100]);
+});
+
+test("the guide groups heroes of the same level and its columns add up to the displayed budgets", () => {
+    const heroes = [{level: 6, count: 1}, {level: 2, count: 2}, {level: 6, count: 3}];
+    for (const edition of ["2014", "2024"]) {
+        const {tiers, breakdown} = calculate(edition, heroes, []);
+        assert.deepEqual(breakdown.map(row => [row.level, row.count]), [[2, 2], [6, 4]]);
+        for (const [i, tier] of tiers.entries()) {
+            assert.equal(tier.xp, breakdown.reduce((sum, row) => sum + row.contributions[i], 0));
+        }
+    }
 });
 
 test("2014 compares lower thresholds to adjusted XP and awards raw XP", () => {
@@ -148,7 +184,7 @@ test("Monster Up makes an independent copy and adjusts simple damage, attack and
     assert.equal(data._id, undefined);
     assert.equal(data.ownership, undefined);
     assert.equal(data.name, "Boss");
-    assert.equal(data.prototypeToken.name, data.name);
+    assert.equal(data.prototypeToken.name, before.prototypeToken.name);
     assert.equal(data.prototypeToken.actorLink, false);
     assert.equal(data.system.attributes.ac.override, 17);
     assert.equal(data.system.attributes.hp.value, 99);
@@ -166,6 +202,34 @@ test("Monster Up makes an independent copy and adjusts simple damage, attack and
     assert.deepEqual(p.damage.parts.slice(2), before.items[1].system.activities.p.damage.parts.slice(2));
     assert.deepEqual(data.items[2], before.items[2]);
     assert.deepEqual(review, ["Poison", "Spell"]);
+});
+
+test("Monster Up replaces trailing rating tags without losing non-rating qualifiers or custom token names", () => {
+    assert.equal(ratedName("Огр (ПО 4)", 5, "ПО"), "Огр (ПО 5)");
+    assert.equal(ratedName("Огр (вождь) (ПО 4) (CR 5)", 0.5, "ПО"), "Огр (вождь) (ПО 1/2)");
+    assert.equal(ratedName("Orc (по 1/4) ", 0, "CR"), "Orc (CR 0)");
+    assert.equal(ratedName("Orc (CR 0.5)", 1/8, "CR"), "Orc (CR 1/8)");
+    assert.equal(ratedName("Тень (вариант 4)", 4, "ПО"), "Тень (вариант 4) (ПО 4)");
+    const actor = npc();
+    actor.name = "Огр (ПО 4)";
+    actor.prototypeToken.name = "Страж ворот";
+    const multiattack = {name: "Мультиатака", type: "feat", system: {
+        identifier: "multiattack", description: {value: "Огр совершает две атаки."},
+        activities: {a: {type: "utility"}}
+    }};
+    actor.items.push(multiattack);
+    const {data} = scaledCopy(actor, {...suggestion(actor, 5), name: ratedName(actor.name, 5, "ПО")});
+    assert.equal(data.name, "Огр (ПО 5)");
+    assert.equal(data.prototypeToken.name, "Страж ворот");
+    assert.deepEqual(data.items.at(-1), multiattack);
+    assert.equal(actor.name, "Огр (ПО 4)");
+    actor.isToken = true;
+    actor.token = {name: "Часовой"};
+    assert.equal(scaledCopy(actor, {...suggestion(actor, 3), name: "Огр (ПО 3)"}).data.prototypeToken.name, "Часовой");
+    actor.isToken = false;
+    delete actor.token;
+    actor.prototypeToken.name = "";
+    assert.equal(scaledCopy(actor, {...suggestion(actor, 3), name: "Огр (ПО 3)"}).data.prototypeToken.name, "Огр");
 });
 
 test("Monster Up handles older AC fields and compendium imports without changing the source", () => {

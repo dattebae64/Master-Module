@@ -57,11 +57,43 @@
     <div class="et-summary">
         <div class="et-bar et-grade" data-grade="{{level}}">
             <strong>{{difficulty}}</strong>
-            <span>{{total}} {{localize "master-module.encounters.unit"}} {{#if heroes}} · {{perHero}} {{localize "master-module.encounters.perHero"}}{{/if}}</span>
+            <button type="button" class="et-question" data-action="operate" data-op="rules"
+                aria-label="{{localize "master-module.encounters.rulesTitle"}}" aria-describedby="et-rule-hint" aria-controls="et-rule-guide"
+                aria-expanded="{{#if rulesOpen}}true{{else}}false{{/if}}">?</button>
+            <span id="et-rule-hint" role="tooltip">{{rulesHint}}</span>
+            <span class="et-award">{{total}} {{localize "master-module.encounters.unit"}} {{#if heroes}} · {{perHero}} {{localize "master-module.encounters.perHero"}}{{/if}}</span>
         </div>
-        <div class="et-tiers">
-            {{#each tiers}}<div class="{{#if active}}et-active{{/if}}">{{name}}<b>{{#if ../legacy}}≥{{else}}≤{{/if}} {{value}}</b></div>{{/each}}
+        <div class="et-tiers" data-grade="{{level}}">
+            {{#each tiers}}
+                <div data-tier="{{id}}" style="--et-fill: {{fill}}%" {{#if active}}aria-current="true"{{/if}}>
+                    {{name}}<b>{{#if ../legacy}}≥{{else}}≤{{/if}} {{value}}</b>
+                </div>
+            {{/each}}
         </div>
+        <section id="et-rule-guide" class="et-guide" {{#unless rulesOpen}}hidden{{/unless}}>
+            <strong>{{localize "master-module.encounters.rulesTitle"}} · D&amp;D {{rulesEdition}}</strong>
+            <div>{{rulesText}}</div>
+            {{#if legacy}}<div>{{localize "master-module.encounters.multipliers"}}</div>{{/if}}
+            {{#if heroes}}
+                <div class="et-budget">
+                    <table>
+                        <thead>
+                            <tr><th scope="col">{{localize "master-module.encounters.levelCount"}}</th>{{#each tiers}}<th scope="col">{{name}}</th>{{/each}}</tr>
+                        </thead>
+                        <tbody>
+                            {{#each breakdown}}
+                                <tr><th scope="row">{{level}} × {{count}}</th>{{#each contributions}}<td>{{this}}</td>{{/each}}</tr>
+                            {{/each}}
+                        </tbody>
+                        <tfoot>
+                            <tr><th scope="row">{{localize "master-module.encounters.sumXP"}}</th>{{#each tiers}}<td>{{value}}</td>{{/each}}</tr>
+                        </tfoot>
+                    </table>
+                </div>
+            {{/if}}
+            <div>{{rulesExample}}</div>
+            <small>{{localize "master-module.encounters.awardHint"}}</small>
+        </section>
         <div>{{explanation}}</div>
         {{#if legacy}}<small>{{localize "master-module.encounters.minorHint"}}</small>{{else}}{{#if heroes}}<b>{{remaining}}</b>{{/if}}{{/if}}
         {{#if outmatched}}<div class="et-warning">{{localize "master-module.encounters.outmatched"}}</div>{{/if}}

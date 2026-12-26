@@ -19,8 +19,8 @@ export function daylight(region, season) {
     return {sunrise: 360 + shift, sunset: 1080 - shift};
 }
 
-export function clock(minutes) {
-    return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
+export function clock(minutes, perHour = 60) {
+    return [Math.floor(minutes / perHour), minutes % perHour].map(n => String(n).padStart(2, "0")).join(":");
 }
 
 const installed = new WeakSet();

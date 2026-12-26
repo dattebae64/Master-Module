@@ -1,4 +1,13 @@
-import {proficiency, ratings} from "./rules.js";
+import {proficiency, ratingName, ratings} from "./rules.js";
+
+// Remove only trailing CR labels, including duplicates from older copies.
+function baseName(name) {
+    return name.trim().replace(/(?:\s*\(\s*(?:ПО|CR)\s*\d+(?:\s*[/.,]\s*\d+)?\s*\))+$/iu, "").trim() || name.trim();
+}
+
+export function ratedName(name, target, label) {
+    return baseName(name) + " (" + label + " " + ratingName(target) + ")";
+}
 
 // Suggestions, not an official CR conversion. HP anchors smooth the median HP
 // of SRD 5.2 NPCs in actors24. Interpolate through sparse high-CR bands.
@@ -156,7 +165,10 @@ export function scaledCopy(actor, draft) {
     delete data.sort;
     if (actor.pack || actor.isToken) delete data.folder;
     data.name = name.trim();
-    data.prototypeToken.name = data.name;
+    // A named prototype may deliberately conceal the identity of the NPC.
+    // Materialize the source name if the token inherited it from the sheet.
+    const tokenName = actor.token?.name || actor.prototypeToken?.name || data.prototypeToken.name;
+    data.prototypeToken.name = tokenName?.trim() ? tokenName : baseName(actor.name);
     data.prototypeToken.actorLink = false;
     data.system.details.cr = target;
     const attributes = data.system.attributes;

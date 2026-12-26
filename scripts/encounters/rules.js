@@ -37,14 +37,20 @@ export function calculate(edition, party, enemies) {
     const table = legacy ? thresholds : budgets;
     const tiers = legacy ? ["easy", "medium", "hard", "deadly"] : ["low", "moderate", "high"];
     const limits = tiers.map(() => 0);
+    const levels = new Map();
     let heroes = 0, monsters = 0, counted = 0, total = 0;
     for (const {level, count} of party) {
         if (!Number.isInteger(level) || !table[level - 1] || !Number.isSafeInteger(count) || count < 1) {
             throw new RangeError("Invalid party");
         }
         heroes += count;
-        table[level - 1].forEach((value, i) => limits[i] += value * count);
+        levels.set(level, (levels.get(level) ?? 0) + count);
     }
+    const breakdown = [...levels].sort(([a], [b]) => a - b).map(([level, count]) => {
+        const contributions = table[level - 1].map(value => value * count);
+        contributions.forEach((value, i) => limits[i] += value);
+        return {level, count, contributions};
+    });
     for (const {xp, count, minor} of enemies) {
         if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(xp) || xp < 0) {
             throw new RangeError("Invalid enemy");
@@ -63,7 +69,15 @@ export function calculate(edition, party, enemies) {
     }
     return {
         legacy, heroes, monsters, counted, total, factor, adjusted, difficulty,
-        tiers: tiers.map((id, i) => ({id, xp: limits[i], active: id === difficulty})),
+        breakdown,
+        // A cell fills from the previous threshold to its own. The active
+        // difficulty is determined separately because 2014 uses lower bounds.
+        tiers: tiers.map((id, i) => {
+            const start = limits[i - 1] ?? 0;
+            const span = limits[i] - start;
+            const fill = span ? 100 * Math.min(1, Math.max(0, (adjusted - start) / span)) : 0;
+            return {id, xp: limits[i], active: id === difficulty, fill};
+        }),
         perHero: heroes ? Math.floor(total / heroes) : 0,
         margin: limits.at(-1) - adjusted
     };

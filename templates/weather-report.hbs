@@ -77,6 +77,38 @@
             <p class="wr-muted">{{localize "master-module.weatherReport.manual"}}</p>
             <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.back"}}</button>
         </div>
+    {{else if lighting}}
+        <div class="wr-body wr-lighting">
+            <div class="wr-location">
+                <h3>{{localize "master-module.weatherReport.light.title"}}</h3>
+                <span class="wr-muted">{{lightStatus}}</span>
+            </div>
+            <strong class="wr-light-scene">{{scene}}</strong>
+            {{#if light.sun}}
+                <div class="wr-sky">
+                    <div class="wr-location"><strong data-time></strong><span>{{localize "master-module.weatherReport.light.preview"}} <b data-preview></b></span></div>
+                    <div class="wr-dayline" aria-hidden="true"></div>
+                    <div class="wr-location">
+                        <span><i class="fa-solid fa-sun" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunrise"}} <span data-sunrise>{{sunrise}}</span></span>
+                        <span><i class="fa-solid fa-moon" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunset"}} <span data-sunset>{{sunset}}</span></span>
+                    </div>
+                </div>
+            {{/if}}
+            <label>{{localize "master-module.weatherReport.light.day"}} <input type="number" name="day" min="0" max="100" step="1" value="{{light.day}}" required></label>
+            <label>{{localize "master-module.weatherReport.light.night"}} <input type="number" name="night" min="0" max="100" step="1" value="{{light.night}}" required></label>
+            <label>{{localize "master-module.weatherReport.light.twilight"}} <input type="number" name="twilight" min="0" max="180" step="1" value="{{light.twilight}}" required></label>
+            <p class="wr-muted">{{localize "master-module.weatherReport.light.hint"}}</p>
+            {{#if lightBlock}}<p class="wr-block" role="status">{{lightBlock}}</p>{{/if}}
+            <footer>
+                <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.cancel"}}</button>
+                <button type="button" data-action="saveLighting" class="wr-primary" {{#if lightBlock}}disabled{{/if}}>
+                    {{#if light.enabled}}{{localize "master-module.weatherReport.light.save"}}{{else}}{{localize "master-module.weatherReport.light.enable"}}{{/if}}
+                </button>
+            </footer>
+            {{#if light.enabled}}
+                <button type="button" data-action="restoreLighting" class="wr-restore">{{#if light.locked}}{{localize "master-module.weatherReport.light.disable"}}{{else}}{{localize "master-module.weatherReport.light.restore"}}{{/if}}</button>
+            {{/if}}
+        </div>
     {{else if editor}}
         <div class="wr-body wr-editor">
             <h3>Master Weather</h3>
@@ -175,12 +207,15 @@
                     {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
-            {{#if sunrise}}
-                <div class="wr-location wr-muted">
-                    <span><i class="fa-solid fa-sun" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunrise"}} {{sunrise}}</span>
-                    <span><i class="fa-solid fa-moon" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunset"}} {{sunset}}</span>
-                </div>
-            {{/if}}
+            <button type="button" class="wr-sun" data-action="page" data-page="lighting" title="{{localize "master-module.weatherReport.light.title"}}">
+                <span class="wr-location"><strong>{{localize "master-module.weatherReport.light.title"}}</strong><span>{{lightStatus}} <i class="fa-solid fa-angle-right" aria-hidden="true"></i></span></span>
+                {{#if sunrise}}
+                    <span class="wr-location wr-muted">
+                        <span><i class="fa-solid fa-sun" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunrise"}} {{sunrise}}</span>
+                        <span><i class="fa-solid fa-moon" aria-hidden="true"></i> {{localize "master-module.weatherReport.sunset"}} {{sunset}}</span>
+                    </span>
+                {{/if}}
+            </button>
             <div class="wr-sky {{#if wet}}wr-wet{{/if}} {{#if extreme}}wr-{{extreme}}{{/if}}" aria-live="polite">
                 <div class="wr-date">
                     <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>

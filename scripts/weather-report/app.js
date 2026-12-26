@@ -1,5 +1,8 @@
 import {bindRuleSearch, legacyAdvisories, legacyGuide} from "./rules-2014.js";
-import {clock, daylight, installDaylight, worldRegion} from "./daylight.js";
+import {clock, installDaylight, worldRegion} from "./daylight.js";
+import {
+    darknessAt, lightingConfig, lightingContext, registerLighting, setLighting, solarTime, syncLighting
+} from "./lighting.js";
 import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
@@ -121,6 +124,8 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.dirty = true;
                 return this.refresh('[data-action="audio"]');
             },
+            saveLighting() { return this.saveLighting(true); },
+            restoreLighting() { return this.saveLighting(false); },
             dismiss() { return this.close(); },
             page(_event, button) { return this.changePage(button.dataset.page); },
             done() { return this.setClimate(); },
@@ -192,7 +197,9 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             : wind === "strong" ? "wind" : "cloud-sun";
         const seasonName = config.season === "auto" && calendar.name ? calendar.name : label("season." + season);
         const legacy = config.edition === "2014";
-        const sun = daylight(worldRegion(), calendar.season);
+        const light = lightingContext(this.scene);
+        const {sun} = light;
+        if (this.page === "lighting") this.lightSnapshot = JSON.stringify(lightingConfig(this.scene));
         const profile = regions[config.region];
         const bounds = profile?.[season];
         const notes = [];
@@ -213,7 +220,10 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         const type = precipitation && precipitation !== "none" ? form + "." + precipitation : "none";
         return {
             legacyGuide: legacyGuide(config.edition, this.page, game.i18n.lang),
-            sunrise: sun && clock(sun.sunrise), sunset: sun && clock(sun.sunset),
+            lighting: this.page === "lighting", light,
+            lightStatus: label("light." + (light.enabled ? light.block ? "paused" : "auto" : "manual")),
+            lightBlock: light.block && label("light." + light.block),
+            sunrise: sun && clock(sun.sunrise, sun.perHour), sunset: sun && clock(sun.sunset, sun.perHour),
             editor: this.page === "editor",
             conditions, chaos: conditions?.mode === "chaos", manualMode: conditions?.mode === "manual",
             rawCelsius: result.celsius, editC: Number(result.celsius.toFixed(1)), editF: Number(result.fahrenheit.toFixed(1)),
@@ -274,6 +284,10 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         this.positionMenu();
         if (context.help) bindRuleSearch(root);
+        if (context.lighting) {
+            root.querySelector(".wr-lighting").addEventListener("input", () => this.previewLighting());
+            this.previewLighting();
+        }
         if (context.editor) {
             const c = root.querySelector('[name="celsius"]');
             const f = root.querySelector('[name="fahrenheit"]');
@@ -336,7 +350,52 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         const previous = this.page;
         this.page = page === previous ? "forecast" : page;
         if (this.page === "editor") return this.refresh('[name="celsius"]');
+        if (this.page === "lighting") return this.refresh('[name="day"]');
         return this.refresh('[data-page="' + (this.page === "forecast" ? previous : page) + '"]');
+    }
+
+    lightValues() {
+        return Object.fromEntries(["day", "night", "twilight"].map(name =>
+            [name, this.element.querySelector('[name="' + name + '"]').valueAsNumber]));
+    }
+
+    previewLighting() {
+        if (!this.element || this.page !== "lighting") return;
+        const sun = solarTime();
+        const panel = this.element.querySelector(".wr-lighting");
+        if (!sun || !panel?.querySelector("[data-time]")) return;
+        const values = this.lightValues();
+        const night = panel.querySelector('[name="night"]');
+        night.setCustomValidity(values.day > values.night ? label("light.invalid") : "");
+        const valid = [...panel.querySelectorAll("input")].every(input => input.validity.valid);
+        panel.querySelector("[data-time]").textContent = clock(sun.minute, sun.perHour);
+        panel.querySelector("[data-preview]").textContent = valid ? Math.round(100 * darknessAt(sun, values)) + "%" : "—";
+        for (const key of ["sunrise", "sunset"]) {
+            panel.querySelector("[data-" + key + "]").textContent = clock(sun[key], sun.perHour);
+        }
+        for (const key of ["minute", "sunrise", "sunset"]) {
+            panel.style.setProperty("--wr-" + key, 100 * sun[key] / sun.length + "%");
+        }
+    }
+
+    async saveLighting(enable) {
+        if (this.busy || this.page !== "lighting" || !canEdit(this.scene)) return;
+        if (enable) {
+            for (const input of this.element.querySelectorAll(".wr-lighting input")) if (!input.reportValidity()) return;
+        }
+        this.busy = true;
+        this.element.setAttribute("aria-busy", "true");
+        try {
+            const saved = await setLighting(this.scene, enable ? this.lightValues() : null, this.lightSnapshot);
+            if (!saved) ui.notifications.warn(label("light.changed"));
+            this.page = "forecast";
+            await this.refresh('[data-page="lighting"]');
+        } catch (reason) {
+            error(reason);
+        } finally {
+            this.busy = false;
+            this.element?.removeAttribute("aria-busy");
+        }
     }
 
     async selectRegion(value) {
@@ -458,8 +517,10 @@ onComponentSetup(key, () => {
             if (app && !app.busy) {
                 app.useRegion(value || app.saved?.config?.region || "custom");
                 if (app.page === "forecast") app.render().catch(error);
+                else app.previewLighting();
             }
             refreshClock();
+            syncLighting();
         }
     });
     function refreshClock() {
@@ -472,6 +533,7 @@ onComponentSetup(key, () => {
     });
     Hooks.on("updateWorldTime", installDaylight);
     registerAmbience();
+    registerLighting();
     game.settings.registerMenu(C.ID, key, {
         name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true
     });
@@ -506,6 +568,7 @@ onComponentSetup(key, () => {
     Hooks.on("updateWorldTime", () => {
         const app = WeatherReport.instance;
         if (app && app.calendar.day !== dateNow().day) close();
+        else app?.previewLighting();
     });
     Hooks.on("updateUser", user => {
         if (user.id === game.user.id && !user.isGM) close();

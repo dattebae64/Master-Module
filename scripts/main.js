@@ -12,3 +12,4 @@ import "./token-flip/app.js";
 import "./why-not-working.js";
 import "./troubleshooter/app.js";
 import "./monster-maker/app.js";
+import "./encounters/app.js";

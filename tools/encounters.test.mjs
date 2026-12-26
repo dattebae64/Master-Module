@@ -1,0 +1,224 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {calculate, encounterData, proficiency, ratingName, ratings, worldEdition, xpFor} from "../scripts/encounters/rules.js";
+import {Roster} from "../scripts/encounters/roster.js";
+import {scaledCopy, suggestion} from "../scripts/encounters/scaling.js";
+
+const party = [{count: 4, level: 5}];
+const enemy = (xp, count = 1, minor = false) => ({xp, count, minor});
+
+test("2024 uses inclusive upper budgets with no monster multiplier, even for mixed levels", () => {
+    const calc = total => calculate("2024", party, [enemy(total / 4, 4)]);
+    assert.equal(calc(2000).difficulty, "low");
+    assert.equal(calc(3000).difficulty, "moderate");
+    assert.equal(calc(4400).difficulty, "high");
+    assert.equal(calc(4401).difficulty, "over");
+    assert.equal(calc(4600).margin, -200);
+    const mixed = calculate("2024", [...party, {level: 20, count: 1}], [enemy(100, 75)]);
+    assert.deepEqual(mixed.tiers.map(t => t.xp), [8400, 16200, 26400]);
+    assert.equal(mixed.factor, 1);
+    assert.equal(mixed.perHero, 1500);
+});
+
+test("2014 compares lower thresholds to adjusted XP and awards raw XP", () => {
+    const calc = total => calculate("2014", party, [enemy(total)]);
+    assert.equal(calc(999).difficulty, "trivial");
+    assert.equal(calc(1000).difficulty, "easy");
+    assert.equal(calc(2000).difficulty, "medium");
+    assert.equal(calc(3000).difficulty, "hard");
+    assert.equal(calc(4400).difficulty, "deadly");
+    const small = calculate("2014", party, [enemy(700, 2), enemy(50, 5, true)]);
+    assert.equal(small.factor, 1.5);
+    assert.equal(small.total, 1650);
+    assert.equal(small.adjusted, 2475);
+    assert.equal(small.perHero, 412);
+    assert.equal(small.difficulty, "medium");
+    assert.equal(small.monsters, 7);
+    assert.equal(small.counted, 2);
+});
+
+test("2014 adjusts each monster-count band for parties below three and above five", () => {
+    const factors = count => [1,2,3,6,7,10,11,14,15,20].map(n =>
+        calculate("2014", [{level: 1, count}], [enemy(10, n)]).factor);
+    assert.deepEqual(factors(2), [1.5,2,2.5,2.5,3,3,4,4,5,5]);
+    assert.deepEqual(factors(3), [1,1.5,2,2,2.5,2.5,3,3,4,4]);
+    assert.deepEqual(factors(5), factors(3));
+    assert.deepEqual(factors(6), [0.5,1,1.5,1.5,2,2,2.5,2.5,3,3]);
+});
+
+test("calculator rejects invalid levels and counts and waits for both sides", () => {
+    assert.equal(calculate("2014", party, []).difficulty, "incomplete");
+    assert.equal(calculate("2024", [], [enemy(0)]).difficulty, "incomplete");
+    assert.throws(() => calculate("2024", [{level: 21, count: 1}], []));
+    assert.throws(() => calculate("2014", party, [enemy(10, -1)]));
+    assert.throws(() => encounterData("ambush", []));
+    assert.throws(() => encounterData("ambush", [{actor: {type: "character"}, count: 1}]));
+});
+
+function npc(uuid = "Actor.orc", cr = 4) {
+    const source = {
+        _id: "orc", name: "Orc", type: "npc", folder: "abc", ownership: {default: 3},
+        system: {
+            details: {cr}, attributes: {hp: {value: 2, max: 80, formula: "9d10 + 31", temp: 4}, ac: {value: 14, override: null}},
+            abilities: {con: {mod: 3}, str: {mod: 4}}
+        },
+        prototypeToken: {actorLink: true, name: "Orc", texture: {src: "orc.webp"}},
+        items: [
+            {_id: "sword", name: "Sword", type: "weapon", system: {
+                damage: {base: {number: 2, denomination: 6, bonus: ""}},
+                activities: {a: {type: "attack", attack: {flat: true, bonus: "6", ability: "str"}}}
+            }},
+            {_id: "p", name: "Poison", type: "feat", system: {activities: {
+                p: {type: "save", save: {dc: {calculation: "", formula: "14"}}, damage: {parts: [
+                    {number: 1, denomination: 8, bonus: "@abilities.str.mod"},
+                    {custom: {enabled: true, formula: "2d8+2"}},
+                    {number: 2, denomination: 4, types: ["healing"]},
+                    {custom: {enabled: true, formula: "2d6 + @prof"}}
+                ]}},
+                q: {type: "attack", attack: {flat: false, bonus: "1"}},
+                r: {type: "save", save: {dc: {calculation: "str", formula: "12"}}}
+            }}},
+            {name: "Spell", type: "spell", system: {activities: {a: {damage: {parts: [{number: 1, denomination: 4}]}}}}}
+        ]
+    };
+    return {...source, uuid, toObject: () => structuredClone(source)};
+}
+
+test("auto reads the world rules while the manual override stays local", () => {
+    const roster = new Roster();
+    let version = "legacy";
+    globalThis.game = {settings: {get: (id, key) => {
+        assert.equal(id, "dnd5e");
+        assert.equal(key, "rulesVersion");
+        return version;
+    }}};
+    assert.equal(worldEdition(), "2014");
+    assert.equal(roster.result().legacy, true);
+    version = "modern";
+    assert.equal(roster.result().legacy, false);
+    roster.edition = "2014";
+    assert.equal(roster.result().legacy, true);
+});
+
+test("creation keeps quantities and UUIDs in a single native encounter, never adding heroes", async () => {
+    const roster = new Roster();
+    const hero = {type: "character", uuid: "Actor.hero", system: {details: {level: 5}}};
+    const orc = npc(), wolf = npc("Compendium.dnd5e.actors24.Actor.wolf", 1/4);
+    for (const actor of [hero, hero, orc, wolf, wolf]) assert.ok(roster.add(actor));
+    assert.equal(roster.party.length, 1);
+    assert.equal(roster.enemies.length, 2);
+    assert.equal(roster.enemies[1].xp, 50);
+    roster.name = "  Wolves  ";
+    globalThis.game = {user: {isGM: true}, system: {id: "dnd5e"}};
+    globalThis.foundry = {utils: {fromUuid: async uuid => [orc, wolf].find(a => a.uuid === uuid)}};
+    globalThis.CONFIG = {Actor: {documentClass: {canUserCreate: () => true, create: data => data}}};
+    assert.deepEqual(await roster.create(), {name: "Wolves", type: "encounter", system: {members: [
+        {uuid: orc.uuid, quantity: {value: 1}}, {uuid: wolf.uuid, quantity: {value: 2}}
+    ]}});
+    wolf.system.details.cr = 5;
+    assert.equal(await roster.create(), null);
+    game.user.isGM = false;
+    await assert.rejects(roster.create());
+});
+
+test("Monster Up supports every CR including zero, fractions and 30, with rising and falling stats", () => {
+    assert.deepEqual(ratings.slice(0, 5).map(ratingName), ["0", "1/8", "1/4", "1/2", "1"]);
+    assert.deepEqual(ratings.slice(0, 5).map(xpFor), [10, 25, 50, 100, 200]);
+    assert.equal(xpFor(30), 155000);
+    assert.equal(proficiency(0), 2);
+    assert.equal(proficiency(30), 9);
+    const actor = npc();
+    for (const target of ratings.filter(cr => cr !== 4)) {
+        const draft = suggestion(actor, target);
+        const {data} = scaledCopy(actor, {...draft, name: "Copy"});
+        assert.equal(data.system.details.cr, target);
+        assert.equal(draft.hp > 80, target > 4);
+        assert.equal(draft.damage > 100, target > 4);
+        assert.ok(draft.hp >= 1);
+    }
+    assert.throws(() => suggestion(actor, 31));
+    assert.throws(() => scaledCopy(actor, {...suggestion(actor, 3), name: "test", hp: 0}));
+});
+
+test("Monster Up makes an independent copy and adjusts simple damage, attack and save formulas once", () => {
+    const actor = npc(), before = actor.toObject();
+    const {data, review} = scaledCopy(actor, {name: " Boss ", hp: 99, ac: 17, damage: 200, target: 5});
+    assert.deepEqual(actor.toObject(), before);
+    assert.equal(data._id, undefined);
+    assert.equal(data.ownership, undefined);
+    assert.equal(data.name, "Boss");
+    assert.equal(data.prototypeToken.name, data.name);
+    assert.equal(data.prototypeToken.actorLink, false);
+    assert.equal(data.system.attributes.ac.override, 17);
+    assert.equal(data.system.attributes.hp.value, 99);
+    assert.equal(data.system.attributes.hp.max, 99);
+    assert.equal(data.system.attributes.hp.temp, 0);
+    assert.equal(data.items[0]._id, "sword");
+    assert.equal(data.items[0].system.activities.a.attack.bonus, "7");
+    assert.equal(data.items[0].system.damage.base.number, 5);
+    const {p, q, r} = data.items[1].system.activities;
+    assert.equal(p.save.dc.formula, "15");
+    assert.equal(q.attack.bonus, "1");
+    assert.equal(r.save.dc.formula, "12");
+    assert.match(p.damage.parts[0].bonus, /^@abilities.str.mod/);
+    assert.equal(p.damage.parts[1].custom.formula, "4d8 + 4");
+    assert.deepEqual(p.damage.parts.slice(2), before.items[1].system.activities.p.damage.parts.slice(2));
+    assert.deepEqual(data.items[2], before.items[2]);
+    assert.deepEqual(review, ["Poison", "Spell"]);
+});
+
+test("Monster Up handles older AC fields and compendium imports without changing the source", () => {
+    const actor = npc();
+    actor.pack = "test.monsters";
+    delete actor.system.attributes.ac.override;
+    globalThis.game = {actors: {fromCompendium: doc => doc.toObject()}};
+    const {data} = scaledCopy(actor, {name: "Weak", hp: 30, ac: 12, damage: 50, target: 1/2});
+    assert.equal(data.folder, undefined);
+    assert.equal(data.system.attributes.ac.flat, 12);
+    assert.equal(data.system.attributes.ac.calc, "flat");
+    assert.equal(data.system.details.cr, 1/2);
+    assert.equal(actor.system.details.cr, 4);
+});
+
+test("both encounter tools have the same EN/RU keys and translated template labels", () => {
+    const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+    const [ru, en] = ["ru", "en"].map(lang => JSON.parse(read("language/" + lang + ".json"))["master-module"].encounters);
+    assert.deepEqual(Object.keys(ru).sort(), Object.keys(en).sort());
+    for (const [, key] of read("templates/encounter-tool.hbs").matchAll(/master-module\.encounters\.(\w+)/g)) {
+        assert.ok(ru[key] && en[key], key);
+    }
+});
+
+test("the two GM tools respect the world system and independent Module Selector switches", async () => {
+    const setup = [], controls = [], menus = [];
+    globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: base => base}}};
+    globalThis.Hooks = {
+        once(key, fn) { if (key === "setup") setup.push(fn); },
+        on(key, fn) { if (key === "getSceneControlButtons") controls.push(fn); }
+    };
+    const components = {monsterUp: false};
+    globalThis.game = {
+        user: {isGM: false}, system: {id: "other"},
+        settings: {
+            get: () => components,
+            registerMenu(_id, name, menu) { assert.ok(menu.restricted); menus.push(name); }
+        }
+    };
+    await import("../scripts/encounters/app.js");
+    setup.forEach(fn => fn());
+    assert.deepEqual(menus, []);
+    game.system.id = "dnd5e";
+    setup.forEach(fn => fn());
+    assert.deepEqual(menus, ["masterCalculator"]);
+    components.monsterUp = true;
+    components.masterCalculator = false;
+    setup.forEach(fn => fn());
+    assert.deepEqual(menus, ["masterCalculator", "monsterUp"]);
+    const tokens = {tools: {}};
+    controls.forEach(fn => fn({tokens}));
+    assert.deepEqual(tokens.tools, {});
+    game.user.isGM = true;
+    controls.forEach(fn => fn({tokens}));
+    assert.deepEqual(Object.keys(tokens.tools), ["masterCalculator", "monsterUp"]);
+});

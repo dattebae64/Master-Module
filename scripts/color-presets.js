@@ -110,7 +110,7 @@ function collectFields(root) {
         if (!picker && field.closest("color-picker")) continue;
         if (!picker && field.type !== "color" && !linked.has(field) && !isHexInput(field)) continue;
         if (nativeCompanions.has(field)) continue;
-        const anchor = field.closest(".form-group") ?? field.closest("label") ?? field;
+        const anchor = field.closest("[data-preset-anchor]") ?? field.closest(".form-group") ?? field.closest("label") ?? field;
         if (anchor === root || !anchor.parentNode) continue;
         const group = groups.get(anchor) ?? [];
         group.push({field, companion: linked.get(field)});
@@ -180,6 +180,11 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
         }
     };
     wrapper.updatePalettes(palettes);
+    const sync = () => {
+        if (!panel.hidden) markSelected(panel, field);
+    };
+    field.addEventListener("input", sync);
+    field.addEventListener("change", sync);
 
     toggle.addEventListener("click", () => {
         panel.hidden = !panel.hidden;

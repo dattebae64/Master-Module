@@ -4,7 +4,7 @@ const origin = C.ID + "-planar-portal";
 const label = key => localize(`planarPortals.${key}`);
 export const animations = ["vortex", "sigil", "rift"];
 export const sizes = {tiny: 0.5, small: 1, medium: 1, large: 2, huge: 3, gargantuan: 4};
-export const swatches = ["#fc425c", "#ff8e32", "#ffcf57", "#36e597", "#34dfef", "#4589ff", "#ad67ff", "#ff78c4"];
+export const swatches = ["#ff1830", "#ff8e32", "#ffcf57", "#36e597", "#34dfef", "#4589ff", "#ad67ff", "#ff78c4"];
 const energyColors = {
     astral: "#a780fb", positive: "#fff1bd", negative: "#8d62c9", lightning: "#568aff",
     radiance: "#ffea7e", minerals: "#83edbc", steam: "#a2e3fd", vacuum: "#54449b",
@@ -15,20 +15,6 @@ export function planeColor(plane) {
     return plane.astralPool?.hex ?? plane.etherealCurtain?.hex ?? energyColors[plane.id] ?? "#428dff";
 }
 
-// Rotate the blue light of the source animations while preserving the bright core.
-export function colorMatrix(color) {
-    const [r, g, b] = color.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255);
-    const max = Math.max(r, g, b);
-    const delta = max - Math.min(r, g, b);
-    const sector = !delta ? 0 : max === r ? (g - b) / delta
-        : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
-    return {
-        hue: (60 * sector + 360 - 215) % 360,
-        saturate: max ? delta / max - 0.85 : -1,
-        brightness: 0.55 + 0.55 * max
-    };
-}
-
 export function sequencerAvailable() {
     return Boolean(game.modules.get("sequencer")?.active && typeof globalThis.Sequence === "function"
         && globalThis.Sequencer?.Crosshair?.show && globalThis.Sequencer?.EffectManager?.endEffects);
@@ -36,7 +22,7 @@ export function sequencerAvailable() {
 
 export function animationPath(style) {
     if (!animations.includes(style)) throw new Error("Invalid portal animation");
-    return `${ROOT}/assets/planar-portals/${style}.webm`;
+    return `${ROOT}/assets/planar-portals/${style}-neutral.webm`;
 }
 
 function report(error) {
@@ -80,7 +66,7 @@ export async function placePortal(app, {plane, size, style, color, play}) {
         const point = await session.target;
         if (!valid() || !point || point.cancelled || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
         const effect = new Sequence().effect().file(file).atLocation({x: point.x, y: point.y})
-            .size(width, {gridUnits: true}).filter("ColorMatrix", colorMatrix(color))
+            .size(width, {gridUnits: true}).tint(color)
             .origin(origin).name(`${origin}-${plane.id}-${foundry.utils.randomID()}`)
             .persist().fadeIn(350).fadeOut(400);
         if (levelId && typeof effect.onLevels === "function") effect.onLevels(levelId);

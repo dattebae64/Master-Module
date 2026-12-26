@@ -1,6 +1,6 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {
-    animations, animationPath, cancelPlacement, colorMatrix, placePortal, planeColor, removeLastPortal,
+    animations, animationPath, cancelPlacement, placePortal, planeColor, removeLastPortal,
     sequencerAvailable, sizes, swatches
 } from "./placement.js";
 import {onComponentSetup} from "../module-selector.js";
@@ -288,11 +288,14 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const path = animationPath(preferences.style);
         if (video.getAttribute("src") !== path) video.setAttribute("src", path);
         const color = preferences.color ?? planeColor(this.planes.get(this.selectedId));
-        const {hue, saturate, brightness} = colorMatrix(color);
-        video.style.filter = `hue-rotate(${hue}deg) saturate(${1 + saturate}) brightness(${brightness})`;
-        this.element.querySelector('[name="color"]').value = color;
+        video.parentElement.style.setProperty("--portal-color", color);
+        const field = this.element.querySelector('[name="color"]');
+        if (field.value !== color.toLowerCase()) {
+            field.value = color;
+            field.dispatchEvent(new field.ownerDocument.defaultView.Event("change"));
+        }
         for (const button of this.element.querySelectorAll("[data-color]")) {
-            button.setAttribute("aria-pressed", String(button.dataset.color === (preferences.color ?? "")));
+            button.setAttribute("aria-pressed", String(button.dataset.color === (preferences.color ?? "").toLowerCase()));
         }
     }
 

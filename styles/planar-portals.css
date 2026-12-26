@@ -218,13 +218,28 @@
 .planar-portals .pp-inspector select { font-size: 13px; padding: 2px 4px; }
 .planar-portals .pp-inspector .pp-status { height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .planar-portals .pp-controls { grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; }
-.planar-portals .pp-controls video {
+.planar-portals .pp-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   grid-row: span 2;
   width: 110px;
   height: 110px;
-  background: #0c1525;
+  background: black;
   border-radius: 6px;
 }
+.planar-portals .pp-preview video { width: 100%; height: 100%; display: block; }
+.planar-portals .pp-preview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--portal-color);
+  mix-blend-mode: multiply;
+}
+.planar-portals .pp-design .master-color-presets { margin: 0; }
+.planar-portals .pp-design .master-color-toggle { width: 100%; }
+.planar-portals .pp-design .master-color-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 144px; scrollbar-width: thin; }
+.planar-portals .pp-design .master-color-preset { font-size: 12px; padding: 4px; overflow-wrap: anywhere; }
 .planar-portals .pp-palette, .planar-portals .pp-palette label {
   display: flex;
   align-items: center;

@@ -83,7 +83,7 @@
             {{#if sequencer}}
                 <div class="pp-design">
                     <div class="pp-controls">
-                        <video autoplay loop muted playsinline aria-hidden="true"></video>
+                        <div class="pp-preview"><video autoplay loop muted playsinline aria-hidden="true"></video></div>
                         <label>
                             {{localize "master-module.planarPortals.animation"}}
                             <select name="style">
@@ -97,7 +97,7 @@
                             </select>
                         </label>
                     </div>
-                    <div class="pp-palette">
+                    <div class="pp-palette" data-preset-anchor>
                         <button type="button" data-color="">{{localize "master-module.planarPortals.autoColor"}}</button>
                         <label>{{localize "master-module.planarPortals.customColor"}} <input type="color" name="color"></label>
                     </div>

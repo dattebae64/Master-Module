@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {exportScale, marginScale, canReplace, monsterChanges, saveMonster} from "../scripts/monster-maker/monster.js";
 
-const modes = {OWNER: 40, ALWAYS: 50};
+const modes = {OWNER_HOVER: 20, HOVER: 30};
 const draft = {name: "  Воин  ", scale: 2, token: "guard.webp"};
 
 test("Monster Maker applies both Tokenatra scales, exact names and a portrait fallback", () => {
@@ -10,7 +10,7 @@ test("Monster Maker applies both Tokenatra scales, exact names and a portrait fa
         const {prototypeToken: token, name, img} = monsterChanges({...draft, scale}, modes);
         assert.equal(name, "Воин");
         assert.equal(token.name, name);
-        assert.equal(token.displayName, modes.OWNER);
+        assert.equal(token.displayName, modes.OWNER_HOVER);
         assert.equal(img, draft.token);
         assert.deepEqual(token.texture, {src: draft.token, scaleX: scale, scaleY: scale});
         assert.deepEqual(token.ring, {enabled: true, subject: {scale, texture: draft.token}});
@@ -25,7 +25,7 @@ test("Monster Maker applies both Tokenatra scales, exact names and a portrait fa
 test("separate portrait, dynamic subject and public name are independent options", () => {
     const data = monsterChanges({...draft, portrait: "face.webp", everyone: true, dynamic: true}, modes);
     assert.equal(data.img, "face.webp");
-    assert.equal(data.prototypeToken.displayName, modes.ALWAYS);
+    assert.equal(data.prototypeToken.displayName, modes.HOVER);
     assert.deepEqual(data.prototypeToken.ring, {enabled: true, subject: {scale: 2, texture: draft.token}});
     const original = monsterChanges({...draft, token: ""}, modes);
     assert.equal("img" in original, false);

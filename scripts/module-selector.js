@@ -16,6 +16,8 @@ const components = {
     planarEffects: "planarEffects.title",
     tokenFlip: "tokenFlip.title",
     monsterMaker: "monsterMaker.title",
+    monsterUp: "encounters.up",
+    masterCalculator: "encounters.calculator",
     whyNotWorking: "troubleshooter.title"
 };
 

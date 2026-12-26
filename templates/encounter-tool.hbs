@@ -1,0 +1,114 @@
+<section class="et-body">
+    <div class="et-bar">
+        <div class="et-picker">
+            <input type="search" name="lookup" autocomplete="off" placeholder="{{localize "master-module.encounters.lookup"}}" aria-label="{{localize "master-module.encounters.lookup"}}">
+            <div class="et-results" hidden></div>
+        </div>
+        <button type="button" data-action="operate" data-op="selected"><i class="fa-solid fa-crosshairs"></i> {{localize "master-module.encounters.selected"}}</button>
+        {{#if calculator}}
+        <select name="edition" aria-label="{{localize "master-module.encounters.edition"}}" title="{{localize "master-module.encounters.edition"}}">
+            {{#each editions}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        {{/if}}
+    </div>
+    {{#if calculator}}
+    <div class="et-columns">
+        <section>
+            <div class="et-bar et-heading">
+                <strong>{{localize "master-module.encounters.heroes"}} · {{heroes}}</strong>
+                <button type="button" data-action="operate" data-op="party" title="{{localize "master-module.encounters.partyHint"}}">{{localize "master-module.encounters.party"}}</button>
+                <button type="button" data-action="operate" data-op="manual">+ {{localize "master-module.encounters.manual"}}</button>
+            </div>
+            <div class="et-rows">
+                {{#each party}}
+                <div data-side="party" data-index="{{@index}}">
+                    {{#if img}}<img alt="" src="{{img}}">{{/if}}
+                    <span class="et-name" title="{{name}}">{{name}}</span>
+                    <label>{{localize "master-module.encounters.lvl"}} <input type="number" required name="level" min="1" max="20" value="{{level}}"></label>
+                    {{#unless actor}}<label>× <input type="number" required name="count" aria-label="{{localize "master-module.encounters.qty"}}" min="1" max="999" value="{{count}}"></label>{{/unless}}
+                    <button class="et-icon" type="button" title="{{localize "master-module.encounters.remove"}}" aria-label="{{localize "master-module.encounters.remove"}}" data-action="operate" data-op="remove">×</button>
+                </div>
+                {{else}}<div class="et-empty">{{localize "master-module.encounters.dropHeroes"}}</div>{{/each}}
+            </div>
+        </section>
+        <section>
+            <div class="et-bar et-heading">
+                <strong>{{localize "master-module.encounters.monsters"}} · {{monsters}}</strong>
+                <button type="button" data-action="operate" data-op="clear" {{#unless monsters}}disabled{{/unless}}>{{localize "master-module.encounters.clear"}}</button>
+            </div>
+            <div class="et-rows">
+                {{#each enemies}}
+                <div data-side="enemies" data-index="{{@index}}">
+                    {{#if img}}<img alt="" src="{{img}}">{{/if}}
+                    <div class="et-name">
+                        <span title="{{name}}">{{name}}</span>
+                        <small>{{localize "master-module.encounters.cr"}} {{cr}} · {{subtotal}} {{localize "master-module.encounters.unit"}}</small>
+                        {{#if ../legacy}}<label title="{{localize "master-module.encounters.minorHint"}}"><input type="checkbox" name="minor" {{#if minor}}checked{{/if}}> {{localize "master-module.encounters.minor"}}</label>{{/if}}
+                    </div>
+                    <button type="button" class="et-icon" data-action="operate" data-op="minus" aria-label="−">−</button>
+                    <input type="number" name="count" min="1" max="999" required aria-label="{{localize "master-module.encounters.qty"}}" value="{{count}}">
+                    <button type="button" class="et-icon" data-action="operate" data-op="plus" aria-label="+">+</button>
+                    <button class="et-icon" type="button" data-action="operate" data-op="remove" title="{{localize "master-module.encounters.remove"}}" aria-label="{{localize "master-module.encounters.remove"}}">×</button>
+                </div>
+                {{else}}<div class="et-empty">{{localize "master-module.encounters.dropMonsters"}}</div>{{/each}}
+            </div>
+        </section>
+    </div>
+    <div class="et-summary">
+        <div class="et-bar et-grade" data-grade="{{level}}">
+            <strong>{{difficulty}}</strong>
+            <span>{{total}} {{localize "master-module.encounters.unit"}} {{#if heroes}} · {{perHero}} {{localize "master-module.encounters.perHero"}}{{/if}}</span>
+        </div>
+        <div class="et-tiers">
+            {{#each tiers}}<div class="{{#if active}}et-active{{/if}}">{{name}}<b>{{#if ../legacy}}≥{{else}}≤{{/if}} {{value}}</b></div>{{/each}}
+        </div>
+        <div>{{explanation}}</div>
+        {{#if legacy}}<small>{{localize "master-module.encounters.minorHint"}}</small>{{else}}{{#if heroes}}<b>{{remaining}}</b>{{/if}}{{/if}}
+        {{#if outmatched}}<div class="et-warning">{{localize "master-module.encounters.outmatched"}}</div>{{/if}}
+    </div>
+    <div class="et-bar et-save">
+        <input type="text" name="newName" value="{{encounterName}}" placeholder="{{localize "master-module.encounters.encounter"}}" aria-label="{{localize "master-module.encounters.encounter"}}">
+        <button type="button" data-action="operate" data-op="create" {{#unless monsters}}disabled{{/unless}}><i class="fa-solid fa-swords"></i> {{localize "master-module.encounters.createEncounter"}}</button>
+    </div>
+    {{else}}
+    {{#if sourceName}}
+    <div class="et-bar et-source">
+        {{#if img}}<img alt="" src="{{img}}">{{/if}}
+        <strong class="et-name">{{sourceName}}</strong>
+        <span>{{localize "master-module.encounters.cr"}} {{sourceCR}} →</span>
+        <select name="target" aria-label="{{localize "master-module.encounters.target"}}">
+            {{#each ratings}}<option value="{{value}}" {{#if selected}}selected{{/if}} {{#if disabled}}disabled{{/if}}>{{name}}</option>{{/each}}
+        </select>
+        <button type="button" data-action="operate" data-op="reset">{{localize "master-module.encounters.reset"}}</button>
+    </div>
+    <div class="et-columns et-stats">
+        <section>
+            <label>{{localize "master-module.encounters.hp"}} <span>{{sourceHP}} →</span> <input type="number" name="hp" value="{{draft.hp}}" required min="1" max="99999"></label>
+            <label>{{localize "master-module.encounters.ac"}} <span>{{sourceAC}} →</span> <input type="number" name="ac" value="{{draft.ac}}" required min="1" max="99"></label>
+            <label>{{localize "master-module.encounters.damage"}}, % <span>100 →</span> <input type="number" name="damage" value="{{draft.damage}}" required min="1" max="20000"></label>
+        </section>
+        <section>
+            {{#each stats}}<div><span>{{name}}</span> {{before}} → <b>{{after}}</b></div>{{/each}}
+        </section>
+    </div>
+    {{#if changes}}
+    <div class="et-rows et-changes">
+        {{#each changes}}
+        <div><span class="et-name" title="{{name}}">{{name}}</span><small>{{kind}}</small><span>{{before}} → <b>{{after}}</b></span></div>
+        {{/each}}
+    </div>
+    {{/if}}
+    <div class="et-summary">
+        <div>{{localize "master-module.encounters.estimate"}}</div>
+        {{#if fixedAC}}<small>{{localize "master-module.encounters.fixedAC"}}</small>{{/if}}
+        {{#if review}}<div class="et-warning">{{localize "master-module.encounters.review"}} {{review}}</div>{{/if}}
+    </div>
+    <div class="et-bar et-save">
+        <input type="text" name="newName" value="{{draft.name}}" placeholder="{{localize "master-module.encounters.name"}}" aria-label="{{localize "master-module.encounters.name"}}">
+        <button type="button" data-action="operate" data-op="create"><i class="fa-solid fa-copy"></i> {{localize "master-module.encounters.copy"}}</button>
+    </div>
+    {{else}}
+    <div class="et-empty et-drop"><i class="fa-solid fa-dragon"></i><strong>{{localize "master-module.encounters.dropNPC"}}</strong><span>{{localize "master-module.encounters.upHint"}}</span></div>
+    {{/if}}
+    {{/if}}
+</section>

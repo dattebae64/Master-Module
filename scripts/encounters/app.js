@@ -1,0 +1,332 @@
+import {Constants as C, ROOT, localize} from "../requests/constants.js";
+import {onComponentSetup} from "../module-selector.js";
+import {playerCharacters} from "../master-macros/player-characters.js";
+import {proficiency, ratingName, ratings, worldEdition, xpFor} from "./rules.js";
+import {eligible, Roster} from "./roster.js";
+import {scaledCopy, suggestion} from "./scaling.js";
+
+const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
+const label = key => localize("encounters." + key);
+const format = (key, values) => game.i18n.format(C.ID + ".encounters." + key, values);
+const warn = key => ui.notifications.warn(label(key));
+const allowed = () => game.user.isGM && game.system.id === "dnd5e";
+const normal = value => value.normalize("NFKC").toLowerCase().replaceAll("ё", "е").trim();
+const number = value => value.toLocaleString(game.i18n.lang);
+const instances = new Map();
+
+function report(error) {
+    console.error(C.ID + " | Encounter tools", error);
+    ui.notifications.error(label("failed"));
+}
+
+function calculatorContext(roster) {
+    const result = roster.result();
+    const {heroes, total, adjusted, factor, counted, monsters, legacy, difficulty, perHero, margin} = result;
+    return {
+        ...result, calculator: true, encounterName: roster.name,
+        editions: ["auto", "2014", "2024"].map(id => ({
+            id, selected: roster.edition === id, name: id === "auto" ? label("auto") + " · " + worldEdition() : id
+        })),
+        party: roster.party.map(row => ({...row, name: row.actor?.name ?? label("manual"), img: row.actor?.img})),
+        enemies: roster.enemies.map(row => ({
+            ...row, name: row.actor.name, img: row.actor.img, cr: ratingName(row.cr), subtotal: number(row.count * row.xp)
+        })),
+        difficulty: label(difficulty), level: difficulty,
+        tiers: result.tiers.map(tier => ({...tier, name: label(tier.id), value: number(tier.xp)})),
+        total: number(total), adjusted: number(adjusted), perHero: number(perHero),
+        explanation: format(legacy ? "legacyMath" : "modernMath", {
+            heroes, monsters, counted, total: number(total), adjusted: number(adjusted), factor: number(factor)
+        }),
+        remaining: format(margin < 0 ? "excess" : "remaining", {xp: number(Math.abs(margin))}),
+        outmatched: heroes && roster.enemies.some(row => row.cr > Math.max(...roster.party.map(hero => hero.level)))
+    };
+}
+
+function scalingContext(actor, draft) {
+    if (!actor) return {};
+    const {data, changes, review} = scaledCopy(actor, {...draft, name: draft.name.trim() || actor.name});
+    const {details, attributes} = actor.system;
+    const pb = cr => proficiency(Math.max(cr, details.level ?? 0));
+    return {
+        sourceName: actor.name, img: actor.img, draft,
+        sourceCR: ratingName(details.cr), sourceHP: attributes.hp.max, sourceAC: attributes.ac.value,
+        ratings: ratings.map(cr => ({
+            value: cr, name: ratingName(cr), selected: cr === draft.target, disabled: cr === details.cr
+        })),
+        stats: [
+            {name: label("xp"), before: number(xpFor(details.cr)), after: number(xpFor(draft.target))},
+            {name: label("pb"), before: "+" + pb(details.cr), after: "+" + pb(draft.target)},
+            {name: label("hitDice"), before: attributes.hp.formula || "—", after: data.system.attributes.hp.formula}
+        ],
+        changes: changes.map(change => ({...change, kind: label(change.kind)})),
+        review: review.join(", "), fixedAC: draft.ac !== attributes.ac.value
+    };
+}
+
+class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
+    static PARTS = {body: {template: ROOT + "/templates/encounter-tool.hbs", scrollable: [".et-rows"]}};
+    static DEFAULT_OPTIONS = {
+        classes: ["master-encounters"], position: {width: 780, height: "auto"},
+        window: {resizable: true},
+        actions: {
+            operate(event, target) { return this.operate(target).catch(report); }
+        }
+    };
+
+    busy = false;
+    searchVersion = 0;
+    source;
+    draft;
+
+    async render(...args) {
+        if (!allowed()) return this;
+        const open = instances.get(this.constructor);
+        if (open && open !== this && open.rendered) {
+            if (open.minimized) await open.maximize();
+            open.bringToFront();
+            return open;
+        }
+        instances.set(this.constructor, this);
+        return super.render(...args);
+    }
+
+    _onClose(options) {
+        this.searchVersion++;
+        if (instances.get(this.constructor) === this) instances.delete(this.constructor);
+        super._onClose(options);
+    }
+
+    async _prepareContext() {
+        return this.roster ? calculatorContext(this.roster) : scalingContext(this.source, this.draft);
+    }
+
+    _onRender(context, options) {
+        super._onRender(context, options);
+        const body = this.element.querySelector(".et-body");
+        const search = body.querySelector('[name="lookup"]');
+        const results = body.querySelector(".et-results");
+        this.searchVersion++;
+        search.addEventListener("input", () => this.search(search.value, results).catch(report));
+        search.addEventListener("focus", () => this.search(search.value, results).catch(report));
+        body.addEventListener("focusout", event => {
+            if (event.target.closest(".et-picker") && !event.relatedTarget?.closest(".et-picker")) {
+                this.searchVersion++;
+                results.hidden = true;
+            }
+        });
+        body.addEventListener("dragover", event => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+            body.classList.add("et-over");
+        });
+        body.addEventListener("dragleave", event => {
+            if (!body.contains(event.relatedTarget)) body.classList.remove("et-over");
+        });
+        body.addEventListener("drop", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            body.classList.remove("et-over");
+            const {TextEditor} = foundry.applications.ux;
+            const data = (TextEditor.implementation ?? TextEditor).getDragEventData(event);
+            if (!["Actor", "Token"].includes(data?.type) || !data.uuid) return warn("invalid");
+            this.load(data.uuid).catch(report);
+        });
+        body.addEventListener("input", event => {
+            if (event.target.name === "newName") {
+                if (this.roster) this.roster.name = event.target.value;
+                else this.draft.name = event.target.value;
+            }
+        });
+        body.addEventListener("change", event => this.change(event.target).catch(report));
+    }
+
+    async search(value, results) {
+        const query = normal(value);
+        const version = ++this.searchVersion;
+        results.hidden = !query;
+        if (!query) return;
+        const types = this.roster ? ["character", "npc", "group"] : ["npc"];
+        const matches = [];
+        const collect = (entries, pack) => {
+            for (const entry of entries) {
+                if (!types.includes(entry.type) || entry.visible === false || !normal(entry.name).includes(query)) continue;
+                matches.push({
+                    name: entry.name, origin: pack?.title ?? label("world"),
+                    uuid: pack ? pack.getUuid?.(entry._id) ?? "Compendium." + pack.collection + ".Actor." + entry._id : entry.uuid
+                });
+            }
+        };
+        const draw = pending => {
+            const doc = results.ownerDocument;
+            results.replaceChildren();
+            matches.sort((a, b) => Number(normal(b.name) === query) - Number(normal(a.name) === query)
+                || a.name.localeCompare(b.name, game.i18n.lang));
+            for (const {name, origin, uuid} of matches.slice(0, 50)) {
+                const button = doc.createElement("button");
+                button.type = "button";
+                button.dataset.action = "operate";
+                button.dataset.op = "lookup";
+                button.dataset.uuid = uuid;
+                button.textContent = name + " · " + origin;
+                results.append(button);
+            }
+            if (!matches.length || pending) results.append(label(pending ? "searching" : "noResults"));
+        };
+        collect(game.actors.values());
+        draw(true);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        if (this.searchVersion !== version) return;
+        const packs = [...game.packs.values()].filter(pack => pack.visible && pack.documentName === "Actor");
+        await Promise.allSettled(packs.map(async pack => collect((await pack.getIndex()).values(), pack)));
+        if (this.searchVersion === version) draw(false);
+    }
+
+    async load(uuid) {
+        if (this.busy || !allowed()) return;
+        const doc = await foundry.utils.fromUuid(uuid);
+        if (!this.rendered || this.busy || !allowed()) return;
+        const actor = doc?.documentName === "Token" ? doc.actor : doc;
+        if (actor?.documentName !== "Actor") return warn("invalid");
+        return this.add([actor]);
+    }
+
+    async add(actors) {
+        if (!allowed() || this.busy) return;
+        if (this.roster) {
+            const members = actors.flatMap(actor => actor?.type === "group"
+                ? actor.system.members.map(m => m.actor) : [actor]);
+            let added = false;
+            for (const actor of members) {
+                const source = actor?.isToken ? game.actors.get(actor.id) : actor;
+                if (this.roster.add(source)) added = true;
+            }
+            if (!added) return warn("invalid");
+        } else {
+            if (actors.length !== 1 || !eligible(actors[0], false)) return warn("needNPC");
+            this.source = actors[0];
+            const index = ratings.indexOf(this.source.system.details.cr);
+            this.suggest(ratings[index + 1] ?? ratings[index - 1]);
+        }
+        await this.render();
+    }
+
+    suggest(target) {
+        this.draft = {
+            ...suggestion(this.source, target),
+            name: this.source.name + " (" + label("cr") + " " + ratingName(target) + ")"
+        };
+    }
+
+    async change(input) {
+        if (!allowed() || this.busy) return;
+        const {name, value, valueAsNumber} = input;
+        if (name === "edition") this.roster.edition = value;
+        else if (name === "target") this.suggest(Number(value));
+        else if (["hp", "ac", "damage"].includes(name)) {
+            if (input.checkValidity()) this.draft[name] = valueAsNumber;
+        } else if (["level", "count", "minor"].includes(name)) {
+            const {side, index} = input.closest("[data-side]").dataset;
+            const row = this.roster[side][index];
+            if (name === "minor") row.minor = input.checked;
+            else if (input.checkValidity()) row[name] = valueAsNumber;
+        } else return;
+        await this.render();
+    }
+
+    async operate(target) {
+        if (this.busy || !allowed()) return;
+        const {op, uuid} = target.dataset;
+        if (op === "lookup") return this.load(uuid);
+        if (op === "selected") return this.add((globalThis.canvas?.tokens?.controlled ?? []).map(t => t.document.actor));
+        if (op === "party") {
+            const members = game.actors.party?.system.members.map(m => m.actor).filter(a => eligible(a, true) && a.type === "character");
+            return this.add(members?.length ? members : [...playerCharacters().values()].filter(a => a.type === "character"));
+        }
+        if (op === "create") return this.create();
+        if (op === "manual") this.roster.party.push({level: 1, count: 1});
+        else if (op === "reset") this.suggest(this.draft.target);
+        else if (op === "clear") this.roster.enemies = [];
+        else {
+            const {side, index} = target.closest("[data-side]").dataset;
+            const rows = this.roster[side];
+            if (op === "remove") rows.splice(index, 1);
+            else if (op === "plus") rows[index].count = Math.min(999, rows[index].count + 1);
+            else if (op === "minus") rows[index].count = Math.max(1, rows[index].count - 1);
+        }
+        await this.render();
+    }
+
+    async create() {
+        const Actor = CONFIG.Actor.documentClass;
+        if (!allowed() || this.busy || !Actor.canUserCreate(game.user)) return;
+        if (!(this.roster?.name ?? this.draft?.name)?.trim()) return warn("needName");
+        this.busy = true;
+        const body = this.element.querySelector(".et-body");
+        body.inert = true;
+        try {
+            let created;
+            if (this.roster) {
+                if (!this.roster.enemies.length) return warn("invalid");
+                created = await this.roster.create();
+                if (!created) return warn("stale");
+            } else {
+                const {data} = scaledCopy(this.source, this.draft);
+                created = await Actor.create(data, {keepEmbeddedIds: true, renderSheet: false});
+                if (!created) throw new Error("Actor creation cancelled");
+            }
+            ui.notifications.info(label("created"));
+            await created.sheet?.render({force: true});
+        } finally {
+            body.inert = false;
+            this.busy = false;
+        }
+    }
+}
+
+class MasterCalculator extends ActorTool {
+    static DEFAULT_OPTIONS = {
+        id: "master-module-calculator",
+        window: {title: C.ID + ".encounters.calculator", icon: "fa-solid fa-calculator"}
+    };
+    roster = new Roster();
+    constructor(...args) {
+        super(...args);
+        this.roster.name = label("encounter");
+    }
+}
+
+class MonsterUp extends ActorTool {
+    static DEFAULT_OPTIONS = {
+        id: "master-module-monster-up",
+        window: {title: C.ID + ".encounters.up", icon: "fa-solid fa-arrow-up-right-dots"}
+    };
+}
+
+for (const [component, key, App, order] of [
+    ["masterCalculator", "calculator", MasterCalculator, 106], ["monsterUp", "up", MonsterUp, 107]
+]) {
+    onComponentSetup(component, () => {
+        if (game.system.id !== "dnd5e") return;
+        const {title, icon} = App.DEFAULT_OPTIONS.window;
+        game.settings.registerMenu(C.ID, component, {
+            name: title, label: C.ID + ".menus.open", hint: C.ID + ".encounters." + key + "Hint",
+            icon, type: App, restricted: true
+        });
+        Hooks.on("getSceneControlButtons", controls => {
+            if (!allowed() || !controls.tokens?.tools) return;
+            controls.tokens.tools[component] = {
+                name: component, title, icon, order, button: true,
+                onChange: () => new App().render({force: true}).catch(report)
+            };
+        });
+        Hooks.on("getHeaderControlsActorSheetV2", (sheet, controls) => {
+            const actor = sheet.actor ?? sheet.document;
+            if (!allowed() || !eligible(actor, App === MasterCalculator)) return;
+            controls.push({action: component, label: title, icon, onClick: async () => {
+                if (!allowed()) return;
+                const app = await new App().render({force: true});
+                await app.add([actor]);
+            }});
+        });
+    });
+}

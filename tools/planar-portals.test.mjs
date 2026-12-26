@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
-    animations, animationPath, cancelPlacement, colorMatrix, placePortal, planeColor, removeLastPortal, sizes
+    animations, animationPath, cancelPlacement, placePortal, planeColor, removeLastPortal, sizes
 } from "../scripts/planar-portals/placement.js";
 
 const read = path => readFileSync(new URL("../" + path, import.meta.url));
@@ -21,10 +21,7 @@ test("all portal styles are local WebM animations and every plane gets an editab
     assert.throws(() => animationPath("../../test"));
     for (const p of JSON.parse(read("assets/planar-portals/planes.json")).planes) {
         assert.match(planeColor(p), /^#[0-9a-f]{6}$/i);
-        assert.ok(Object.values(colorMatrix(planeColor(p))).every(Number.isFinite));
     }
-    assert.notEqual(colorMatrix("#ff0000").hue, colorMatrix("#00ff00").hue);
-    assert.ok(Object.values(colorMatrix("#000000")).every(Number.isFinite));
     const [ru, en] = ["ru", "en"].map(lang => JSON.parse(read("language/" + lang + ".json"))["master-module"]);
     for (const lang of [ru, en]) {
         assert.equal(lang.planarEffects.title, "Planar Effects");
@@ -84,7 +81,7 @@ test("GM plays the sound, minimizes, picks a point and places a persistent porta
         assert.deepEqual(call("file"), [animationPath("sigil")]);
         assert.deepEqual(call("onLevels"), ["ground"]);
         assert.deepEqual(call("atLocation"), [{x: 0, y: 120}]);
-        assert.deepEqual(call("filter"), ["ColorMatrix", colorMatrix("#fc425c")]);
+        assert.deepEqual(call("tint"), ["#fc425c"]);
         assert.deepEqual(call("persist"), []);
         assert.deepEqual(events.slice(-2), [["play"], "maximize"]);
         assert.equal(hooks.size, 0);

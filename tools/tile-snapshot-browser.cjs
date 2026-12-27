@@ -58,7 +58,7 @@ async function check() {
                 ready: true, scene, level, app, primary,
                 dimensions: {sceneRect: new PIXI.Rectangle(100, 100, 500, 300)},
                 tiles: {activate() { events.push("activate"); }, placeables: [
-                    {mesh: tile, document: {levels: new Set(["L"])}},
+                    {mesh: tile, document: {levels: new Set(["L"]), elevation: 10, sort: 24}},
                     {mesh: hidden, document: {levels: new Set(["L"]), hidden: true}},
                     {mesh: other, document: {levels: new Set(["other"])}}
                 ]},
@@ -121,15 +121,15 @@ async function check() {
         const result = await finish(true);
         assert.equal(result.uploaded.length, 1, JSON.stringify(result));
         const [file] = result.uploaded;
-        assert.equal(file.type, "image/webp");
+        assert.equal(file.type, "image/png");
         assert.ok(file.size > 0 && file.size < 10000);
         assert.equal(file.source, "data");
         assert.equal(file.path, "assets/master-module/Моя игра");
         assert.deepEqual([file.width, file.height], [300, 200]);
-        assert.ok(file.pixels[0][2] > 230 && file.pixels[1][1] > 210 && file.pixels[2][2] > 230, JSON.stringify(file));
+        assert.deepEqual(file.pixels, [[0, 68, 255, 255], [0, 238, 0, 255], [0, 68, 255, 255]]);
         assert.deepEqual(result.placed, [{type: "Tile", data: {
-            x: 200, y: 100, width: 300, height: 200, levels: ["L"], elevation: 10, hidden: false, locked: false,
-            texture: {src: encodeURI(file.path + "/tile-unique.webp"), anchorX: 0, anchorY: 0, fit: "fill"}
+            x: 200, y: 100, width: 300, height: 200, levels: ["L"], elevation: 10, sort: 25, hidden: false, locked: false,
+            alpha: 1, texture: {tint: "#ffffff", src: encodeURI(file.path + "/tile-unique.png"), anchorX: 0, anchorY: 0, fit: "fill"}
         }}]);
         assert.deepEqual(result.events, ["activate", "control"]);
         await page.evaluate(() => { globalThis.switchLevel = true; });
@@ -138,9 +138,80 @@ async function check() {
         const stale = await finish();
         assert.equal(stale.placed.length, 1);
         assert.equal(stale.uploaded.length, 2);
-        assert.match(stale.messages.at(-1), /savedOnly.*tile-unique.webp/);
+        assert.match(stale.messages.at(-1), /savedOnly.*tile-unique.png/);
+        // Match a direct primary pass, including the scene backdrop, tint, transparency
+        // and a non-normal blend. Compare every channel again after placing the PNG.
+        const comparison = await page.evaluate(async () => {
+            const {renderMap} = await import("/scripts/master-macros/tile-snapshot.js");
+            const {renderer} = canvas.app;
+            const primary = new PIXI.Container();
+            const background = primary.addChild(new PIXI.Sprite(PIXI.Texture.WHITE));
+            const width = 391, height = 303;
+            primary.background = background;
+            primary.clearColor = [0.18, 0.1, 0.05, 1];
+            primary.levelTextures = [background];
+            Object.assign(background, {width, height, tint: 0xcd8b4d, alpha: 0.63});
+            const overlay = primary.addChild(new PIXI.Sprite(PIXI.Texture.WHITE));
+            Object.assign(overlay, {width: 131, height: 118, x: 90, y: 25,
+                tint: 0x855634, alpha: 0.7, blendMode: PIXI.BLEND_MODES.MULTIPLY});
+            const board = {...canvas, primary, tiles: {placeables: [{mesh: overlay, document: {levels: new Set()}}]}};
+            const target = PIXI.RenderTexture.create({width, height, resolution: 1});
+            target.baseTexture.clearColor = primary.clearColor;
+            const pixels = () => {
+                renderer.render(primary, {renderTexture: target, clear: true});
+                return renderer.extract.pixels(target);
+            };
+            const original = pixels();
+            const image = renderMap(board, {x: 0, y: 0, width, height});
+            const blob = await new Promise(resolve => image.toBlob(resolve, "image/png"));
+            const source = new Image();
+            source.src = URL.createObjectURL(blob);
+            await source.decode();
+            const placed = primary.addChild(new PIXI.Sprite(PIXI.Texture.from(source)));
+            const after = pixels();
+            const different = after.reduce((n, byte, i) => n + (byte !== original[i]), 0);
+            URL.revokeObjectURL(source.src);
+            placed.destroy({texture: true, baseTexture: true});
+            target.destroy(true);
+            primary.destroy({children: true});
+            return {different, channels: after.length};
+        });
+        assert.deepEqual(comparison, {different: 0, channels: 391 * 303 * 4});
+        console.log("RGBA comparison after placing the tile", comparison);
+
+        // A non-uniform source larger than both old limits, with partial blocks at both edges.
+        const large = await page.evaluate(async () => {
+            const {renderMap} = await import("/scripts/master-macros/tile-snapshot.js");
+            const primary = new PIXI.Container();
+            const width = 4139, height = 2059;
+            const bytes = new Uint8Array(width * height * 4);
+            for (let y = 0, i = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    bytes[i++] = x + y;
+                    bytes[i++] = y;
+                    bytes[i++] = x;
+                    bytes[i++] = 255;
+                }
+            }
+            const map = primary.addChild(new PIXI.Sprite(PIXI.Texture.fromBuffer(bytes, width, height)));
+            map.position.set(17, 26);
+            map.transform.updateLocalTransform();
+            primary.background = map;
+            primary.levelTextures = [map];
+            const image = renderMap({...canvas, primary, tiles: {placeables: []}}, {x: 17, y: 26, width, height});
+            const ctx = image.getContext("2d");
+            let different = 0;
+            for (let y = 0; y < height; y += 128) {
+                const data = ctx.getImageData(0, y, width, Math.min(128, height - y)).data;
+                for (let i = 0; i < data.length; i++) different += Number(data[i] !== bytes[y * width * 4 + i]);
+            }
+            primary.destroy({children: true, texture: true, baseTexture: true});
+            return {width: image.width, height: image.height, different};
+        });
+        assert.deepEqual(large, {width: 4139, height: 2059, different: 0});
+        console.log("Full-size map pixel comparison", large);
         assert.deepEqual(errors, []);
-        console.log("Snapshot, WebP, grid, hidden objects, cancellation and level change OK", file);
+        console.log("Snapshot, PNG, grid, hidden objects, cancellation and level change OK", file);
     } finally { await browser.close(); }
 }
 

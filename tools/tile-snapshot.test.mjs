@@ -32,14 +32,13 @@ test("gridless capture uses pixels and hex capture encloses the grid vertices", 
     assert.deepEqual(snapshotBounds(grid, rect, p, p), {x: 170, y: 220, width: 80, height: 100});
 });
 
-test("WebP bounds limit memory without upscaling small selections or mutating the tile", () => {
-    assert.deepEqual(snapshotSize(rect), {width: 675, height: 480});
+test("snapshots preserve all scene pixels or report a hardware limit without resizing", () => {
+    assert.deepEqual(snapshotSize(rect, 8192), {width: 675, height: 480});
     const area = {width: 8192, height: 2048};
-    assert.deepEqual(snapshotSize(area), {width: 4096, height: 1024});
-    assert.equal(area.width, 8192);
-    const {width, height} = snapshotSize({width: 12000, height: 12000});
-    assert.ok(width * height <= 8_388_608);
-    assert.equal(width, height);
+    assert.deepEqual(snapshotSize(area, 8192), area);
+    assert.deepEqual(snapshotSize({width: 5121, height: 3073}, 8192), {width: 5121, height: 3073});
+    assert.equal(snapshotSize(area, 4096), null);
+    assert.equal(snapshotSize({width: 0, height: 1}, 8192), null);
 });
 
 test("the data directory keeps Cyrillic world names in one safe path segment", () => {

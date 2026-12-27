@@ -561,12 +561,13 @@
             "own": "My macros",
             "snapshot": {
                 "title": "Tile from snapshot",
-                "description": "Select an area on the grid to save a WebP image and place it as a tile in the same spot.",
+                "description": "Select a map area on the grid to save a full-size, lossless PNG and place a tile in the same spot.",
                 "instructions": "Drag to select an area · Esc or right-click to cancel",
                 "cells": "{width} × {height} cells",
                 "noScene": "Open a scene on the canvas first.",
                 "permission": "You need permission to update the scene, browse directories and upload files.",
-                "created": "Saved the WebP snapshot and placed a tile on the current level.",
+                "tooLarge": "This image exceeds the graphics device limit of {limit} pixels per side. Select a smaller area.",
+                "created": "Saved the PNG snapshot and placed a tile on the current level.",
                 "savedOnly": "No tile was created. The snapshot was saved to {path}.",
                 "failed": "Could not capture the map. Check the images and access to the assets folder. See the console for details."
             },

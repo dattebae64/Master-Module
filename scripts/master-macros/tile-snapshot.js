@@ -99,10 +99,55 @@ function selectArea(board, signal) {
     });
 }
 
-export function snapshotSize({width, height}) {
-    // Limit both GPU texture dimensions and readback memory, never upscale.
-    const scale = Math.min(1, 4096 / Math.max(width, height), Math.sqrt(8_388_608 / (width * height)));
-    return {width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale))};
+// A saved tile must fit in a single texture when Foundry loads it back.
+// Limit temporary GPU/readback buffers, not the resolution of the artwork.
+export function snapshotSize({width, height}, textureLimit = Infinity) {
+    if (![width, height].every(n => Number.isSafeInteger(n) && n > 0 && n <= textureLimit)) return null;
+    return {width, height};
+}
+
+function mapBackground(board) {
+    // Compositing a partially transparent snapshot over its original a second
+    // time changes its brightness. Use the same base as the primary map pass.
+    const clear = board.primary.clearColor;
+    if (clear?.[3] === 1) return Array.from(clear);
+    const color = board.level.backgroundColor ?? board.scene.backgroundColor;
+    if (color != null) return typeof color === "string" ? color : Number(color);
+    return 0x000000;
+}
+
+function renderPixels(renderer, map, bounds, background) {
+    const {x, y, width, height} = bounds;
+    const image = document.createElement("canvas");
+    image.width = width;
+    image.height = height;
+    const context = image.getContext("2d", {alpha: false, colorSpace: "srgb"});
+    if (!context) throw new Error("Cannot allocate the full-size snapshot");
+    // All blocks share one 1:1 scene-to-image transform, regardless of camera zoom or DPR.
+    const block = 2048;
+    const target = PIXI.RenderTexture.create({
+        width: Math.min(block, width), height: Math.min(block, height), resolution: 1
+    });
+    try {
+        target.baseTexture.clearColor = background;
+        for (let dy = 0; dy < height; dy += block) {
+            for (let dx = 0; dx < width; dx += block) {
+                map.position.set(-x - dx, -y - dy);
+                renderer.render(map, {renderTexture: target, clear: true});
+                const frame = new PIXI.Rectangle(0, 0, Math.min(block, width - dx), Math.min(block, height - dy));
+                const pixels = renderer.extract.pixels(target, frame);
+                const rgba = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+                context.putImageData(new ImageData(rgba, frame.width, frame.height), dx, dy);
+            }
+        }
+        return image;
+    } finally {
+        target.destroy(true);
+    }
+}
+
+function visibleTile(doc, level) {
+    return !doc.hidden && (!doc.levels.size || doc.levels.has(level.id));
 }
 
 // Only copy map artwork. Rendering the entire GM stage can expose hidden
@@ -111,15 +156,9 @@ export function renderMap(board, bounds) {
     const {primary, app: {renderer}} = board;
     const artwork = new Set([primary.background, primary.foreground, ...primary.levelTextures]);
     for (const tile of board.tiles.placeables) {
-        const doc = tile.document;
-        if (doc.hidden || (doc.levels.size && !doc.levels.has(board.level.id))) continue;
-        artwork.add(tile.mesh);
+        if (visibleTile(tile.document, board.level)) artwork.add(tile.mesh);
     }
-    const size = snapshotSize(bounds);
     const map = new PIXI.Container();
-    map.scale.set(size.width / bounds.width, size.height / bounds.height);
-    map.position.set(-bounds.x * map.scale.x, -bounds.y * map.scale.y);
-    let target;
     try {
         // Preserve the canvas draw order, anchors, crop, mirror and rotation.
         // The primary group's children use scene coordinates, before pan/zoom.
@@ -130,14 +169,12 @@ export function renderMap(board, bounds) {
             sprite.transform.setFromMatrix(mesh.localTransform);
             sprite.alpha = mesh.alpha;
             sprite.tint = mesh.tint;
+            sprite.blendMode = mesh.blendMode ?? mesh.state?.blendMode ?? PIXI.BLEND_MODES.NORMAL;
             map.addChild(sprite);
         }
         if (!map.children.length) throw new Error("No visible map textures");
-        target = PIXI.RenderTexture.create({...size, resolution: 1});
-        renderer.render(map, {renderTexture: target, clear: true});
-        return renderer.extract.canvas(target);
+        return renderPixels(renderer, map, bounds, mapBackground(board));
     } finally {
-        target?.destroy(true);
         map.destroy({children: true, texture: false, baseTexture: false});
     }
 }
@@ -189,24 +226,34 @@ export async function captureTile(launcher) {
         if (!valid()) return;
         const bounds = await selectArea(board, controller.signal);
         if (!bounds || !valid()) return;
+        const gl = board.app.renderer.gl;
+        const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        if (!snapshotSize(bounds, limit)) return ui.notifications.warn(format("tooLarge", {limit}));
         const image = renderMap(board, bounds);
-        const blob = await new Promise(resolve => image.toBlob(resolve, "image/webp", 0.84));
-        if (blob?.type !== "image/webp" || !blob.size) throw new Error("WebP encoding failed");
+        const blob = await new Promise(resolve => image.toBlob(resolve, "image/png"));
+        image.width = image.height = 0;
+        if (blob?.type !== "image/png" || !blob.size) throw new Error("PNG encoding failed");
         if (!valid()) return;
         const picker = foundry.applications.apps.FilePicker.implementation;
         const directory = snapshotDirectory(game.world);
         await ensureDirectory(picker, directory);
         if (!valid()) return;
-        const name = "tile-" + foundry.utils.randomID() + ".webp";
+        const name = "tile-" + foundry.utils.randomID() + ".png";
         const file = new File([blob], name, {type: blob.type});
         const upload = await picker.upload("data", directory, file, {}, {notify: false});
         if (!upload?.path || upload.error) throw new Error(upload?.error || "No upload path");
         path = upload.path;
         if (!valid()) return;
         const bottom = level.elevation?.bottom;
+        const elevation = Number.isFinite(bottom) ? bottom : 0;
+        // Don't draw a translucent floor tile twice over its own snapshot.
+        let sort = 0;
+        for (const {document: doc} of board.tiles.placeables) {
+            if (doc.elevation === elevation && visibleTile(doc, level)) sort = Math.max(sort, (doc.sort ?? 0) + 1);
+        }
         [created] = await scene.createEmbeddedDocuments("Tile", [{
-            ...bounds, texture: {src: path, anchorX: 0, anchorY: 0, fit: "fill"},
-            levels: [level.id], elevation: Number.isFinite(bottom) ? bottom : 0,
+            ...bounds, alpha: 1, texture: {src: path, anchorX: 0, anchorY: 0, fit: "fill", tint: "#ffffff"},
+            levels: [level.id], elevation, sort,
             hidden: false, locked: false
         }]);
         if (created) {

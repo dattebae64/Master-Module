@@ -93,7 +93,10 @@ function isHexInput(field) {
 }
 
 function collectFields(root) {
-    const candidates = [...root.querySelectorAll(colorSelectors)];
+    // DSN also renders its fixed-column appearance grid as a separate partial.
+    // Exclude both halves of a linked colour control before matching data-edit.
+    const candidates = [...root.querySelectorAll(colorSelectors)]
+        .filter(field => !field.closest(".dice-so-nice, .dsn-appearance"));
     const linked = new Map();
     for (const field of candidates) {
         if (field.type !== "color" || !field.dataset.edit || field.closest("color-picker")) continue;
@@ -268,6 +271,7 @@ function buildPalette(panel, field, companion, palettes) {
 }
 
 function injectPresets(app, html) {
+    if (app?.options?.classes?.includes?.("dice-so-nice")) return;
     const roots = html?.querySelectorAll ? [html] : Array.from(html ?? []);
     const palettes = activePalettes();
     for (const wrapper of mountedPalettes) {

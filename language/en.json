@@ -165,7 +165,13 @@
         "masterDice": {
             "title": "Master Dice",
             "open": "Choose dice",
-            "hint": "Under Dice Pack, find Master Dice and choose Planescape · Sigil or one of the 14 creature types. Use Theme to apply just the palette and texture.",
+            "hint": "Under Dice Pack, find Master Dice and choose Planescape · Sigil or one of the 14 creature types. Enable optional d20 effects under Special Effects → Add a pack.",
+            "effects": {
+                "planescape": "Sigil · Outlands Gate",
+                "dragon": "Dragon · Burning Seal",
+                "fey": "Fey · Wild Garden",
+                "elemental": "Elemental · Ice Storm"
+            },
             "planescape": "Planescape · Sigil"
         },
         "colorPresets": {

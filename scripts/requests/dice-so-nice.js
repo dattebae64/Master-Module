@@ -1,5 +1,5 @@
 import {onComponentSetup} from "../module-selector.js";
-/** UI-only compatibility with Dice So Nice 6.4.4.
+/** UI-only compatibility with Dice So Nice 6 and 7.
  * DSN changes #dice-box-canvas's z-index in Auto mode and uses hit testing
  * before handling pointerdown. Keep only our compact windows above that layer.
  * Never modify its canvas, roll pipeline, settings or pointer listeners.

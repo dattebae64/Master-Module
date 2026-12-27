@@ -162,6 +162,12 @@
             "currentValue": "Current",
             "incomingValue": "After import"
         },
+        "masterDice": {
+            "title": "Master Dice",
+            "open": "Choose dice",
+            "hint": "Under Dice Pack, find Master Dice and choose Planescape · Sigil or one of the 14 creature types. Use Theme to apply just the palette and texture.",
+            "planescape": "Planescape · Sigil"
+        },
         "colorPresets": {
             "title": "Color Presets",
             "types": "Creature types",

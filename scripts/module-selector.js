@@ -18,6 +18,7 @@ const components = {
     monsterMaker: "monsterMaker.title",
     monsterUp: "encounters.up",
     masterCalculator: "encounters.calculator",
+    masterDice: "masterDice.title",
     whyNotWorking: "troubleshooter.title"
 };
 

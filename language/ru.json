@@ -162,6 +162,12 @@
             "currentValue": "Сейчас",
             "incomingValue": "После импорта"
         },
+        "masterDice": {
+            "title": "Master Dice",
+            "open": "Выбрать кубы",
+            "hint": "В разделе «Шаблоны костей» найдите Master Dice и выберите Planescape · Сигил или один из 14 видов существ. В разделе «Тема» можно взять только палитру и фактуру.",
+            "planescape": "Planescape · Сигил"
+        },
         "colorPresets": {
             "title": "Color Presets",
             "types": "Виды существ",

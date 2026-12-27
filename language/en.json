@@ -165,7 +165,13 @@
         "masterDice": {
             "title": "Master Dice",
             "open": "Choose dice",
-            "hint": "Under Dice Pack, find Master Dice and choose Planescape · Sigil or one of the 14 creature types. Enable optional d20 effects under Special Effects → Add a pack.",
+            "elements": {
+                "fire": "Elemental · Fire",
+                "water": "Elemental · Water",
+                "earth": "Elemental · Earth",
+                "air": "Elemental · Air"
+            },
+            "hint": "Select a Master Dice pack and change the die color under Appearance to keep the pattern. Enable optional d20 effects under Special Effects → Add a pack.",
             "effects": {
                 "planescape": "Sigil · Outlands Gate",
                 "dragon": "Dragon · Burning Seal",

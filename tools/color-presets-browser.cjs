@@ -33,6 +33,17 @@ async function check() {
             window.game = {settings: {get: (_, key) => key === "components" ? {} : true}, i18n: {localize: key => key}};
             await import("/scripts/color-presets.js");
             hooks.setup();
+            game.modules = new Map([["dice-so-nice", {active: true, version: "7.0.0"}]]);
+            await import("/scripts/master-dice/index.js");
+            hooks.setup();
+            class DiceSystem {
+                setMesh() { return this; }
+                setPicture() {}
+            }
+            hooks.diceSoNiceReady({
+                exports: {DiceSystem}, addSystem() {}, addTexture() {}, addColorset() {}, addDicePreset() {}
+            });
+            window.renderDiceConfig = hooks.renderDiceConfig;
             window.redraw = (root, app = {}) => {
                 hooks.renderApplicationV2(app, root);
                 hooks.renderApplicationV1(app, [root]);
@@ -91,6 +102,48 @@ async function check() {
                 .filter(field => field.localName === "input").map(field => field.value.toLowerCase())};
         }, appearance);
         assert.deepEqual(ordinary, {count: 1, values: ["#b22222", "#b22222"]});
+
+        // A new pack supplies a starting theme for that tab only. Opening the form
+        // again must not restore the preset over a saved custom color.
+        const theme = await page.evaluate(html => {
+            document.body.innerHTML = `<form class="dice-so-nice">${html}${html}</form>`;
+            const form = document.forms[0];
+            const [all, die] = form.querySelectorAll(".dsn-appearance");
+            const dragon = "master-dice-dragon", elemental = "master-dice-elemental", water = elemental + "-water";
+            const field = name => die.querySelector(`[data-${name}]`);
+            for (const [name, values] of Object.entries({
+                system: ["standard", dragon, elemental], colorset: ["custom", dragon, elemental, water], texture: ["old", "none", elemental],
+                material: ["wood", "auto"], labelInk: ["metal", "auto"], font: ["Signika", "auto"]
+            })) {
+                for (const value of values) field(name).add(new Option(value, value));
+            }
+            const untouched = all.outerHTML;
+            let count = 0;
+            field("colorset").addEventListener("change", () => count++);
+            const choose = id => {
+                field("system").value = id;
+                field("system").dispatchEvent(new Event("change", {bubbles: true}));
+            };
+            renderDiceConfig({}, form);
+            choose(dragon);
+            const selected = ["colorset", "texture", "material", "labelInk", "font"].map(k => field(k).value);
+            choose(elemental);
+            field("colorset").value = "custom";
+            field("texture").value = elemental;
+            field("material").value = "wood";
+            field("colorset").value = water;
+            field("colorset").dispatchEvent(new Event("change", {bubbles: true}));
+            const switched = ["colorset", "texture", "material"].map(k => field(k).value);
+            field("colorset").value = "custom";
+            field("diceColor").value = "#004bb7";
+            renderDiceConfig({}, form);
+            choose("standard");
+            return {selected, switched, count, custom: field("colorset").value, blue: field("diceColor").value,
+                untouched: all.outerHTML === untouched};
+        }, appearance);
+        assert.deepEqual(theme, {selected: ["master-dice-dragon", "none", "auto", "auto", "auto"],
+            switched: ["master-dice-elemental-water", "none", "auto"],
+            count: 3, custom: "custom", blue: "#004bb7", untouched: true});
     } finally {
         await browser.close();
     }

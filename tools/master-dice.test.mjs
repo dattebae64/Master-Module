@@ -7,11 +7,13 @@ const read = path => readFileSync(new URL("../" + path, import.meta.url));
 const json = path => JSON.parse(read(path));
 const types = ["planescape", "aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey",
     "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead"];
+const elements = ["fire", "water", "earth", "air"];
 const root = "modules/master-module/";
 const assets = root + "assets/master-dice/";
 const hooks = {};
 globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: base => base}}};
-globalThis.Hooks = {once: (name, fn) => { hooks[name] = fn; }};
+function register(name, fn) { hooks[name] = fn; }
+globalThis.Hooks = {once: register, on: register};
 await import("../scripts/master-dice/index.js");
 
 class DiceSystem {
@@ -31,6 +33,7 @@ class DiceConfig {}
 function setup({module = {active: true, version: "7.0.0"}, saved = {}, lang = "ru"} = {}) {
     delete hooks.diceSoNiceReady;
     delete hooks.diceSoNiceInit;
+    delete hooks.renderDiceConfig;
     const dict = json(`language/${lang}.json`);
     globalThis.CONFIG = {Dice: {terms: {c: class Coin {}, f: class FateDie {}}}};
     const data = {effects: [], systems: [], presets: [], textures: new Map(), themes: [], menus: []};
@@ -77,12 +80,14 @@ test("DSN restores all packs synchronously and themes only after their textures,
         hooks.diceSoNiceReady(api);
         assert.equal(systems.length, types.length);
         assert.equal(presets.length, 150);
+        assert.ok(presets.every(die => !die.colorset), "pack colorsets lock the player's appearance controls");
+        assert.equal(typeof hooks.renderDiceConfig, "function");
         await setImmediate();
         assert.equal(themes.length, 0);
         resolve();
         await setImmediate();
-        assert.equal(textures.size, types.length);
-        assert.equal(themes.length, types.length);
+        assert.equal(textures.size, types.length + elements.length);
+        assert.equal(themes.length, types.length + elements.length);
         assert.equal(new Set(systems.map(s => s.name)).size, types.length);
         for (const [i, system] of systems.entries()) {
             assert.equal(system.id, "master-dice-" + types[i]);
@@ -94,6 +99,8 @@ test("DSN restores all packs synchronously and themes only after their textures,
             assert.equal(theme.category, system.group);
             assert.equal(theme.description, system.name);
             assert.equal(theme.texture, system.id);
+            assert.equal(textures.get(system.id).composite, "hard-light");
+            assert.ok(!theme.textureComposite, "theme-level blending disables DSN's editable copy");
             assert.ok(["glowing", "paint", "metal", "holographic", "starwell"].includes(theme.labelInk));
             assert.equal(theme.material, textures.get(system.id).material);
         }
@@ -146,7 +153,6 @@ test("all pictures, reliefs and labels resolve and follow DSN's native result or
         assert.deepEqual(fate.labels, ["−", " ", "+"]);
         for (const size of sides) {
             const die = presets.find(p => p.system === system.id && p.type === "d" + size);
-            assert.equal(die.colorset, system.id);
             assert.ok(!("values" in die) && !("valueMap" in die));
             const numbers = Array.from({length: size === 100 ? 10 : size}, (_, i) => String(i + 1));
             if (size === 10) numbers[9] = "0";
@@ -173,6 +179,33 @@ test("all pictures, reliefs and labels resolve and follow DSN's native result or
     }
 });
 
+test("the four editable elemental themes share one pack and have separate surfaces and reliefs", async () => {
+    const frames = atlas(assets + "surfaces.json");
+    for (const lang of ["en", "ru"]) {
+        const {api, themes, systems, textures} = setup({lang});
+        hooks.diceSoNiceReady(api);
+        await setImmediate();
+        const names = json(`language/${lang}.json`)["master-module"].masterDice.elements;
+        assert.deepEqual(systems.filter(s => s.id.startsWith("master-dice-elemental")).map(s => s.id),
+            ["master-dice-elemental"]);
+        for (const element of elements) {
+            const key = "elemental-" + element;
+            const id = "master-dice-" + key;
+            const theme = themes.find(t => t.name === id);
+            assert.ok(names[element]);
+            assert.equal(theme.description, names[element]);
+            assert.equal(theme.texture, id);
+            assert.ok(!theme.textureComposite);
+            const texture = textures.get(id);
+            assert.equal(texture.material, theme.material);
+            assert.equal(texture.composite, "hard-light");
+            assert.equal(texture.source, key + ".webp");
+            assert.equal(texture.bump, key + "-bump.webp");
+            assert.ok(frames[texture.source] && frames[texture.bump]);
+        }
+    }
+});
+
 test("one failed texture falls back to the palette without blocking other packs", async t => {
     const {api, themes, systems} = setup();
     const log = t.mock.method(console, "error", () => {});
@@ -185,7 +218,7 @@ test("one failed texture falls back to the palette without blocking other packs"
     hooks.diceSoNiceReady(api);
     await setImmediate();
     assert.equal(systems.length, types.length);
-    assert.equal(themes.length, types.length);
+    assert.equal(themes.length, types.length + elements.length);
     assert.deepEqual(themes.filter(t => t.texture === "none").map(t => t.name), ["master-dice-ooze"]);
     assert.equal(log.mock.callCount(), 1);
 });
@@ -196,7 +229,7 @@ test("DSN 7 designs, inks and sounds use registered IDs without altering player 
     await setImmediate();
     const theme = key => themes.find(t => t.name === "master-dice-" + key);
     assert.equal(theme("planescape").material, "pocket_galaxy");
-    assert.equal(theme("elemental").material, "pocket_nebula");
+    assert.equal(theme("elemental").material, "stone");
     assert.equal(theme("aberration").material, "watcher");
     assert.equal(theme("celestial").material, "stone");
     assert.equal(theme("celestial").labelInk, "starwell");

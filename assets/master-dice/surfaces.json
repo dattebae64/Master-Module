@@ -239,6 +239,70 @@
         "w": 256,
         "h": 256
       }
+    },
+    "elemental-fire.webp": {
+      "frame": {
+        "x": 0,
+        "y": 1536,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-fire-bump.webp": {
+      "frame": {
+        "x": 256,
+        "y": 1536,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-water.webp": {
+      "frame": {
+        "x": 512,
+        "y": 1536,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-water-bump.webp": {
+      "frame": {
+        "x": 768,
+        "y": 1536,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-earth.webp": {
+      "frame": {
+        "x": 1024,
+        "y": 1536,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-earth-bump.webp": {
+      "frame": {
+        "x": 0,
+        "y": 1792,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-air.webp": {
+      "frame": {
+        "x": 256,
+        "y": 1792,
+        "w": 256,
+        "h": 256
+      }
+    },
+    "elemental-air-bump.webp": {
+      "frame": {
+        "x": 512,
+        "y": 1792,
+        "w": 256,
+        "h": 256
+      }
     }
   },
   "meta": {

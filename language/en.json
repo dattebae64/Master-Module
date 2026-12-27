@@ -140,6 +140,7 @@
                 "noPermission": "Permission required",
                 "invalidValue": "Incompatible value",
                 "readFailed": "Could not read current value",
+                "changedDuringImport": "Value changed or import interrupted. Review it again.",
                 "writeFailed": "Foundry did not confirm the write",
                 "sensitive": "May contain credentials"
             },
@@ -150,10 +151,13 @@
                 "unsupportedVersion": "This profile was saved in an unsupported World Settings format.",
                 "duplicateSettings": "The profile contains repeated settings. Export a fresh profile.",
                 "exportFailed": "Could not download the settings profile.",
+                "stalePreview": "Settings have changed. Review the refreshed list and select your changes again.",
+                "cleanupPartial": "World cleanup started, but Planar Effects was not disabled. Check scenes and effects. The settings backup cannot restore them.",
                 "backupFailed": "Could not save the recovery copy in this tab. The settings were left untouched.",
                 "applyFailed": "Could not finish importing settings."
             },
             "reviewExport": "Select settings to export",
+            "privacyHint": "Review hidden third-party settings before sharing the file. The filter may miss private data.",
             "exportHelp": "Select the settings you want to share. Settings recognized as containing credentials are omitted.",
             "currentValue": "Current",
             "incomingValue": "After import"
@@ -215,6 +219,7 @@
         },
         "requestsAccepted": "GM confirmed the request operation.",
         "requestsDeclined": "The GM could not apply the request operation. Check the queue.",
+        "requestsTimeout": "No GM acknowledgement within 15 seconds. Check the queue before retrying.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
             "legacyGuide": {
@@ -554,6 +559,17 @@
             "hint": "Run built-in macros and browse Laziriti's optional macro collection.",
             "laziriti": "Laziriti",
             "own": "My macros",
+            "snapshot": {
+                "title": "Tile from snapshot",
+                "description": "Select an area on the grid to save a WebP image and place it as a tile in the same spot.",
+                "instructions": "Drag to select an area · Esc or right-click to cancel",
+                "cells": "{width} × {height} cells",
+                "noScene": "Open a scene on the canvas first.",
+                "permission": "You need permission to update the scene, browse directories and upload files.",
+                "created": "Saved the WebP snapshot and placed a tile on the current level.",
+                "savedOnly": "No tile was created. The snapshot was saved to {path}.",
+                "failed": "Could not capture the map. Check the images and access to the assets folder. See the console for details."
+            },
             "roulette": {
                 "title": "Outlands Roulette",
                 "description": "Pick a random location with equal odds per cell (161) or zone (11). Share the result in chat if you wish."
@@ -691,7 +707,10 @@
             "noResults": "No matches",
             "searching": "Searching compendiums…",
             "failed": "Action failed. See the console for details.",
-            "invalid": "Choose a level 1–20 character or a CR 0–30 NPC.",
+            "invalid": "Choose a level 1–20 character, a party, a CR 0–30 NPC or an encounter with NPCs.",
+            "skippedMembers": "Skipped {count} encounter entries. Check the NPC references and quantities.",
+            "countLimit": "The count was capped at {max} per monster.",
+            "lookupAll": "Hero, monster, group or encounter…",
             "needNPC": "Select one NPC with a CR between 0 and 30.",
             "cr": "CR",
             "needName": "Enter a name.",
@@ -722,7 +741,7 @@
             "clear": "Clear",
             "minor": "Minor",
             "minorHint": "Mark negligible threats as Minor to exclude them from the multiplier count while keeping their XP.",
-            "dropMonsters": "Drop a monster from the world or a compendium. Add it again to increase its count.",
+            "dropMonsters": "Drop a monster or encounter. Counts are added together. Formula-only quantities are rolled once.",
             "perHero": "per hero",
             "outmatched": "A monster’s CR exceeds the highest hero level. Check its damage in a single turn.",
             "createEncounter": "Create encounter",
@@ -740,7 +759,7 @@
         "monsterMaker": {
             "auto": "Auto",
             "estimate": "Scale estimated from the image. Check the selected value.",
-            "fallback": "Could not detect the scale. Select it manually.",
+            "scaleFallback": "Could not detect the scale. Select it manually.",
             "title": "Monster Maker",
             "hint": "Copy an actor or edit its name, portrait and prototype token.",
             "defaultVisibility": "Monster Maker — show names to everyone by default",
@@ -770,6 +789,7 @@
             "failed": "Monster Maker could not load or save the actor. See the console for details."
         },
         "tokenFlip": {
+            "writeCancelled": "Token changes were not confirmed. Check the values and try again.",
             "title": "Token Flip",
             "next": "Next appearance",
             "preset": "Appearance",
@@ -843,7 +863,7 @@
         },
         "moduleSelector": {
             "disablePlanarEffects": "Disable Planar Effects",
-            "planarEffectsCleanup": "Existing effects and lights in this world remain active unless you clear them before disabling the component. A world reset also cancels pending planar saves and restores reversible forms and alignment.",
+            "planarEffectsCleanup": "Existing effects and lights in this world remain active unless you clear them before disabling the component. A world reset also cancels pending planar saves and restores reversible forms and alignment. Back up your world before cleanup. A settings export cannot restore scenes, actors or effects.",
             "resetAndDisable": "Clear world effects and disable",
             "keepAndDisable": "Keep effects and disable",
             "cancel": "Cancel",
@@ -1342,7 +1362,8 @@
                 "planarResetCancel": "Cancel",
                 "planarResetWorld": "Entire world",
                 "planarResetScene": "Current scene",
-                "planarResetConsequences": "A scene reset clears effects from its tokens. A world reset covers all scenes and actors. Pending planar saves in the chosen scope are cancelled.",
+                "planarResetConsequences": "Scene reset affects its tokens and effects originating here. Shared histories, multi-scene forms and effects without an origin are kept until a world reset. Pending saves in the chosen scope are cancelled.",
+                "planarResetSharedRules": "Shared world rules are active. A scene reset leaves them enabled, so effects may be reapplied.",
                 "planarResetScope": "Choose where to disable automatic planar rules and remove Master Module’s effects.",
                 "planarReset": "Disable influences and clear effects",
                 "abyssRecoveryDescription": "After a long rest, a DC 15 Charisma save ends corruption. Remove Curse and Dispel Evil and Good also end it. After 1d4 + 2 uninterrupted days in the Abyss, alignment becomes chaotic evil.",

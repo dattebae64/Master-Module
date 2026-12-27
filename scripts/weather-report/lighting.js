@@ -2,7 +2,7 @@ import {Constants as C} from "../requests/constants.js";
 import {layerDarkness} from "../planar-effects/layers.js";
 import {flag as planarFlag, planarSettings, rulesChanged} from "../planar-effects/state.js";
 import {daylight, worldRegion} from "./daylight.js";
-import {seasonKey} from "./weather.js";
+import {calendarSeason} from "./weather.js";
 
 const flag = "weatherLighting";
 const levelPath = "environment.darknessLevel";
@@ -34,7 +34,7 @@ export function solarTime(time = game.time, region = worldRegion()) {
     const length = hours * perHour;
     if (!Number.isFinite(minute) || minute < 0 || minute >= length) return null;
     const name = calendar?.seasons?.values?.[parts.season]?.name;
-    const regional = hours === 24 && perHour === 60 && daylight(region, seasonKey(name));
+    const regional = hours === 24 && perHour === 60 && daylight(region, calendarSeason(name));
     const eventMinute = (key, fallback) => {
         if (regional) return regional[key];
         const value = typeof calendar?.[key] === "function" ? calendar[key](parts) : fallback;
@@ -82,6 +82,11 @@ export function lightingContext(scene) {
 // time and scene flags when it starts, including after a rewind or disable.
 let writes = Promise.resolve();
 let scheduled = false;
+let litScenes;
+function refreshLighting() {
+    litScenes = undefined;
+    return syncLighting();
+}
 function enqueue(task) {
     const result = writes.then(task);
     writes = result.catch(warn);
@@ -105,7 +110,9 @@ export function setLighting(scene, settings, previous) {
             patch["flags." + C.ID + ".-=" + flag] = null;
             if (!scene.environment.darknessLock) patch[levelPath] = saved.original;
         }
-        return Boolean(await scene.update(patch, {animateDarkness: settings?.twilight === 0 ? false : 1000}));
+        const savedScene = await scene.update(patch, {animateDarkness: settings?.twilight === 0 ? false : 1000});
+        litScenes = undefined;
+        return Boolean(savedScene);
     });
 }
 
@@ -117,7 +124,8 @@ export function syncLighting() {
         if (!activeGM()) return;
         const sun = solarTime();
         if (!sun) return;
-        for (const scene of game.scenes.values()) {
+        litScenes ??= [...game.scenes.values()].filter(scene => lightingConfig(scene));
+        for (const scene of litScenes) {
             if (!activeGM()) return;
             try {
                 const config = lightingConfig(scene);
@@ -132,9 +140,18 @@ export function syncLighting() {
 }
 
 export function registerLighting() {
-    Hooks.once("ready", syncLighting);
-    for (const hook of ["updateWorldTime", "canvasReady", "userConnected", rulesChanged]) Hooks.on(hook, syncLighting);
+    litScenes = undefined;
+    Hooks.once("ready", refreshLighting);
+    Hooks.on("updateWorldTime", syncLighting);
+    for (const hook of ["canvasReady", "createScene", "deleteScene", "userConnected", rulesChanged]) Hooks.on(hook, refreshLighting);
     Hooks.on("updateScene", (_scene, changes) => {
+        const flags = changes.flags?.[C.ID];
+        if ((flags && (flag in flags || "-=" + flag in flags)) || changes.flags?.["-=" + C.ID] !== undefined
+            || "flags." + C.ID + "." + flag in changes || "flags." + C.ID + ".-=" + flag in changes) {
+            // The scene update may itself be waiting for this hook inside the lighting queue.
+            // Invalidate immediately and let the next tick read the new configuration.
+            litScenes = undefined;
+        }
         if ("active" in changes || changes.environment?.darknessLock !== undefined || changes.flags?.[C.ID]?.[planarFlag]) {
             syncLighting();
         }

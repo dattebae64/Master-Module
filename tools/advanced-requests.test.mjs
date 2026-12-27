@@ -58,3 +58,53 @@ test("dropping a portrait selects its actor for requests without changing the us
     assert.equal(settings.get("selectedActorId"), actor.id);
     assert.equal(settings.get("useForRequests"), "token");
 });
+
+test("two rapid operations from the second GM survive a busy authority and each get a receipt", async t => {
+    game.user = gm;
+    const second = {id: "second", isGM: true, getFlag: () => second.operation};
+    users.set(second.id, second);
+    settings.set("requestMigrationworld", true);
+    settings.set("queue", ["first", "a", "b"].map(id => ({id, name: id, level: 0, img: "test.webp"})));
+    const block = Promise.withResolvers(), entered = Promise.withResolvers();
+    const set = game.settings.set;
+    t.mock.method(game.settings, "set", async (...args) => {
+        entered.resolve();
+        await block.promise;
+        return set(...args);
+    });
+    const first = processOperation({action: "remove", id: "first"});
+    await entered.promise;
+    function send(id) {
+        second.operation = {action: "remove", id, nonce: "nonce" + id};
+        return processOperation(second.operation, second.id);
+    }
+    const a = send("a"), b = send("b");
+    block.resolve();
+    assert.deepEqual(await Promise.all([first, a, b]), [true, true, true]);
+    assert.deepEqual(getQueue(), []);
+    assert.equal(await send("b"), true);
+});
+
+test("sender waits for the matching receipt, including a refusal, before reusing its flag", async () => {
+    const {deleteRequest} = await import("../scripts/requests/queue.js");
+    const second = game.user = {id: "sender", isGM: true};
+    const flags = [], notices = [];
+    globalThis.ui = {notifications: {info() {}, warn: key => notices.push(key)}};
+    foundry.utils = {randomID: () => "nonce" + flags.length};
+    second.setFlag = async (_, key, op) => flags.push(op);
+    const receipt = (nonce, applied) => fire("updateSetting", {
+        key: "master-module.queue", value: [{operationReceipts: {sender: {nonce, applied}}}]
+    }, {}, {});
+    const a = deleteRequest("a"), b = deleteRequest("b");
+    await new Promise(resolve => setImmediate(resolve));
+    receipt("stale", true);
+    assert.deepEqual(flags.map(row => row.id), ["a"]);
+    receipt(flags[0].nonce, false);
+    assert.equal(await a, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(flags.map(row => row.id), ["a", "b"]);
+    receipt(flags[1].nonce, true);
+    assert.equal(await b, true);
+    assert.deepEqual(notices, ["master-module.requestsDeclined"]);
+    game.user = gm;
+});

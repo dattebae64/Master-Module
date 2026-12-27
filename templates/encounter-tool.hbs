@@ -1,7 +1,7 @@
 <section class="et-body">
     <div class="et-bar">
         <div class="et-picker">
-            <input type="search" name="lookup" autocomplete="off" placeholder="{{localize "master-module.encounters.lookup"}}" aria-label="{{localize "master-module.encounters.lookup"}}">
+            <input type="search" name="lookup" autocomplete="off" placeholder="{{#if calculator}}{{localize "master-module.encounters.lookupAll"}}{{else}}{{localize "master-module.encounters.lookup"}}{{/if}}" aria-label="{{localize "master-module.encounters.lookup"}}">
             <div class="et-results" hidden></div>
         </div>
         <button type="button" data-action="operate" data-op="selected"><i class="fa-solid fa-crosshairs"></i> {{localize "master-module.encounters.selected"}}</button>
@@ -25,7 +25,7 @@
                     {{#if img}}<img alt="" src="{{img}}">{{/if}}
                     <span class="et-name" title="{{name}}">{{name}}</span>
                     <label>{{localize "master-module.encounters.lvl"}} <input type="number" required name="level" min="1" max="20" value="{{level}}"></label>
-                    {{#unless actor}}<label>× <input type="number" required name="count" aria-label="{{localize "master-module.encounters.qty"}}" min="1" max="999" value="{{count}}"></label>{{/unless}}
+                    {{#unless actor}}<label>× <input type="number" required name="count" aria-label="{{localize "master-module.encounters.qty"}}" min="1" max="{{../maxCount}}" value="{{count}}"></label>{{/unless}}
                     <button class="et-icon" type="button" title="{{localize "master-module.encounters.remove"}}" aria-label="{{localize "master-module.encounters.remove"}}" data-action="operate" data-op="remove">×</button>
                 </div>
                 {{else}}<div class="et-empty">{{localize "master-module.encounters.dropHeroes"}}</div>{{/each}}
@@ -46,8 +46,8 @@
                         {{#if ../legacy}}<label title="{{localize "master-module.encounters.minorHint"}}"><input type="checkbox" name="minor" {{#if minor}}checked{{/if}}> {{localize "master-module.encounters.minor"}}</label>{{/if}}
                     </div>
                     <button type="button" class="et-icon" data-action="operate" data-op="minus" aria-label="−">−</button>
-                    <input type="number" name="count" min="1" max="999" required aria-label="{{localize "master-module.encounters.qty"}}" value="{{count}}">
-                    <button type="button" class="et-icon" data-action="operate" data-op="plus" aria-label="+">+</button>
+                    <input type="number" name="count" min="1" max="{{../maxCount}}" required aria-label="{{localize "master-module.encounters.qty"}}" value="{{count}}">
+                    <button type="button" class="et-icon" data-action="operate" data-op="plus" aria-label="+" {{#if atLimit}}disabled{{/if}}>+</button>
                     <button class="et-icon" type="button" data-action="operate" data-op="remove" title="{{localize "master-module.encounters.remove"}}" aria-label="{{localize "master-module.encounters.remove"}}">×</button>
                 </div>
                 {{else}}<div class="et-empty">{{localize "master-module.encounters.dropMonsters"}}</div>{{/each}}

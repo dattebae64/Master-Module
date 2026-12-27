@@ -99,7 +99,7 @@ function uniqueActors(actors) {
 }
 
 function onScene(actor, scene) {
-    return scene?.tokens.some(token => token.actor?.uuid === actor.uuid);
+    return Boolean(actor?.uuid && scene?.tokens.some(token => token.actor?.uuid === actor.uuid));
 }
 
 function partyActor(actor) {
@@ -225,6 +225,7 @@ function playerPairs(kind, scene) {
     const pairs = new Map();
     for (const user of activePlayers()) {
         const actor = user.character;
+        if (!isCreature(actor)) continue;
         if ((!worldScope() || onScene(actor, scene)) && accepts(scene, actor) && eligible(kind, actor, scene) && actor.testUserPermission(user, "OWNER") && !pairs.has(actor.uuid)) {
             pairs.set(actor.uuid, {actor, user});
         }
@@ -282,7 +283,7 @@ export async function leaveArborea(scene = viewedScene()) {
 
 export function currentPlanarRequest(data, actor) {
     if ((data.worldResetId ?? "") !== game.settings.get(C.ID, resetWorldKey)) return false;
-    if (!data.sceneId) return true;
+    if (!data.sceneId) return !hadesSave(data);
     if (data.worldScope !== undefined && data.worldScope !== worldScope()) return false;
     if (worldScope() && data.sceneId !== game.scenes.active?.id) return false;
     const scene = game.scenes.get(data.sceneId);
@@ -290,6 +291,12 @@ export function currentPlanarRequest(data, actor) {
     const state = sceneEffects(scene);
     if ((data.resetId ?? null) !== (state.resetId ?? null)) return false;
     if (state.modernRules === false) return false;
+    if (hadesSave(data)) {
+        if (!state.hadesTransformation) return false;
+        if (actor && !onScene(actor, scene)
+            && (worldScope() || scene.id !== game.scenes.active?.id || !partyActor(actor))) return false;
+        if (actor && data.kind === "dissonance" && !eligible("dissonance", actor, scene)) return false;
+    }
     if (actor && (visitSaves.has(data.kind) || data.kind === "feyMemory"
         || (data.kind === "arboreaLonging" && !data.effectId)) && !affected(state, actor)) return false;
     if (!visitSaves.has(data.kind)) return true;
@@ -362,10 +369,10 @@ async function resolveSave(actor, request, data, {event, automatic = false} = {}
         let updates = [];
         let summary;
         if (data.kind === "arboreaLonging") updates = arboreaOutcome(actor, failed, {...data, dc: saveDC(data)});
-        if (data.kind === "elysium") updates = elysiumOutcome(actor, failed);
+        if (data.kind === "elysium") updates = elysiumOutcome(actor, failed, data.sceneId);
         if (data.kind === "bytopia" && failed) updates = await imposeBytopia(actor, data.sceneId);
-        if (data.kind === "dissonance" && failed) updates = await exhaustionIncrease(actor);
-        if (data.kind === "madWind" && failed) updates = await exhaustionIncrease(actor, {wind: true});
+        if (data.kind === "dissonance" && failed) updates = await exhaustionIncrease(actor, {sceneId: data.sceneId});
+        if (data.kind === "madWind" && failed) updates = await exhaustionIncrease(actor, {wind: true, sceneId: data.sceneId});
         if (abyssSaves.has(data.kind)) updates = await abyssOutcome(actor, failed, data, result);
         if (despairSaves.has(data.kind)) updates = await despairOutcome(actor, failed, data, result);
         if (data.kind === "nineHells" && failed) updates = await imposePlanarAlignment(actor, data.kind, data.sceneId, "le");
@@ -393,20 +400,15 @@ function processGMResult(result) {
     const owner = result.author;
     if (!allowedRoller(owner, request.author, entry, data.kind)) return;
     gmResults = gmResults.then(async () => {
-        if (game.users.activeGM !== game.user || !currentPlanarRequest(data, {uuid: mark.actorUuid}) || result.getFlag("dnd5e", "requestResult")) return;
+        if (game.users.activeGM !== game.user || result.getFlag("dnd5e", "requestResult")) return;
         const total = result.rolls[0]?.total;
         if (!Number.isFinite(total)) return;
         const actor = fromUuidSync(mark.actorUuid, {strict: false});
-        if (isCreature(actor) && actor.testUserPermission(owner, "OWNER")) {
+        if (isCreature(actor) && currentPlanarRequest(data, actor) && actor.testUserPermission(owner, "OWNER")) {
             if (hadesSave(data)) {
-                if (!request.author.isGM) {
-                    const scene = game.scenes.get(data.sceneId);
-                    const present = scene && (onScene(actor, scene)
-                        || (!worldScope() && scene.id === game.scenes.active?.id && partyActor(actor)));
-                    if (!present || !sceneEffects(scene).hadesTransformation
-                        || (data.kind === "dissonance" && !eligible("dissonance", actor, scene))) return;
-                }
-                const updates = total < defaultDC ? await hadesFailure(actor, result.id, data.kind === "hadesTransformation") : [];
+                const updates = total < defaultDC
+                    ? await hadesFailure(actor, result.id, data.kind === "hadesTransformation", data.sceneId) : [];
+                if (game.users.activeGM !== game.user || !currentPlanarRequest(data, actor)) return;
                 await commitPlanarUpdates([...updates, saveReceipt(result, request, mark.actorUuid)]);
                 return;
             }
@@ -481,18 +483,28 @@ const resetSceneFlags = {
     hades: "off", ysgardBanner: null
 };
 
-async function clearCreatureInfluences(actor) {
+async function clearCreatureInfluences(actor, scene) {
+    const sceneId = scene?.id;
+    const belongs = effect => !sceneId || effectState(effect)?.sceneId === sceneId;
     const token = actor.token;
     const original = game.actors.get(actor.getFlag?.("dnd5e", "originalActor"));
-    const restored = await restoreBeastForm(actor);
-    if (restored) actor = token?.actor ?? original;
-    if (!actor) return;
-    const operations = dispelPlanarEffects(actor);
-    const alreadyRemoved = new Set(operations.flatMap(operation => operation.documentName === "ActiveEffect" ? operation.ids ?? [] : []));
-    for (const effect of actor.effects.values()) {
-        if (effectState(effect) && !alreadyRemoved.has(effect.id)) operations.push(deleteEffect(effect));
+    const curse = planarEffect(actor, "beastCurse");
+    // A linked polymorph can restore tokens on several maps. Reserve that for a world reset.
+    if (curse && belongs(curse) && (!scene || token || ![...game.scenes.values()].some(s => s !== scene && onScene(actor, s)))) {
+        if (await restoreBeastForm(actor)) actor = token?.actor ?? original;
     }
-    await commitPlanarUpdates([...operations, ...removePlanarExhaustion(actor)]);
+    if (!actor) return;
+    const operations = dispelOuterEffects(actor, sceneId);
+    for (const effect of actor.effects.values()) {
+        const state = effectState(effect);
+        if (!state || !belongs(effect)) continue;
+        // These effects have associated history, or require the native form restoration above.
+        if (Object.hasOwn(alignmentPlanes, state.kind) || ["elysium", "arborea"].includes(state.kind)
+            || (scene && state.kind === "beastCurse" && actor.isPolymorphed)) continue;
+        operations.push(deleteEffect(effect));
+    }
+    operations.push(...removePlanarExhaustion(actor, sceneId));
+    await commitPlanarUpdates(operations.map(operation => ({...operation, masterModulePlanarReset: true})));
 }
 
 export async function resetPlanarInfluences(scene = viewedScene(), scope) {
@@ -500,7 +512,8 @@ export async function resetPlanarInfluences(scene = viewedScene(), scope) {
     const title = text("planarReset");
     const choice = scope ?? await foundry.applications.api.DialogV2.wait({
         window: {title}, modal: true, rejectClose: false,
-        content: `<p>${text("planarResetScope")}</p><p>${text("planarResetConsequences")}</p>`,
+        content: `<p>${text("planarResetScope")}</p><p>${text("planarResetConsequences")}</p>`
+            + (worldScope() ? `<p>${text("planarResetSharedRules")}</p>` : ""),
         buttons: [
             ...(canEditScene(scene) ? [{action: "scene", label: text("planarResetScene")}] : []),
             {action: "world", label: text("planarResetWorld")},
@@ -511,8 +524,8 @@ export async function resetPlanarInfluences(scene = viewedScene(), scope) {
     if (!game.user.isGM || (choice === "scene" && !canEditScene(scene))) return;
     const world = choice === "world";
     const scenes = world ? [...game.scenes.values()] : [scene];
-    if (world) await game.settings.set(C.ID, resetWorldKey, foundry.utils.randomID());
-    if (world || (worldScope() && scene?.id === game.scenes.active?.id)) {
+    if (world) {
+        await game.settings.set(C.ID, resetWorldKey, foundry.utils.randomID());
         await game.settings.set(C.ID, worldRulesKey, {});
     }
     const path = `flags.${C.ID}.${flag}`;
@@ -526,10 +539,10 @@ export async function resetPlanarInfluences(scene = viewedScene(), scope) {
     await clearArcadiaRegions(scenes);
     const failures = [];
     if (isDnd5e()) {
-        const actors = worldCreatures().filter(actor => world || onScene(actor, scene) || (scene === game.scenes.active && partyActor(actor)));
+        const actors = world ? worldCreatures() : uniqueActors(scene.tokens.map(token => token.actor));
         for (const actor of actors) {
             try {
-                await clearCreatureInfluences(actor);
+                await clearCreatureInfluences(actor, world ? null : scene);
             } catch (error) {
                 failures.push(new Error(actor.name, {cause: error}));
             }
@@ -754,6 +767,16 @@ export async function maintainCreatures(actors, visit) {
     if (errors.length) throw new AggregateError(errors, "Planar Effects: " + errors.length + " actor(s) failed");
 }
 
+// Rebuild on full maintenance (ready, GM handoff, scene/level changes). Keep
+// effect hooks current so world-clock updates do not materialize every synthetic actor.
+const timerActors = new Map();
+const timerKinds = new Set([...Object.keys(alignmentPlanes), "abyss", "limboStability"]);
+function indexTimers(actor) {
+    if (game.users.activeGM !== game.user || !isCreature(actor)) return;
+    if (actor.effects.some(effect => timerKinds.has(effectState(effect)?.kind))) timerActors.set(actor.uuid, actor);
+    else timerActors.delete(actor.uuid);
+}
+
 let queuedTick;
 function maintain({actor, scene: updateScene, timersOnly = false, now = currentWorldTime(), limboChanged = false} = {}) {
     if (game.users.activeGM !== game.user) return;
@@ -767,7 +790,9 @@ function maintain({actor, scene: updateScene, timersOnly = false, now = currentW
     maintenance = maintenance.then(async () => {
         if (tick && queuedTick === tick) queuedTick = undefined;
         if (game.users.activeGM !== game.user) return;
-        const actors = actor ? uniqueActors([actor]) : worldCreatures();
+        const actors = actor ? uniqueActors([actor]) : timersOnly ? [...timerActors.values()] : worldCreatures();
+        if (!actor && !timersOnly) timerActors.clear();
+        if (!timersOnly) actors.forEach(indexTimers);
         await maintainCreatures(actors, async target => {
             if (updateScene && updateScene !== active && planeOf(updateScene) === "mount-celestia"
                 && accepts(updateScene, target) && !sceneEffects(updateScene).celestiaOff && !partyActor(target) && !onScene(target, active) && onScene(target, updateScene)) {
@@ -840,6 +865,7 @@ export function registerOuterPlanes() {
     Hooks.on("updateWorldTime", now => { maintain({timersOnly: true, now}); });
     Hooks.on(rulesChanged, key => { if (key !== rollsKey) maintain(); });
     Hooks.on("updateScene", (scene, changes) => {
+        if (changes.flags?.[C.ID]?.[flag]?.resetId || changes[`flags.${C.ID}.${flag}.resetId`]) return;
         const plane = foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.outerPlane`);
         const rulesChanged = ["targetIds", "targetMode", "layerEffects", "layerId", "orbDistance", "classicRules", "physicalRules", "gravityOverride", "etherealRegion", "modernRules", "celestiaOff", "abyssCorruption", "arcadiaVitality", "hunter"].some(key =>
             foundry.utils.getProperty(changes, `flags.${C.ID}.${flag}.${key}`) !== undefined);
@@ -849,13 +875,32 @@ export function registerOuterPlanes() {
     Hooks.on("updateToken", (token, changes) => {
         if ("actorId" in (changes ?? {}) || "actorLink" in (changes ?? {})) maintain({scene: token.parent});
     });
-    Hooks.on("deleteToken", token => { if (token.actorLink && isCreature(token.actor)) maintain({actor: token.actor}); });
-    Hooks.on("updateActor", (actor, changes) => {
+    Hooks.on("createActor", indexTimers);
+    Hooks.on("deleteScene", () => { maintain(); });
+    Hooks.on("deleteToken", token => {
+        if (token.actorLink) {
+            if (isCreature(token.actor)) maintain({actor: token.actor});
+            return;
+        }
+        for (const [uuid, actor] of timerActors) {
+            if (actor.token === token || uuid === token.actor?.uuid || uuid.startsWith(token.uuid + ".Actor.")) {
+                timerActors.delete(uuid);
+            }
+        }
+        if (game.users.activeGM === game.user) {
+            maintenance = maintenance.then(removeOrphanedLimboLights).catch(report);
+        }
+    });
+    Hooks.on("updateActor", (actor, changes, options) => {
+        if (options?.masterModulePlanarReset) return;
         if (["system.details.alignment", "system.abilities.int.value", "system.attributes.movement"].some(path => foundry.utils.getProperty(changes, path) !== undefined)) maintain({actor});
     });
     for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
-        Hooks.on(hook, effect => {
+        Hooks.on(hook, (effect, changes, options) => {
             const actor = effect.target ?? effect.parent;
+            indexTimers(actor);
+            // Create/delete pass options second, update passes them third.
+            if (changes?.masterModulePlanarReset || options?.masterModulePlanarReset) return;
             if (isCreature(actor) && effectState(effect)?.kind === "limboStability") {
                 maintain({actor, limboChanged: true});
             }
@@ -865,6 +910,7 @@ export function registerOuterPlanes() {
         });
     }
     Hooks.on("deleteActor", actor => {
+        timerActors.delete(actor.uuid);
         if (game.users.activeGM === game.user && isCreature(actor)) {
             commitPlanarUpdates(limboLightRemovals([...game.scenes.values()], actor.uuid)).catch(report);
         }

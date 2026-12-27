@@ -161,3 +161,36 @@ test("rapid time changes use the latest time and cannot undo a pending restore",
     assert.equal(scene.environment.darknessLevel, .37);
     assert.equal(lightingConfig(scene), null);
 });
+
+test("localized seasons drive daylight, fractional minutes round with carry and unlit scenes skip clock work", async () => {
+    const {clock} = await import("../scripts/weather-report/daylight.js");
+    const {settings, add, hooks} = setup();
+    settings.weatherRegion = "anauroch";
+    game.time.calendar.seasons.values[0].name = "MyCalendar.Season1";
+    game.i18n = {localize: key => key === "MyCalendar.Season1" ? "Зима" : key};
+    assert.equal(solarTime().sunrise, 425);
+    assert.equal(clock(327.5), "05:28");
+    assert.equal(clock(359.5), "06:00");
+    let reads = 0;
+    const unlit = add("unlit");
+    unlit.getFlag = () => { reads++; };
+    registerLighting();
+    await hooks.get("ready")();
+    reads = 0;
+    await hooks.get("updateWorldTime")();
+    assert.equal(reads, 0);
+});
+
+test("the scene update hook does not wait on its own lighting write", async () => {
+    const {scene, hooks} = setup();
+    registerLighting();
+    const update = scene.update.bind(scene);
+    scene.update = async patch => {
+        await update(patch);
+        const result = hooks.get("updateScene")(scene, patch);
+        assert.equal(result, undefined);
+        return scene;
+    };
+    assert.ok(await setLighting(scene, config, snapshot(scene)));
+    assert.ok(await setLighting(scene, null, snapshot(scene)));
+});

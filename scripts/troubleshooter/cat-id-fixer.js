@@ -85,17 +85,24 @@ function advancementSource(item) {
     return item.system?.sourceItem || (root && `${root.type}:${root.identifier}`);
 }
 
+function conflicts(item, candidate) {
+    const left = item.system, right = candidate.system;
+    if (["value", "subtype", "baseItem"].some(key =>
+        left.type?.[key] && right.type?.[key] && !valuesMatch(left.type[key], right.type[key]))) return true;
+    const source = candidate.flags?.cat?.automation?.sourceType || advancementSource(candidate);
+    const origin = advancementSource(item);
+    if (source && origin && !valuesMatch(source, origin)) return true;
+    return false;
+}
+
 function corroborates(item, candidate, translated) {
     const left = item.system, right = candidate.system;
     if (item.type === "spell") return sameSpell(left, right);
-    if (["value", "subtype", "baseItem"].some(key =>
-        left.type?.[key] && right.type?.[key] && !valuesMatch(left.type[key], right.type[key]))) return false;
-    const source = candidate.flags?.cat?.automation?.sourceType || advancementSource(candidate);
-    const origin = advancementSource(item);
-    if (source && origin && !valuesMatch(source, origin)) return false;
+    if (conflicts(item, candidate)) return false;
     if (sameCitation(left.source, right.source)) return true;
     if (translated && valuesMatch(left.description?.value, right.description?.value)) return true;
-    if (item.type === "feat") return valuesMatch(origin, source);
+    if (item.type === "feat") return valuesMatch(advancementSource(item),
+        candidate.flags?.cat?.automation?.sourceType || advancementSource(candidate));
     return valuesMatch(left.type?.baseItem, right.type?.baseItem);
 }
 
@@ -183,7 +190,7 @@ export function scanActor(actor, catalog, lookup) {
             const fromOrigin = catalog.entries.filter(entry => entry.type === item.type
                 && originMatches(origins, entry.uuid)
                 && (item.type !== "spell" || sameSpell(item.system, entry.system)));
-            if (new Set(fromOrigin.map(identifier)).size > 1) return {...row, status: "ambiguous"};
+            if (new Set(fromOrigin.map(identifier)).size > 1 || fromOrigin.some(entry => conflicts(item, entry))) return {...row, status: "ambiguous"};
             if (fromOrigin.length) return matched(row, fromOrigin[0]);
             if (rules !== "2014") return {...row, status: "unverifiedEdition"};
 

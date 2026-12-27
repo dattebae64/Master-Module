@@ -13,7 +13,22 @@ const resolve = (base, rel) => {
   }
   return full;
 };
-const json = (rel) => JSON.parse(fs.readFileSync(resolve(root, rel), 'utf8'));
+function json(rel) {
+  const text = fs.readFileSync(resolve(root, rel), 'utf8');
+  const parsed = JSON.parse(text);
+  // Parse strings as a unit so braces and quotes inside a translation are ignored.
+  const scopes = [];
+  for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
+    if (token === '{') scopes.push(new Set());
+    else if (token === '}') scopes.pop();
+    else if (token.endsWith(':')) {
+      const key = JSON.parse(token.slice(0, -1));
+      if (scopes.at(-1).has(key)) fail(rel + ' duplicate key ' + key);
+      scopes.at(-1).add(key);
+    }
+  }
+  return parsed;
+}
 const manifest = json('module.json');
 if (manifest.id !== 'master-module') fail('Unexpected module id');
 if (!manifest.esmodules?.length) fail('No JS module entry point');

@@ -20,7 +20,7 @@ const levels = LEVELS.map(level => `${level}Request`);
 const operationFlag = "requestOperation";
 let outgoing = Promise.resolve();
 let pending = Promise.resolve();
-let submittedNonce;
+let submission;
 
 export function getRequestData(level = 0, source = game.settings.get(C.ID, "useForRequests")) {
     const actor = game.actors.get(game.settings.get(C.ID, "selectedActorId"));
@@ -84,6 +84,10 @@ export function isAuthority() {
 /** Serialize operations on one GM. Players never submit stale whole queues. */
 export function processOperation(operation, requesterId = game.user.id) {
     if (!isAuthority()) return Promise.resolve(false);
+    // Validate the flag at receipt, before a slow write for another client can delay this operation.
+    if (operation?.nonce && game.users.get(requesterId)?.getFlag(C.ID, operationFlag)?.nonce !== operation.nonce) {
+        return Promise.resolve(false);
+    }
     const result = pending.then(async () => {
         if (!isAuthority()) return false;
         const requester = game.users.get(requesterId);
@@ -93,7 +97,6 @@ export function processOperation(operation, requesterId = game.user.id) {
         const {nonce} = operation;
         const receipts = operationReceipts();
         if (nonce && receipts[requesterId]?.nonce === nonce) return receipts[requesterId].applied;
-        if (nonce && requester.getFlag(C.ID, operationFlag)?.nonce !== nonce) return false;
         const current = getQueue();
         const queue = applyOperation(current.slice(), operation);
         const applied = Boolean(queue && (operation.action !== "add"
@@ -131,18 +134,36 @@ export function processOperation(operation, requesterId = game.user.id) {
     return result;
 }
 
-/** For non-authority clients, true means Foundry accepted the submission flag. */
-export async function submitOperation(operation) {
+/** Keep the outbound flag occupied until the elected GM acknowledges this operation. */
+export function submitOperation(operation) {
+    return enqueueSubmission(() => sendOperation(operation));
+}
+
+async function sendOperation(operation) {
     if (!game.users.activeGM) {
         ui.notifications.warn(game.i18n.localize(`${C.ID}.errors.noActiveGM`));
         return Promise.resolve(false);
     }
     if (isAuthority()) return processOperation(operation);
     const nonce = foundry.utils.randomID();
-    submittedNonce = nonce;
-    await game.user.setFlag(C.ID, operationFlag, {...operation, nonce, recoverable: true});
-    if (submittedNonce === nonce) ui.notifications.info(game.i18n.localize(`${C.ID}.requestsSubmitted`));
-    return true;
+    const receipt = new Promise(resolve => { submission = {nonce, resolve}; });
+    let timer;
+    try {
+        await game.user.setFlag(C.ID, operationFlag, {...operation, nonce, recoverable: true});
+        if (submission) {
+            ui.notifications.info(game.i18n.localize(`${C.ID}.requestsSubmitted`));
+            timer = setTimeout(() => {
+                if (submission?.nonce !== nonce) return;
+                ui.notifications.warn(game.i18n.localize(`${C.ID}.requestsTimeout`));
+                submission.resolve(false);
+                submission = undefined;
+            }, 15000);
+        }
+        return await receipt;
+    } finally {
+        clearTimeout(timer);
+        submission = undefined;
+    }
 }
 
 function enqueueSubmission(submit) {
@@ -163,14 +184,14 @@ export function addRequest(level) {
             else Hooks.callAll("advancedRequestsImageRequired");
             return false;
         }
-        return submitOperation({action: "add", id: data.id, data});
+        return sendOperation({action: "add", id: data.id, data});
     });
 }
 
 export function deleteRequest(id, activate = false) {
     if (!game.user.isGM && id !== game.user.id) return Promise.resolve(false);
-    return enqueueSubmission(() => submitOperation({action: "remove", id, activate,
-        messageActivate: game.settings.get(C.ID, "messageActivate")}));
+    return submitOperation({action: "remove", id, activate,
+        messageActivate: game.settings.get(C.ID, "messageActivate")});
 }
 
 export async function playQueueSound(queue, options = {}) {
@@ -215,10 +236,11 @@ onComponentSetup("requests", () => {
     // Optional bridge for the original Visual Novel Dialogues setting contract.
     // Only the elected GM writes world settings, avoiding one write per client.
     function syncVisualNovel(setting, options = {}) {
-        if (setting.key === `${C.ID}.queue` && submittedNonce) {
+        if (setting.key === `${C.ID}.queue` && submission) {
             const receipt = operationReceipts(setting.value)[game.user.id];
-            if (receipt?.nonce === submittedNonce) {
-                submittedNonce = undefined;
+            if (receipt?.nonce === submission.nonce) {
+                submission.resolve(receipt.applied);
+                submission = undefined;
                 const message = game.i18n.localize(`${C.ID}.${receipt.applied ? "requestsAccepted" : "requestsDeclined"}`);
                 if (receipt.applied) ui.notifications.info(message);
                 else ui.notifications.warn(message);

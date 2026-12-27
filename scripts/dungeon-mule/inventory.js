@@ -36,6 +36,32 @@ export function ownsInventory(actor, user) {
     return actor && user && actor.testUserPermission(user, "OWNER");
 }
 
+// canViewContents depends on the local client. During approval also check as the submitting player.
+export function visibleInventory(actor, id, user = game.user, contents = false) {
+    if (user?.isGM) return true;
+    const item = actor?.items.get(id);
+    if (!item || !ownsInventory(actor, user)) return false;
+    const seen = new Set();
+    let parent = contents ? id : item.system.container;
+    while (parent) {
+        const system = actor.items.get(parent)?.system;
+        if (seen.has(parent) || !system || system.canViewContents === false
+            || (system.identified === false && system.properties?.has?.("unidentifiedContents"))) return false;
+        seen.add(parent);
+        parent = system.container;
+    }
+    return true;
+}
+
+function bagBalance(item) {
+    return Object.entries(item.system.currency ?? {}).filter(([, amount]) => amount !== 0)
+        .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+        .map(([key, amount]) => {
+            coinUnits(amount, coinScale(key));
+            return {key, amount};
+        });
+}
+
 export function canSelectItem(item, user) {
     const quantity = item?.system?.quantity;
     return Boolean(item?.system?.isPhysical && item.testUserPermission(user, "OWNER")
@@ -65,6 +91,7 @@ export function selectInventoryItems(actor, roots, user) {
 
     const selected = new Set();
     const pending = [...roots];
+    if (pending.some(id => !visibleInventory(actor, id, user))) throw new MuleError("itemUnavailable");
     while (pending.length) {
         const id = pending.pop();
         if (selected.has(id)) continue;
@@ -76,7 +103,9 @@ export function selectInventoryItems(actor, roots, user) {
     const rows = [...selected].sort().map(id => {
         const item = actor.items.get(id);
         const container = item.system.container;
-        return {id, quantity: item.system.quantity, container: selected.has(container) ? container : null};
+        const row = {id, quantity: item.system.quantity, container: selected.has(container) ? container : null};
+        if (item.type === "container") row.balance = bagBalance(item);
+        return row;
     });
     if (rows.length && !rows.some(row => row.container === null)) throw new MuleError("itemUnavailable");
     return rows;
@@ -114,7 +143,7 @@ export function coinSource(value) {
 export function coinFields(actor, excluded = new Set()) {
     if (!actor) return [];
     const bags = [...actor.items.values()].filter(item => item.type === "container"
-        && !excluded.has(item.id) && canSelectItem(item, game.user));
+        && visibleInventory(actor, item.id, game.user, true) && !excluded.has(item.id) && canSelectItem(item, game.user));
     return [actor, ...bags].flatMap(wallet => Object.entries(wallet.system.currency ?? {})
         .filter(([key, amount]) => Object.hasOwn(CONFIG.DND5E.currencies, key)
             && Number.isFinite(amount) && (wallet === actor ? amount >= 0 : amount > 0))
@@ -140,7 +169,7 @@ export function checkCoins(source, coins, destination, requester = game.user, it
         const {bag, key} = parsed;
         const wallet = bag ? source.items.get(bag) : source;
         if (bag && (wallet?.type !== "container" || !canSelectItem(wallet, requester)
-            || items.some(item => item.id === bag))) throw new MuleError("coinUnavailable");
+            || !visibleInventory(source, bag, requester, true) || items.some(item => item.id === bag))) throw new MuleError("coinUnavailable");
         const scale = coinScale(key);
         const units = coinUnits(row.amount, scale);
         const balance = coinUnits(wallet.system.currency?.[key], scale);
@@ -180,6 +209,15 @@ export function inventoryOperations(source, target, request, requester) {
     })) throw new MuleError("inventoryChanged");
 
     const {debits, credit} = checkCoins(source, request.coins, target, requester, items);
+    const wallets = [];
+    for (const row of items) {
+        const previous = snapshot.get(row.id).balance ?? [];
+        if (JSON.stringify(row.balance ?? []) !== JSON.stringify(previous)) throw new MuleError("inventoryChanged");
+        if (row.balance) wallets.push({
+            uuid: source.uuid, baseId: source.isToken ? source.parent.actorId : source.id,
+            bag: row.id, moving: row.balance
+        });
+    }
     const operations = [];
     if (items.length) {
         const ids = new Map(items.map(row => [row.id, foundry.utils.randomID()]));
@@ -194,9 +232,8 @@ export function inventoryOperations(source, target, request, requester) {
             return copy;
         });
         operations.push({action: "create", documentName: "Item", parent: target, data, keepId: true});
-        operations.push({action: "delete", documentName: "Item", parent: source, ids: items.map(row => row.id)});
+        operations.push({action: "delete", documentName: "Item", parent: source, ids: items.map(row => row.id), masterModuleMuleTransfer: request.id});
     }
-    const wallets = [];
     const bagUpdates = [];
     const changes = [...debits];
     if (request.coins.length) changes.push([target, credit]);
@@ -229,12 +266,17 @@ export async function commitInventoryBatch(operations, wallets, transferId) {
     let conflict = false;
     const matchesBalances = stage => wallets.every(wallet => {
         const actor = resolveActor(wallet.uuid);
+        if (wallet.moving) {
+            if (stage === "after") return true;
+            const bag = actor?.items.get(wallet.bag);
+            return bag && JSON.stringify(bagBalance(bag)) === JSON.stringify(wallet.moving);
+        }
         const currency = (wallet.bag ? actor?.items.get(wallet.bag) : actor)?.system.currency;
         return wallet.coins.every(coin => currency?.[coin.key] === coin[stage]);
     });
 
-    // Foundry's pre-update hooks run on the sending client before it dispatches the batch.
-    // Compare both wallets again at that point and track overlapping broadcasts until the response.
+    // Check debits, credits and whole moving bags again before batch dispatch.
+    // Watch overlapping broadcasts until the response arrives.
     const beforeUpdate = (_document, _changes, options) => {
         if (options?.masterModuleMuleTransfer !== transferId) return;
         if (conflict || !matchesBalances("before")) {
@@ -248,13 +290,15 @@ export async function commitInventoryBatch(operations, wallets, transferId) {
         const nested = prefix ? changes.delta : changes;
         const amounts = changes[path] ?? nested?.system?.currency;
         if (wallets.some(wallet => wallet.bag === bag && (wallet.uuid === actor.uuid || (!actor.isToken && wallet.baseId === actor.id))
-            && wallet.coins.some(({key}) => Object.hasOwn(changes, `${path}.${key}`)
-                || Object.hasOwn(nested ?? {}, `system.currency.${key}`) || Object.hasOwn(amounts ?? {}, key)))) {
+            && (wallet.moving ? amounts !== undefined || Object.keys(changes).some(k => k.startsWith(path + "."))
+                : wallet.coins.some(({key}) => Object.hasOwn(changes, `${path}.${key}`)
+                || Object.hasOwn(nested ?? {}, `system.currency.${key}`) || Object.hasOwn(amounts ?? {}, key))))) {
             conflict = true;
         }
     };
     const hooks = [
         ["preUpdateItem", beforeUpdate],
+        ["preDeleteItem", (item, options) => beforeUpdate(item, null, options)],
         ["updateItem", (item, changes, options) => afterUpdate(item.parent, changes, options, "", item.id)],
         ["preUpdateActor", beforeUpdate],
         ["preUpdateToken", beforeUpdate],

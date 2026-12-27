@@ -38,10 +38,10 @@ test("Master Macros gates the roulette separately from scene imports and externa
     const app = new Menu();
     const cards = async () => (await app._prepareContext({isFirstRender: true})).ownMacros.map(card => card.action);
     assert.ok(tools());
-    assert.deepEqual(await cards(), ["outlandsRoulette", "exportPlayerCharacters"]);
+    assert.deepEqual(await cards(), ["outlandsRoulette", "exportPlayerCharacters", "captureTile"]);
     assert.equal(app.tabGroups.macros, "own");
     game.user.createScenes = true;
-    assert.deepEqual(await cards(), ["importScene", "importScenes", "outlandsRoulette", "exportPlayerCharacters"]);
+    assert.deepEqual(await cards(), ["importScene", "importScenes", "outlandsRoulette", "exportPlayerCharacters", "captureTile"]);
 
     // The script brings a previously opened dialog forward, including on a second launch.
     globalThis.__outlandsRoulette = {rendered: true, bringToFront() { raised++; }};
@@ -54,6 +54,7 @@ test("Master Macros gates the roulette separately from scene imports and externa
     assert.deepEqual(await cards(), ["importScene", "importScenes"]);
     await launch();
     Menu.DEFAULT_OPTIONS.actions.exportPlayerCharacters.call(app);
+    await Menu.DEFAULT_OPTIONS.actions.captureTile.call(app);
     assert.equal(raised, 2, "a stale GM card must not launch the roulette as a player");
     game.user.createScenes = false;
     assert.deepEqual(await cards(), []);

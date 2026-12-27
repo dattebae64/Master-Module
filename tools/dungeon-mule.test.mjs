@@ -179,3 +179,41 @@ test("Dungeon Mule debits nested bags and actor once and combines the credit", a
     assert.equal(inner.system.currency.gp,0);
     assert.equal(outer.system.currency.gp,15);
 });
+
+test("moving a closed nested bag protects contents and checks every wallet again before dispatch", async () => {
+    const {source, destination, user} = setup();
+    const {selectInventoryItems, visibleInventory, coinFields, checkCoins, inventoryOperations, commitInventoryBatch} =
+        await import("../scripts/dungeon-mule/inventory.js");
+    const bag = (id, gp, container = null) => ({
+        id, type: "container", testUserPermission: () => true,
+        system: {isPhysical: true, quantity: 1, container, currency: {gp}}
+    });
+    const outer = bag("aaaaaaaaaaaaaaaa", 0);
+    const inner = bag("bbbbbbbbbbbbbbbb", 12, outer.id);
+    const child = bag("cccccccccccccccc", 1, inner.id);
+    for (const item of [outer, inner, child]) source.items.set(item.id, item);
+    Object.assign(outer.system, {identified: false, properties: new Set(["unidentifiedContents"]), canViewContents: false});
+    assert.equal(visibleInventory(source, outer.id, user), true);
+    assert.equal(visibleInventory(source, child.id, user), false);
+    assert.equal(visibleInventory(source, child.id, {isGM: true}), true);
+    assert.deepEqual(coinFields(source).map(row => row.key), ["gp"]);
+    assert.throws(() => selectInventoryItems(source, [child.id], user), /itemUnavailable/);
+    outer.system.canViewContents = true; // GM evaluating the player's request
+    assert.throws(() => checkCoins(source, [{key: inner.id + ":gp", amount: 1}], null, user), /coinUnavailable/);
+    const items = selectInventoryItems(source, [outer.id], user);
+    assert.deepEqual(items.map(row => row.balance.map(coin => coin.amount)), [[], [12], [1]]);
+    game.items = {fromCompendium: item => ({system: structuredClone(item.system)})};
+    foundry.utils.randomID = () => "new";
+    const plan = () => inventoryOperations(source, destination, {items, coins: [], id: requestId}, user);
+    const {operations, wallets} = plan();
+    assert.deepEqual(operations.map(row => row.action), ["create", "delete"]);
+    assert.equal(operations[0].data.reduce((sum, item) => sum + item.system.currency.gp, 0), 13);
+    outer.system.currency.gp = 50;
+    assert.throws(plan, /inventoryChanged/);
+    outer.system.currency.gp = 0;
+    inner.system.currency.gp = 0;
+    assert.throws(plan, /inventoryChanged/);
+    await assert.rejects(commitInventoryBatch(operations, wallets, requestId), /coinConflictBefore/);
+    outer.system.identified = true;
+    assert.equal(visibleInventory(source, child.id, user), true);
+});

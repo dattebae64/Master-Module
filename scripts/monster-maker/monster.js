@@ -11,12 +11,12 @@ export function monsterChanges({name, everyone, token = "", portrait = "", scale
     name = name.trim();
     portrait = portrait.trim();
     token = token.trim();
-    if (!name || ![1, 2, 3].includes(scale)) throw new Error("Invalid name or token scale");
+    if (!name || ((token || scale !== null) && ![1, 2, 3].includes(scale))) throw new Error("Invalid name or token scale");
     const subject = {scale};
     const prototypeToken = {
         name, displayName: everyone ? modes.HOVER : modes.OWNER_HOVER,
         prependAdjective: false, appendNumber: false,
-        texture: {scaleX: scale, scaleY: scale}, ring: {subject}
+        ...(scale !== null && {texture: {scaleX: scale, scaleY: scale}, ring: {subject}})
     };
     if (typeof actorLink === "boolean") prototypeToken.actorLink = actorLink;
     if (token) {

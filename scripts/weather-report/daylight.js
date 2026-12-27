@@ -1,6 +1,6 @@
 import {Constants as C} from "../requests/constants.js";
 import {regions} from "./regions.js";
-import {seasonKey} from "./weather.js";
+import {calendarSeason} from "./weather.js";
 
 // Approximate winter/summer shift of sunrise from 06:00, in minutes.
 const shifts = {
@@ -20,6 +20,7 @@ export function daylight(region, season) {
 }
 
 export function clock(minutes, perHour = 60) {
+    minutes = Math.round(minutes);
     return [Math.floor(minutes / perHour), minutes % perHour].map(n => String(n).padStart(2, "0")).join(":");
 }
 
@@ -39,7 +40,7 @@ export function installDaylight() {
         methods[key] = {configurable: true, writable: true, value: function(time = game.time.components) {
             const parts = typeof time === "number" ? this.timeToComponents(time) : time;
             const name = this.seasons?.values?.[parts?.season]?.name;
-            const hours = daylight(worldRegion(), seasonKey(name));
+            const hours = daylight(worldRegion(), calendarSeason(name));
             if (!hours) return original.call(this, time);
             if (key === "sunrise" || key === "sunset") return hours[key] / 60;
             // Keep each half of the HUD orbit in sync even for very short days.

@@ -29,7 +29,13 @@ function parseRequest(request) {
         if (!validId(row?.id) || itemIds.has(row.id) || !Number.isSafeInteger(row.quantity) || row.quantity <= 0
             || (row.container !== null && !validId(row.container))) return null;
         itemIds.add(row.id);
-        items.push({id: row.id, quantity: row.quantity, container: row.container});
+        const item = {id: row.id, quantity: row.quantity, container: row.container};
+        if (row.balance !== undefined) {
+            if (!Array.isArray(row.balance) || row.balance.some(coin => !coinSource(coin?.key)
+                || coin.key.includes(":") || !Number.isFinite(coin.amount) || coin.amount <= 0)) return null;
+            item.balance = row.balance.map(({key, amount}) => ({key, amount}));
+        }
+        items.push(item);
     }
     for (const row of request.coins) {
         const parsed = coinSource(row?.key);

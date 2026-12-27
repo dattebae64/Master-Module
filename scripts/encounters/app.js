@@ -1,8 +1,8 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {onComponentSetup} from "../module-selector.js";
 import {playerCharacters} from "../master-macros/player-characters.js";
-import {proficiency, ratingName, ratings, worldEdition, xpFor} from "./rules.js";
-import {eligible, Roster} from "./roster.js";
+import {proficiency, ratingName, ratings, worldEdition, maxCount, monsterXP} from "./rules.js";
+import {eligible, groupHeroes, rosterEntries, Roster} from "./roster.js";
 import {ratedName, scaledCopy, suggestion} from "./scaling.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
@@ -23,7 +23,7 @@ function calculatorContext(roster, rulesOpen) {
     const result = roster.result();
     const {heroes, total, adjusted, factor, counted, monsters, legacy, difficulty, perHero, margin} = result;
     return {
-        ...result, calculator: true, encounterName: roster.name, rulesOpen,
+        ...result, maxCount, calculator: true, encounterName: roster.name, rulesOpen,
         rulesEdition: legacy ? "2014" : "2024",
         rulesHint: label(legacy ? "tip2014" : "tip2024"),
         rulesText: label(legacy ? "rules2014" : "rules2024"),
@@ -34,7 +34,7 @@ function calculatorContext(roster, rulesOpen) {
         })),
         party: roster.party.map(row => ({...row, name: row.actor?.name ?? label("manual"), img: row.actor?.img})),
         enemies: roster.enemies.map(row => ({
-            ...row, name: row.actor.name, img: row.actor.img, cr: ratingName(row.cr), subtotal: number(row.count * row.xp)
+            ...row, atLimit: row.count >= maxCount, name: row.actor.name, img: row.actor.img, cr: ratingName(row.cr), subtotal: number(row.count * row.xp)
         })),
         difficulty: label(difficulty), level: difficulty,
         tiers: result.tiers.map(tier => ({...tier, name: label(tier.id), value: number(tier.xp)})),
@@ -59,7 +59,7 @@ function scalingContext(actor, draft) {
             value: cr, name: ratingName(cr), selected: cr === draft.target, disabled: cr === details.cr
         })),
         stats: [
-            {name: label("xp"), before: number(xpFor(details.cr)), after: number(xpFor(draft.target))},
+            {name: label("xp"), before: number(monsterXP(actor)), after: number(monsterXP(actor, draft.target))},
             {name: label("pb"), before: "+" + pb(details.cr), after: "+" + pb(draft.target)},
             {name: label("hitDice"), before: attributes.hp.formula || "—", after: data.system.attributes.hp.formula}
         ],
@@ -142,7 +142,18 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
                 else this.draft.name = event.target.value;
             }
         });
-        body.addEventListener("change", event => this.change(event.target).catch(report));
+        // A numeric field commits on blur, before the button receives its click.
+        // Keep the button in the DOM until the action has consumed the new value.
+        let clicking = false;
+        body.addEventListener("pointerdown", event => {
+            clicking = Boolean(event.target.closest("[data-action]"));
+        }, true);
+        body.addEventListener("pointerup", () => { clicking = false; }, true);
+        body.addEventListener("pointercancel", () => { clicking = false; }, true);
+        body.addEventListener("change", event => {
+            const defer = clicking && event.target.type === "number" && event.target.checkValidity();
+            this.change(event.target, !defer).catch(report);
+        });
     }
 
     async search(value, results) {
@@ -150,7 +161,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         const version = ++this.searchVersion;
         results.hidden = !query;
         if (!query) return;
-        const types = this.roster ? ["character", "npc", "group"] : ["npc"];
+        const types = this.roster ? ["character", "npc", "group", "encounter"] : ["npc"];
         const matches = [];
         const collect = (entries, pack) => {
             for (const entry of entries) {
@@ -158,7 +169,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
                 const cr = entry.type === "npc" ? entry.system?.details?.cr : undefined;
                 matches.push({
                     name: entry.name, origin: pack?.title ?? label("world"),
-                    rating: ratings.includes(cr) ? label("cr") + " " + ratingName(cr) : null,
+                    rating: entry.type === "encounter" ? label("encounter") : ratings.includes(cr) ? label("cr") + " " + ratingName(cr) : null,
                     uuid: pack ? pack.getUuid?.(entry._id) ?? "Compendium." + pack.collection + ".Actor." + entry._id : entry.uuid
                 });
             }
@@ -211,14 +222,30 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     async add(actors) {
         if (!allowed() || this.busy) return;
         if (this.roster) {
-            const members = actors.flatMap(actor => actor?.type === "group"
-                ? actor.system.members.map(m => m.actor) : [actor]);
-            let added = false;
-            for (const actor of members) {
-                const source = actor?.isToken ? game.actors.get(actor.id) : actor;
-                if (this.roster.add(source)) added = true;
+            this.busy = true;
+            const body = this.element?.querySelector(".et-body");
+            if (body) body.inert = true;
+            try {
+                const {entries, skipped} = await rosterEntries(actors);
+                if (!allowed() || this.rendered === false) return;
+                if (skipped) ui.notifications.warn(format("skippedMembers", {count: skipped}));
+                if (!entries.length) {
+                    if (!skipped) warn("invalid");
+                    return;
+                }
+                const first = actors.length === 1 && actors[0]?.type === "encounter" && !this.roster.enemies.length;
+                if (first && actors[0].name && this.roster.name === label("encounter")) this.roster.name = actors[0].name;
+                let capped = false;
+                for (const {actor, count} of entries) {
+                    const row = this.roster.enemies.find(enemy => enemy.actor.uuid === actor.uuid);
+                    if ((row?.count ?? 0) + count > maxCount) capped = true;
+                    this.roster.add(actor, count);
+                }
+                if (capped) ui.notifications.warn(format("countLimit", {max: maxCount}));
+            } finally {
+                this.busy = false;
+                if (body) body.inert = false;
             }
-            if (!added) return warn("invalid");
         } else {
             if (actors.length !== 1 || !eligible(actors[0], false)) return warn("needNPC");
             this.source = actors[0];
@@ -235,7 +262,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         };
     }
 
-    async change(input) {
+    async change(input, render = true) {
         if (!allowed() || this.busy) return;
         const {name, value, valueAsNumber} = input;
         if (name === "edition") this.roster.edition = value;
@@ -248,7 +275,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
             if (name === "minor") row.minor = input.checked;
             else if (input.checkValidity()) row[name] = valueAsNumber;
         } else return;
-        await this.render();
+        if (render) await this.render();
     }
 
     async operate(target) {
@@ -263,7 +290,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         if (op === "lookup") return this.load(uuid);
         if (op === "selected") return this.add((globalThis.canvas?.tokens?.controlled ?? []).map(t => t.document.actor));
         if (op === "party") {
-            const members = game.actors.party?.system.members.map(m => m.actor).filter(a => eligible(a, true) && a.type === "character");
+            const members = groupHeroes(game.actors.party);
             return this.add(members?.length ? members : [...playerCharacters().values()].filter(a => a.type === "character"));
         }
         if (op === "create") return this.create();
@@ -274,7 +301,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
             const {side, index} = target.closest("[data-side]").dataset;
             const rows = this.roster[side];
             if (op === "remove") rows.splice(index, 1);
-            else if (op === "plus") rows[index].count = Math.min(999, rows[index].count + 1);
+            else if (op === "plus") rows[index].count = Math.min(maxCount, rows[index].count + 1);
             else if (op === "minus") rows[index].count = Math.max(1, rows[index].count - 1);
         }
         await this.render();
@@ -303,6 +330,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         } finally {
             body.inert = false;
             this.busy = false;
+            if (this.rendered) await this.render();
         }
     }
 }
@@ -346,7 +374,9 @@ for (const [component, key, App, order] of [
         });
         Hooks.on("getHeaderControlsActorSheetV2", (sheet, controls) => {
             const actor = sheet.actor ?? sheet.document;
-            if (!allowed() || !eligible(actor, App === MasterCalculator)) return;
+            const collection = App === MasterCalculator && ["group", "encounter"].includes(actor?.type)
+                && !actor.invalid && actor.visible !== false;
+            if (!allowed() || (!collection && !eligible(actor, App === MasterCalculator))) return;
             controls.push({action: component, label: title, icon, onClick: async () => {
                 if (!allowed()) return;
                 const app = await new App().render({force: true});

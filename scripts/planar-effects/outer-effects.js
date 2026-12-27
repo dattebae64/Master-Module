@@ -75,19 +75,19 @@ export function trackExhaustionRecovery(effect, changes, options) {
     }
 }
 
-export function removePlanarExhaustion(actor) {
+export function removePlanarExhaustion(actor, sceneId) {
     const effect = exhaustionEffect(actor);
     const count = planarExhaustion(effect);
-    if (!effect || !count) return [];
+    if (!effect || !count || (sceneId && effect.getFlag(C.ID, "planarExhaustionScene") !== sceneId)) return [];
     const remaining = effect.system.level - count;
     const operation = remaining <= 0 ? deleteEffect(effect) : updateEffect(effect, {
         "system.level": remaining,
-        ...Object.fromEntries([exhaustionFlag, "hadesExhaustion", "windExhaustion"].map(key => [`flags.${C.ID}.-=${key}`, null]))
+        ...Object.fromEntries([exhaustionFlag, "hadesExhaustion", "windExhaustion", "planarExhaustionScene"].map(key => [`flags.${C.ID}.-=${key}`, null]))
     });
     return [{...operation, masterModulePlanarReset: true}];
 }
 
-export async function exhaustionIncrease(actor, {wind = false, hades = false} = {}) {
+export async function exhaustionIncrease(actor, {wind = false, hades = false, sceneId} = {}) {
     const cls = CONFIG.ActiveEffect.documentClass;
     const id = cls.ID.EXHAUSTION;
     const effect = exhaustionEffect(actor);
@@ -95,6 +95,10 @@ export async function exhaustionIncrease(actor, {wind = false, hades = false} = 
         const level = Math.min(effect.system.level + 1, effect.system.maxLevel);
         if (level <= effect.system.level) return [];
         const changes = {"system.level": level, [`flags.${C.ID}.${exhaustionFlag}`]: planarExhaustion(effect) + 1};
+        if (sceneId && !planarExhaustion(effect)) changes[`flags.${C.ID}.planarExhaustionScene`] = sceneId;
+        else if (effect.getFlag?.(C.ID, "planarExhaustionScene") && effect.getFlag(C.ID, "planarExhaustionScene") !== sceneId) {
+            changes[`flags.${C.ID}.-=planarExhaustionScene`] = null;
+        }
         if (hades) changes[`flags.${C.ID}.hadesExhaustion`] = (effect.getFlag?.(C.ID, "hadesExhaustion") ?? 0) + 1;
         const windMadness = wind && level === 6;
         if (windMadness) changes[`flags.${C.ID}.windExhaustion`] = true;
@@ -104,7 +108,7 @@ export async function exhaustionIncrease(actor, {wind = false, hades = false} = 
             operations.push(createEffect(actor, {
                 name: text("pandemoniumMadness"), img: "icons/svg/daze.svg",
                 description: `<p>${text("pandemoniumMadnessDescription")}</p>`,
-                flags: {[C.ID]: {[effectFlag]: {kind: "pandemoniumMadness"}}}
+                flags: {[C.ID]: {[effectFlag]: {kind: "pandemoniumMadness", sceneId}}}
             }));
         }
         return operations;
@@ -112,7 +116,7 @@ export async function exhaustionIncrease(actor, {wind = false, hades = false} = 
     const source = (await cls.fromStatusEffect("exhaustion")).toObject();
     source._id = id;
     source.system.level = 1;
-    source.flags = {...source.flags, [C.ID]: {...source.flags?.[C.ID], [exhaustionFlag]: 1, ...(hades ? {hadesExhaustion: 1} : {})}};
+    source.flags = {...source.flags, [C.ID]: {...source.flags?.[C.ID], [exhaustionFlag]: 1, ...(sceneId ? {planarExhaustionScene: sceneId} : {}), ...(hades ? {hadesExhaustion: 1} : {})}};
     return [createEffect(actor, source, true)];
 }
 
@@ -232,7 +236,7 @@ function saveJoyHistory(actor, failures) {
         updates: [{_id: actor.id, [`flags.${C.ID}.${joyHistory}`]: failures}]};
 }
 
-export function elysiumOutcome(actor, failed) {
+export function elysiumOutcome(actor, failed, sceneId) {
     const effect = planarEffect(actor, "elysium");
     const failures = effect ? effectState(effect).failures : actor.getFlag?.(C.ID, joyHistory) ?? 0;
     if (failures >= 3) return [];
@@ -241,7 +245,7 @@ export function elysiumOutcome(actor, failed) {
     const name = next === 3 ? text("overwhelmingJoyAbsolute")
         : format("outer.joyStage", {stage: next === 1 ? "I" : "II"});
     const description = `<p>${text(next === 3 ? "joyAbsoluteDescription" : "joyDescription")}</p>`;
-    const state = {kind: "elysium", failures: next};
+    const state = {kind: "elysium", failures: next, ...(sceneId && {sceneId})};
     return [effect ? updateEffect(effect, {name, description, disabled: false, [effectPath]: state})
         : createEffect(actor, {name, description, img: "icons/svg/aura.svg", flags: {[C.ID]: {[effectFlag]: state}}})];
 }
@@ -265,7 +269,7 @@ export function migrateArboreaLonging(actor) {
         description: `<p>${format("outer.arboreaDescription", {dc: effectState(effect).dc})}</p>`})];
 }
 
-export function arboreaOutcome(actor, failed, {dc, effectId}) {
+export function arboreaOutcome(actor, failed, {dc, effectId, sceneId}) {
     const effect = planarEffect(actor, "arborea");
     if (effectId) return !failed && effect?.id === effectId ? [deleteEffect(effect)] : [];
     if (!failed || effect) return [];
@@ -273,14 +277,23 @@ export function arboreaOutcome(actor, failed, {dc, effectId}) {
         name: text("arboreaLonging"), type: "base", img: "icons/svg/daze.svg",
         description: `<p>${format("outer.arboreaDescription", {dc})}</p>`,
         system: {changes: arboreaChecks},
-        flags: {[C.ID]: {[effectFlag]: {kind: "arborea", dc}}}
+        flags: {[C.ID]: {[effectFlag]: {kind: "arborea", dc, ...(sceneId && {sceneId})}}}
     })];
 }
 
-export function dispelOuterEffects(actor) {
-    const alignments = alignmentEffects(actor).reverse();
+export function dispelOuterEffects(actor, sceneId) {
+    const own = state => !sceneId || state?.sceneId === sceneId;
+    const local = kind => {
+        const effect = planarEffect(actor, kind);
+        if (own(effectState(effect))) return effect;
+    };
+    const chain = alignmentEffects(actor).reverse();
     const starting = characterAlignment(actor);
-    const abyss = actor.getFlag?.(C.ID, "abyssAlignment");
+    const saved = actor.getFlag?.(C.ID, "abyssAlignment");
+    // Never rewind another scene's alignment through a shared history.
+    const shared = chain.some(effect => !own(effectState(effect))) || (saved && !own(saved));
+    const alignments = shared ? [] : chain;
+    const abyss = shared ? null : saved;
     const history = alignments.map(effectState);
     if (abyss?.applied) history.push(abyss);
     // Each applied alignment identifies its predecessor, even for old Abyss flags without timestamps.
@@ -290,14 +303,14 @@ export function dispelOuterEffects(actor) {
         if (index < 0) break;
         original = history.splice(index, 1)[0].original;
     }
-    const elysium = planarEffect(actor, "elysium");
-    const arborea = planarEffect(actor, "arborea");
+    const elysium = local("elysium");
+    const arborea = local("arborea");
     return [
         ...(arborea ? [deleteEffect(arborea)] : []),
         ...(original !== starting || abyss?.applied ? [alignmentUpdate(actor, original,
             abyss?.applied ? {[`flags.${C.ID}.-=abyssAlignment`]: null} : {})] : []),
         ...alignments.map(deleteEffect),
-        ...(actor.getFlag?.(C.ID, joyHistory) || elysium ? [saveJoyHistory(actor, 0)] : []),
+        ...((!sceneId && actor.getFlag?.(C.ID, joyHistory)) || elysium ? [saveJoyHistory(actor, 0)] : []),
         ...(elysium ? [deleteEffect(elysium)] : [])
     ];
 }

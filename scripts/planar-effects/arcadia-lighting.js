@@ -103,14 +103,15 @@ function schedule(scenes, time = game.time?.worldTime ?? 0) {
     return updates;
 }
 
-function sceneIsWatched(scene) {
-    return scene.id === viewedScene()?.id
-        || [...game.users.values()].some(user => user.active && user.viewedScene === scene.id);
+function watchedArcadiaScenes() {
+    const ids = new Set([viewedScene()?.id]);
+    for (const user of game.users.values()) if (user.active && user.viewedScene) ids.add(user.viewedScene);
+    return [...ids].map(id => game.scenes.get(id)).filter(scene => scene && modernArcadia(scene));
 }
 
 function tickRealClock() {
     if (realTickPending || !game.user.isGM || (game.users.activeGM && game.users.activeGM !== game.user)) return;
-    const watched = [...game.scenes.values()].filter(scene => modernArcadia(scene) && sceneIsWatched(scene));
+    const watched = watchedArcadiaScenes();
     const scenes = watched.filter(scene => sceneEffects(scene).arcadiaLightClock === "real" || !watchedScenes.has(scene.id));
     watchedScenes = new Set(watched.map(scene => scene.id));
     if (!scenes.length) return;
@@ -153,8 +154,10 @@ export function registerArcadiaLighting() {
             if (viewedScene()?.id === scene.id) refreshLight();
         }
     });
-    Hooks.on("updateWorldTime", time => schedule([...game.scenes.values()].filter(scene =>
-        modernArcadia(scene) && sceneIsWatched(scene) && sceneEffects(scene).arcadiaLightClock !== "real"), time));
+    Hooks.on("updateWorldTime", time => {
+        if (!game.user.isGM || (game.users.activeGM && game.users.activeGM !== game.user)) return;
+        schedule(watchedArcadiaScenes().filter(scene => sceneEffects(scene).arcadiaLightClock !== "real"), time);
+    });
     const sync = () => schedule([...game.scenes.values()]);
     Hooks.once("ready", () => {
         sync();

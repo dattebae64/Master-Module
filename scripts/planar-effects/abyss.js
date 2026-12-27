@@ -77,7 +77,7 @@ export function trackAbyss(actor, effect, inside, now, {departedFrom, sceneId} =
     if (parseAlignment(original) !== "ce") {
         const applied = writeAlignment(original, "ce");
         operations.unshift(alignmentUpdate(actor, applied, {
-            [`flags.${C.ID}.${alignmentFlag}`]: {original, applied}
+            [`flags.${C.ID}.${alignmentFlag}`]: {original, applied, ...(state.sceneId && {sceneId: state.sceneId})}
         }));
     }
     return operations;

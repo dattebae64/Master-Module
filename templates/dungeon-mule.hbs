@@ -22,7 +22,7 @@
         <ul class="dm-items">
             {{#each items}}
                 <li>
-                    <span>{{name}}{{#if container}} <small>· {{container}}</small>{{/if}}</span>
+                    <span>{{name}}{{#if balance}} <small>· {{balance}}</small>{{/if}}{{#if container}} <small>· {{container}}</small>{{/if}}</span>
                     <span>×{{quantity}}</span>
                     {{> dm-line-actions review=../review userId=../userId requestId=../requestId canDecide=../canDecide canApprove=../canApprove canWithdraw=../canWithdraw}}
                 </li>

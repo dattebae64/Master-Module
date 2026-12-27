@@ -25,8 +25,15 @@ const sensitiveName = /authorization|cookie|webhook|oauth|session[-_. ]?(?:key|i
 function isSensitive(key, value) {
     if (sensitiveName.test(key)) return true;
     const pending = [value];
+    let budget = 1_048_576;
     while (pending.length) {
         const item = pending.pop();
+        if (typeof item === "string" && /^\s*[\[{]/.test(item)) {
+            budget -= item.length;
+            if (budget < 0) return true;
+            try { pending.push(JSON.parse(item)); }
+            catch { /* Ordinary text and formulas may also start with brackets. */ }
+        }
         if (typeof item === "string" && (/(?:^|\s)(?:bearer|basic)\s+\S+|https?:\/\/[^\s]+\/(?:hooks?|webhooks?)\/|[?&](?:access_token|token|key|api_key|signature|sig|x-amz-signature)=/i.test(item)
             || /^(?:[a-z][a-z0-9+.-]*:\/\/[^/\s]+@|-----BEGIN .*PRIVATE KEY-----)/i.test(item))) return true;
         if (!item || typeof item !== "object") continue;
@@ -195,7 +202,7 @@ export function stagedProfile(profile) {
         settings, modules: profile.modules, compendiumLayout: profile.compendiumLayout});
 }
 
-function canonical(value) {
+export function canonical(value) {
     return JSON.stringify(value, (_, item) => isRecord(item)
         ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item);
 }
@@ -267,7 +274,7 @@ export function planImport(profile) {
     return {changes, skipped, unchanged, inactive, missing};
 }
 
-export async function applySettings(entries, saveBackup) {
+export async function applySettings(entries, saveBackup, beforeWrite) {
     const backup = profileHeader();
     const failed = [];
     const writes = [];
@@ -284,7 +291,7 @@ export async function applySettings(entries, saveBackup) {
             continue;
         }
         backup.settings.push({namespace, key, scope, value: copy(current)});
-        writes.push({id, namespace, key, value: copy(incoming)});
+        writes.push({id, namespace, key, value: copy(incoming), expected: canonical(current)});
     }
 
     if (writes.length) saveBackup(backup);
@@ -292,9 +299,18 @@ export async function applySettings(entries, saveBackup) {
     const reloads = id => id === "ru-ru.translateCPR" || registry().get(id)?.requiresReload;
     writes.sort((a, b) => Number(Boolean(reloads(a.id))) - Number(Boolean(reloads(b.id))));
     let applied = 0;
-    for (const {id, namespace, key, value} of writes) {
+    for (const {id, namespace, key, value, expected} of writes) {
         try {
+            const matches = () => canonical(game.settings.get(namespace, key)) === expected;
+            if (!matches() || (beforeWrite && (!await beforeWrite(id, failed) || !matches()))) {
+                failed.push({id, reason: "changedDuringImport"});
+                continue;
+            }
             await game.settings.set(namespace, key, value);
+            if (id === "master-module.components" && canonical(game.settings.get(namespace, key)) !== canonical(value)) {
+                failed.push({id, reason: "writeFailed"});
+                continue;
+            }
             applied++;
         } catch (error) {
             console.error(`${C.ID} | World Settings | ${id}`, error);

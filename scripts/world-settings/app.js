@@ -1,7 +1,7 @@
-import {confirmComponentChange, onComponentSetup} from "../module-selector.js";
+import {clearPlanarWorld, confirmComponentChange, onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
-import {applySettings, collectProfile, compendiumBackupProfile, downloadProfile, planImport, readProfile, stagedProfile} from "./profiles.js";
+import {applySettings, canonical, collectProfile, compendiumBackupProfile, downloadProfile, planImport, readProfile, stagedProfile} from "./profiles.js";
 import {applyCompendiumLayout, canManageCompendiums, planCompendiumLayout} from "./compendiums.js";
 import {activateProfileModules, planModuleActivation} from "./modules.js";
 
@@ -93,6 +93,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (!this.profile) return context;
 
         const plan = planImport(this.profile);
+        this.preview = canonical(plan.changes);
         const retry = recovery?.pending && recovery.template === stagedProfile(this.profile);
         const selected = new Set(retry ? recovery.selected : []);
         const groups = new Map();
@@ -260,7 +261,14 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     async applyProfile(include) {
         if (this.busy || !this.profile) return;
-        const changes = planImport(this.profile).changes.filter(include);
+        const currentPlan = () => planImport(this.profile).changes;
+        const plan = currentPlan();
+        const preview = this.preview ?? canonical(plan);
+        const changes = plan.filter(include);
+        if (preview !== canonical(plan)) {
+            this.error = label("error.stalePreview");
+            return this.render();
+        }
         if (!changes.length) return;
         this.busy = true;
         this.element.querySelector("[data-profile-file]").disabled = true;
@@ -272,7 +280,12 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const prior = readRecovery();
             const retry = prior?.pending && prior.template === template;
             const components = changes.find(row => row.id === C.ID + ".components");
-            if (components && !await confirmComponentChange(components.current, components.incoming)) return;
+            const decision = components ? await confirmComponentChange(components.current, components.incoming) : "keep";
+            if (!decision) return;
+            if (preview !== canonical(currentPlan())) {
+                this.error = label("error.stalePreview");
+                return;
+            }
             let recovery;
             const {applied, failed} = await applySettings(changes, backup => {
                 const selected = new Set(changes.map(row => row.id));
@@ -289,7 +302,13 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                     this.error = label("error.backupFailed");
                     throw error;
                 }
+            }, async (id, failed) => {
+                if (decision !== "reset" || id !== components.id) return true;
+                if (failed.length) return false;
+                this.error = label("error.cleanupPartial");
+                return Boolean(await clearPlanarWorld());
             });
+            if (decision === "reset" && !failed.some(row => row.id === components.id)) this.error = "";
             if (recovery) {
                 const pending = failed.length > 0 || planImport(this.profile).changes.some(row => recovery.selected.includes(row.id));
                 sessionStorage.setItem(recoveryKey(), JSON.stringify(pending ? {...recovery, resume: false} : {backup: recovery.backup, pending}));

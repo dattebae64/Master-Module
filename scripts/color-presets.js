@@ -57,7 +57,7 @@ const paletteKeys = {types: "showCreatureTypes", planes: "showPlanes"};
 export const colorMenuKeys = Object.values(paletteKeys);
 const colorSelectors = "color-picker, input[type=color], input:not([type]), input[type=text]";
 const colorName = /(?:colou?r|tint|hex)$/i;
-const hexValue = /^#?(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const hexValue = /^#?(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const hexExample = /^#?(?:RRGGBB(?:AA)?|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const mounted = new WeakMap();
 const mountedPalettes = new Set();
@@ -70,7 +70,7 @@ function refreshPalettes() {
     const palettes = activePalettes();
     for (const wrapper of mountedPalettes) {
         if (wrapper.isConnected) wrapper.updatePalettes(palettes);
-        else mountedPalettes.delete(wrapper);
+        else wrapper.dispose();
     }
 }
 
@@ -130,21 +130,37 @@ function button(doc, name, className) {
 function textColor(field, hex) {
     const current = String(field.value ?? "").trim();
     const example = hexValue.test(current) ? current : field.placeholder.trim();
-    const keepAlpha = hexValue.test(current) && current.replace(/^#/, "").length === 8;
-    const preferAlpha = keepAlpha || (hexExample.test(example) && example.replace(/^#/, "").length === 8);
-    const plain = field.maxLength === 6 || (hexExample.test(example) && !example.startsWith("#"));
-    const alpha = keepAlpha ? current.slice(-2) : "FF";
-    const variants = preferAlpha ? [hex + alpha, hex] : [hex, hex + alpha];
-    const candidates = variants.flatMap(value => plain ? [value.slice(1), value] : [value, value.slice(1)]);
+    const digits = example.replace(/^#/, "");
+    const keepAlpha = hexValue.test(current) && [4, 8].includes(digits.length);
+    const preferAlpha = keepAlpha || (hexExample.test(example) && digits.length === 8);
+    const plain = field.maxLength === 6 || (hexValue.test(example) || hexExample.test(example)) && !example.startsWith("#");
+    const alpha = keepAlpha ? (digits.length === 4 ? digits.at(-1).repeat(2) : digits.slice(-2)) : "FF";
+    const variants = preferAlpha ? [hex + alpha] : [hex, hex + alpha];
+    const candidates = [];
+    for (const value of variants) {
+        const pairs = value.slice(1).match(/../g);
+        const sizes = [value];
+        if (pairs.every(pair => pair[0] === pair[1])) {
+            sizes.push("#" + pairs.map(pair => pair[0]).join(""));
+            if (digits.length <= 4) sizes.reverse();
+        }
+        for (const size of sizes) {
+            for (const form of plain ? [size.slice(1), size] : [size, size.slice(1)]) {
+                candidates.push(form, form.toLowerCase(), form.toUpperCase());
+            }
+        }
+    }
     let pattern;
     try { if (field.pattern) pattern = new RegExp(`^(?:${field.pattern})$`, "v"); }
     catch { /* The browser also ignores invalid patterns. */ }
     return candidates.find(value => (field.maxLength < 0 || value.length <= field.maxLength)
-        && (field.minLength < 0 || value.length >= field.minLength) && (!pattern || pattern.test(value))) ?? candidates[0];
+        && (field.minLength < 0 || value.length >= field.minLength) && (!pattern || pattern.test(value)));
 }
 
 function applyColor(field, companion, hex) {
-    field.value = field.matches("input:not([type]), input[type=text]") ? textColor(field, hex) : hex;
+    const value = field.matches("input:not([type]), input[type=text]") ? textColor(field, hex) : hex;
+    if (value === undefined || field.matches(":disabled, [readonly]")) return;
+    field.value = value;
     const targets = [field];
     if (companion && !companion.matches(":disabled, [disabled], [readonly]")) {
         companion.value = hex;
@@ -183,6 +199,15 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
     const sync = () => {
         if (!panel.hidden) markSelected(panel, field);
     };
+    wrapper.field = field;
+    wrapper.companion = companion;
+    wrapper.dispose = () => {
+        field.removeEventListener("input", sync);
+        field.removeEventListener("change", sync);
+        mounted.delete(field);
+        mountedPalettes.delete(wrapper);
+        wrapper.remove();
+    };
     field.addEventListener("input", sync);
     field.addEventListener("change", sync);
 
@@ -196,7 +221,8 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
 }
 
 function markSelected(panel, field) {
-    const color = String(field.value ?? "").replace(/^#/, "").toUpperCase();
+    let color = String(field.value ?? "").replace(/^#/, "").toUpperCase();
+    if (color.length === 3 || color.length === 4) color = color.replace(/./g, "$&$&");
     for (const item of panel.querySelectorAll("[data-hex]")) {
         item.setAttribute("aria-pressed", String(item.dataset.hex.slice(1) === color.slice(0, 6)));
     }
@@ -245,7 +271,7 @@ function injectPresets(app, html) {
     const roots = html?.querySelectorAll ? [html] : Array.from(html ?? []);
     const palettes = activePalettes();
     for (const wrapper of mountedPalettes) {
-        if (!wrapper.isConnected) mountedPalettes.delete(wrapper);
+        if (!wrapper.isConnected || !wrapper.field.isConnected) wrapper.dispose();
     }
     for (const root of roots) {
         if (!root?.querySelectorAll) continue;
@@ -253,11 +279,12 @@ function injectPresets(app, html) {
             let insertionPoint = anchor;
             for (const {field, companion} of entries) {
                 const existing = mounted.get(field);
-                if (existing?.parentNode === anchor.parentNode) {
+                if (existing?.parentNode === anchor.parentNode && existing.companion === companion) {
                     mountedPalettes.add(existing);
                     insertionPoint = existing;
                     continue;
                 }
+                existing?.dispose();
                 const name = field.getAttribute("aria-label") || field.labels?.[0]?.textContent.trim()
                     || field.getAttribute("name");
                 const palette = createPalette(field, companion, palettes, entries.length > 1 ? name : "");

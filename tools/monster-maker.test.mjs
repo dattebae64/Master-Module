@@ -112,3 +112,11 @@ test("Actor linking is independent of artwork and the default ring can be disabl
         assert.equal(unchanged.ring.enabled, undefined);
     }
 });
+
+test("automatic scale without a new token leaves the prototype's axes and ring untouched", () => {
+    const data = monsterChanges({name: "Renamed", token: "", scale: null}, modes);
+    assert.equal("texture" in data.prototypeToken, false);
+    assert.equal("ring" in data.prototypeToken, false);
+    const manual = monsterChanges({name: "Renamed", token: "", scale: 2}, modes);
+    assert.equal(manual.prototypeToken.ring.subject.scale, 2);
+});

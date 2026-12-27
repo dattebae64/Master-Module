@@ -2,6 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {exportPlayerCharacters} from "./player-characters.js";
+import {captureTile} from "./tile-snapshot.js";
 import {openOutlandsRoulette} from "./outlands-roulette.js";
 import {BatchSceneImportApp, canCreateScene, SceneImportApp} from "./scene-import.js";
 
@@ -32,6 +33,9 @@ function getOwnMacros() {
         }, {
             action: "exportPlayerCharacters", icon: "fa-file-zipper",
             title: label("characters.title"), description: label("characters.description")
+        }, {
+            action: "captureTile", icon: "fa-crop-simple",
+            title: label("snapshot.title"), description: label("snapshot.description")
         });
     }
     return cards;
@@ -67,6 +71,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         actions: {
             runMacro: MasterMacrosApp.runMacro,
             exportPlayerCharacters,
+            captureTile() { return captureTile(this).catch(reportError); },
             outlandsRoulette: openOutlandsRoulette,
             importScene: () => SceneImportApp.open().catch(reportError),
             importScenes: () => BatchSceneImportApp.open().catch(reportError)
@@ -96,6 +101,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async render(...args) {
         const open = MasterMacrosApp.#openApp ??= this;
         if (open === this) return super.render(...args);
+        if (open.minimized) await open.maximize();
         await open.render(...args);
         open.bringToFront();
         open.element?.querySelector('.tab.active [name="query"]')?.focus();

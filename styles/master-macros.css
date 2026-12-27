@@ -1,3 +1,40 @@
+.mm-snapshot {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  cursor: crosshair;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.mm-snapshot > div {
+  position: absolute;
+  pointer-events: none;
+}
+
+.mm-snapshot > div:first-child {
+  outline: 2px solid #ffc773;
+  box-shadow: inset 0 0 0 1px #201100a6, 0 0 0 100vmax #06081066;
+}
+
+.mm-snapshot > div:last-child {
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 8px 14px;
+  border: 1px solid #ffc77385;
+  border-radius: 6px;
+  background: #17141bf2;
+  color: #fff5e3;
+  text-align: center;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
 .master-macros-launcher {
   --mm-line: color-mix(in srgb, currentColor 25%, transparent);
   --mm-surface: color-mix(in srgb, currentColor 5%, transparent);

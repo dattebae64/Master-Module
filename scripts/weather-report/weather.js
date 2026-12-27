@@ -23,13 +23,18 @@ export function seasonKey(name) {
     }
 }
 
+export function calendarSeason(raw, translated) {
+    const key = seasonKey(raw);
+    if (!raw || key !== "other") return key;
+    return seasonKey(translated ?? globalThis.game?.i18n?.localize?.(raw));
+}
+
 export function calendarDay(time, localize) {
     const {calendar, worldTime} = time;
     const parts = time.components ?? calendar?.timeToComponents?.(worldTime);
     const raw = calendar?.seasons?.values?.[parts?.season]?.name;
     const name = raw ? localize(raw) : "";
-    const key = seasonKey(raw);
-    const season = key === "other" ? seasonKey(name) : key;
+    const season = calendarSeason(raw, name);
     let date;
     try {
         date = calendar?.format?.(parts, "formatMonthDay");

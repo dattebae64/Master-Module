@@ -21,7 +21,16 @@ const xp = [
     7200, 8400, 10000, 11500, 13000, 15000, 18000, 20000, 22000, 25000,
     33000, 41000, 50000, 62000, 75000, 90000, 105000, 120000, 135000, 155000
 ];
+export const maxCount = 999;
 export const xpFor = cr => xp[ratings.indexOf(cr)];
+export function monsterXP(actor, target) {
+    const {details, resources} = actor.system;
+    if (target === undefined && Number.isFinite(details.xp?.value)) return details.xp.value;
+    const lair = resources?.lair;
+    const cr = (target ?? details.cr) + (lair?.value && lair.inside ? 1 : 0);
+    return actor.getCRExp?.(cr) ?? xpFor(cr) ?? xp.at(-1);
+}
+
 export const ratingName = cr => cr > 0 && cr < 1 ? "1/" + (1 / cr) : String(cr);
 export const proficiency = cr => Math.max(2, 1 + Math.ceil(cr / 4));
 export const worldEdition = () => game.settings.get("dnd5e", "rulesVersion") === "legacy" ? "2014" : "2024";
@@ -40,7 +49,7 @@ export function calculate(edition, party, enemies) {
     const levels = new Map();
     let heroes = 0, monsters = 0, counted = 0, total = 0;
     for (const {level, count} of party) {
-        if (!Number.isInteger(level) || !table[level - 1] || !Number.isSafeInteger(count) || count < 1) {
+        if (!Number.isInteger(level) || !table[level - 1] || !Number.isSafeInteger(count) || count < 1 || count > maxCount) {
             throw new RangeError("Invalid party");
         }
         heroes += count;
@@ -52,7 +61,7 @@ export function calculate(edition, party, enemies) {
         return {level, count, contributions};
     });
     for (const {xp, count, minor} of enemies) {
-        if (!Number.isSafeInteger(count) || count < 1 || !Number.isFinite(xp) || xp < 0) {
+        if (!Number.isSafeInteger(count) || count < 1 || count > maxCount || !Number.isFinite(xp) || xp < 0) {
             throw new RangeError("Invalid enemy");
         }
         monsters += count;
@@ -86,7 +95,7 @@ export function calculate(edition, party, enemies) {
 export function encounterData(name, enemies) {
     if (!name.trim() || !enemies.length) throw new Error("Missing encounter name or enemies");
     const members = enemies.map(({actor, count}) => {
-        if (actor.type !== "npc" || !actor.uuid || actor.isToken || !Number.isSafeInteger(count) || count < 1) {
+        if (actor.type !== "npc" || !actor.uuid || actor.isToken || !Number.isSafeInteger(count) || count < 1 || count > maxCount) {
             throw new Error("Invalid encounter member");
         }
         return {uuid: actor.uuid, quantity: {value: count}};

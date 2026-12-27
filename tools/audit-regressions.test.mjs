@@ -207,3 +207,124 @@ test("a delayed old scene render cannot replace the Modern Arcadia clock after c
     assert.equal(app.visible.pane.onScene, true);
     assert.equal(app.visible.pane.arcadiaClock, "18:42");
 });
+
+test("failed backup suppresses all planar writes and stale settings require a fresh preview", async t => {
+    const {register, values, windowFor} = setup();
+    register("components", {}, Object, "master-module");
+    register("other", 2);
+    register("textOptions", JSON.stringify({nested: {apiKey: "test-only"}}), String);
+    const {profile} = collectProfile();
+    assert.equal(stagedProfile(profile).includes("test-only"), false);
+    profile.settings.find(row => row.key === "components").value = {planarEffects: false};
+    const app = windowFor(profile);
+    foundry.applications.api.DialogV2 = {wait: async () => "reset"};
+    const changes = [];
+    game.settings.set = async (_, key) => changes.push(key);
+    foundry.documents = {modifyBatch: async () => changes.push("batch")};
+    foundry.utils = {randomID: () => "new"};
+    sessionStorage.setItem = () => { throw Error("No quota"); };
+    t.mock.method(console, "error", () => {});
+    await app._prepareContext();
+    await app.applyProfile(() => true);
+    assert.match(app.error, /backupFailed/);
+    assert.deepEqual(changes, []);
+    values.set("other", 21);
+    await app.applyProfile(() => true);
+    assert.match(app.error, /stalePreview/);
+    assert.deepEqual(changes, []);
+    await app._prepareContext();
+    foundry.applications.api.DialogV2.wait = async () => { values.set("other", 22); return "reset"; };
+    await app.applyProfile(() => true);
+    assert.match(app.error, /stalePreview/);
+    assert.deepEqual(changes, []);
+});
+
+test("scene reset only removes effects originating on that scene, even for shared offline heroes", async () => {
+    const {resetPlanarInfluences} = await import("../scripts/planar-effects/outer-planes.js");
+    const {values} = setup();
+    values.set("planarEffectsScope", "scene");
+    const actor = {id: "hero", uuid: "Actor.hero", type: "character", system: {details: {alignment: "NG"}}};
+    actor.effects = ["A", "B", null].map(sceneId => ({
+        id: "gravity-" + sceneId, parent: actor, statuses: new Set(),
+        getFlag: (_, key) => key === "outerPlanarEffect" ? {kind: "gravity", sceneId} : null
+    }));
+    actor.effects.get = () => null;
+    const a = {id: "A", tokens: [], canUserModify: () => true, getFlag: () => ({})};
+    const b = {...a, id: "B", tokens: [{actorLink: true, actor}]};
+    game.actors = new Map([[actor.id, actor]]);
+    game.scenes = Object.assign(new Map([["A", a], ["B", b]]), {active: a});
+    game.users = [{active: false, character: actor}];
+    CONFIG.ActiveEffect = {documentClass: {ID: {EXHAUSTION: "ex"}}};
+    const removed = [];
+    foundry.utils = {randomID: () => "new"};
+    foundry.documents = {modifyBatch: async operations => operations.map(op => {
+        if (op.ids) removed.push(...op.ids);
+        return op.ids ?? op.updates;
+    })};
+    assert.ok(await resetPlanarInfluences(a, "scene"));
+    assert.deepEqual(removed, []);
+    a.tokens.push({actorLink: true, actor});
+    assert.ok(await resetPlanarInfluences(a, "scene"));
+    assert.deepEqual(removed, ["gravity-A"]);
+    removed.length = 0;
+    assert.ok(await resetPlanarInfluences(a, "world"));
+    assert.deepEqual(removed.sort(), ["gravity-A", "gravity-B", "gravity-null"]);
+});
+
+test("empty profiles do not block other saves and Hades cards expire on rule disable", async () => {
+    const {requestPlayerSaves} = await import("../scripts/planar-effects/outer-planes.js");
+    const {values} = setup();
+    const hero = id => ({uuid: "Actor." + id, type: "character", system: {details: {alignment: "NG"}}, testUserPermission: () => true});
+    const a = hero("a"), b = hero("b");
+    const state = {outerPlane: "hades", hadesTransformation: true, visitId: "visit"};
+    const scene = {id: "s", tokens: [{actor: a}, {actor: b}], getFlag: () => ({})};
+    game.scenes.active = scene;
+    game.scenes.set(scene.id, scene);
+    game.users = [a, null, b].map((character, i) => ({id: String(i), active: true, isGM: false, character}));
+    values.set("planarEffectsScope", "world");
+    values.set("planarEffectsWorldRules", state);
+    values.set("planarEffectsReset", "");
+    foundry.utils = {randomID: () => "random"};
+    const targets = [];
+    CONFIG.DND5E = {abilities: {wis: {label: "wis"}}};
+    CONFIG.ChatMessage = {documentClass: {createDocuments: async docs => {
+        targets.push(...docs.map(doc => doc.system.targets[0].actor));
+        return docs;
+    }}};
+    assert.equal(await requestPlayerSaves("elysium", scene), 2);
+    assert.deepEqual(targets, ["Actor.a", "Actor.b"]);
+    const card = {sceneId: "s", kind: "hadesTransformation", plane: "hades", visitId: "visit"};
+    assert.ok(currentPlanarRequest(card, a));
+    state.hadesTransformation = false;
+    assert.equal(currentPlanarRequest(card, a), false);
+    state.hadesTransformation = true;
+    scene.tokens = [];
+    assert.equal(currentPlanarRequest(card, a), false);
+    assert.equal(await requestPlayerSaves("elysium", scene), 0);
+});
+
+test("a corrupt overlay stops scene creation with the draft and offending filename intact", async t => {
+    setup();
+    const {SceneImportApp} = await import("../scripts/master-macros/scene-import.js");
+    let creates = 0;
+    CONFIG.Scene = {documentClass: {canUserCreate: () => true, create: () => creates++}};
+    game.i18n.format = (_, values) => values.file;
+    const decoded = [];
+    globalThis.Image = class {
+        naturalWidth = 100;
+        naturalHeight = 100;
+        async decode() {
+            decoded.push(this.src);
+            if (this.src === "bad.webp") throw Error("corrupt");
+        }
+    };
+    t.mock.method(console, "error", () => {});
+    const app = new SceneImportApp();
+    app.sceneName = "Stages";
+    app.images = ["background.webp", "ok.webp", "bad.webp"].map(src => ({src, name: src}));
+    await SceneImportApp.createScene.call(app);
+    assert.deepEqual(decoded, app.images.map(image => image.src));
+    assert.equal(app.status, "bad.webp");
+    assert.equal(creates, 0);
+    assert.equal(app.busy, false);
+});

@@ -55,7 +55,11 @@ function hitDice(system, hp) {
         || ({tiny: 4, sm: 6, med: 8, lg: 10, huge: 12, grg: 20}[system.traits?.size] ?? 8);
     const con = system.abilities?.con?.mod ?? 0;
     const average = (die + 1) / 2;
-    const number = Math.max(1, Math.round(hp / Math.max(1, average + con)));
+    // Bound the dice spread so even a roll of all ones leaves at least 1 HP.
+    // Use fixed HP when a single die is already too wide.
+    const maxDice = Math.floor((hp - 1) / (average - 1));
+    if (!(maxDice >= 1) || die < 2) return String(hp);
+    const number = Math.min(maxDice, Math.max(1, Math.round(hp / Math.max(1, average + con))));
     return withBonus(number + "d" + die, hp - Math.floor(number * average));
 }
 
@@ -78,12 +82,13 @@ function scaleDamage(part, ratio, mod, abilities) {
         bonus = match ? match[3] : formula;
     }
     // Keep an explicit ability reference live. Never resolve an arbitrary roll formula.
-    const reference = bonus?.toString().trim().match(/^@(mod|abilities\.(\w+)\.mod)$/);
+    const reference = bonus?.toString().trim().match(/^@(mod|abilities\.(\w+)\.mod)(?:\s*([+-])\s*(\d+))?$/);
     if (reference) {
         if (!number || !die) return false;
         mod = reference[2] ? abilities?.[reference[2]]?.mod : mod;
         if (!Number.isFinite(mod)) return false;
-        bonus = 0;
+        bonus = reference[3] ? Number(reference[3] + reference[4]) : 0;
+        if (!Number.isSafeInteger(bonus)) return false;
     } else if (bonus && !numeric(bonus)) return false;
     bonus = Number(bonus || 0);
     if (!number || !die) {
@@ -94,7 +99,7 @@ function scaleDamage(part, ratio, mod, abilities) {
         return [String(bonus), revised];
     }
     mod ??= 0;
-    const formula = () => withBonus(number + "d" + die + (reference ? " + " + reference[0] : ""), bonus);
+    const formula = () => withBonus(number + "d" + die + (reference ? " + @" + reference[1] : ""), bonus);
     const before = formula();
     const mean = (die + 1) / 2;
     const target = Math.max(1, Math.round((number * mean + bonus + mod) * ratio));
@@ -102,7 +107,7 @@ function scaleDamage(part, ratio, mod, abilities) {
     bonus = Math.max(1 - number - mod, target - Math.floor(number * mean) - mod);
     const after = formula();
     if (manual) part.custom.formula = after;
-    else Object.assign(part, {number, bonus: reference ? withBonus(reference[0], bonus) : bonus ? String(bonus) : ""});
+    else Object.assign(part, {number, bonus: reference ? withBonus("@" + reference[1], bonus) : bonus ? String(bonus) : ""});
     return [before, after];
 }
 
@@ -123,7 +128,7 @@ function adjustItem(item, actor, ratio, delta, changes, review) {
     };
     const damage = (part, activity, base = false) => {
         const implicit = base && !(activity?.attack?.type?.classification === "spell" && system.type?.value === "natural");
-        const mod = implicit || part?.bonus === "@mod" ? abilityMod(activity) : 0;
+        const mod = implicit || /^\s*@mod\b/.test(part?.bonus) ? abilityMod(activity) : 0;
         const result = scaleDamage(part, ratio, mod, actor.system.abilities);
         if (result === false) review.add(item.name);
         else if (result) note("damage", ...result);

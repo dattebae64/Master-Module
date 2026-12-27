@@ -101,9 +101,9 @@ export function larvaData(actor, resultId) {
     };
 }
 
-export async function hadesFailure(actor, resultId, bound) {
+export async function hadesFailure(actor, resultId, bound, sceneId) {
     if (hasLarvaForm(actor)) return [];
-    if ((exhaustionEffect(actor)?.system.level ?? 0) < 5) return exhaustionIncrease(actor, {hades: bound});
+    if ((exhaustionEffect(actor)?.system.level ?? 0) < 5) return exhaustionIncrease(actor, {hades: bound, sceneId});
 
     const Actor = CONFIG.Actor.documentClass;
     const larva = game.actors.get(resultId) ?? await Actor.create(larvaData(actor, resultId), {keepId: true, renderSheet: false});

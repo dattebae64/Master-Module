@@ -15,6 +15,16 @@ function report(error) {
     ui.notifications.error(label("failed"));
 }
 
+async function persistPresets(token, changes, presets, activeId, chosen) {
+    const updated = await token.update(changes);
+    const saved = readPresets(token);
+    const matches = updated && saved.activeId === activeId && saved.presets.length === presets.length
+        && !Object.keys(presetChanges(saved.presets, presets)).length
+        && (!chosen || !Object.keys(appearanceUpdate(token, chosen)).length);
+    if (!matches) ui.notifications.warn(label("writeCancelled"));
+    return matches;
+}
+
 async function flipNext(token) {
     if (!canEdit(token) || updating.has(token.uuid)) return;
     const book = readPresets(token);
@@ -24,7 +34,8 @@ async function flipNext(token) {
     const preset = book.presets[(active + 1) % book.presets.length];
     updating.add(token.uuid);
     try {
-        await token.update({...appearanceUpdate(token, preset), [`flags.${C.ID}.${presetFlag}.activeId`]: preset.id});
+        const changes = {...appearanceUpdate(token, preset), [`flags.${C.ID}.${presetFlag}.activeId`]: preset.id};
+        if (!await persistPresets(token, changes, book.presets, preset.id, preset)) return;
         windows.get(token.uuid)?.refreshActive();
     } finally {
         updating.delete(token.uuid);
@@ -177,7 +188,7 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
         editor.inert = true;
         form.setAttribute("aria-busy", "true");
         try {
-            await token.update(changes);
+            if (!await persistPresets(token, changes, presets, activeId, chosen)) return;
             const hud = globalThis.canvas?.hud?.token;
             if (hud?.rendered && hud.object?.document === this.token && (saved.presets.length >= 2) !== (presets.length >= 2)) {
                 hud.render().catch(report);

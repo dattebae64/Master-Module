@@ -182,18 +182,21 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         let scene;
         try {
             await this.render();
-            let dimensions;
-            try {
-                dimensions = await imageDimensions(background.src);
-            } catch (error) {
-                if (!this.importCancelled) {
-                    reportError(error);
-                    this.status = format("imageFailed", {file: background.name});
+            const checked = [];
+            for (const image of [background, ...overlays]) {
+                if (this.importCancelled || !canCreateScene()) return;
+                try {
+                    checked.push({...image, ...await imageDimensions(image.src)});
+                } catch (error) {
+                    if (!this.importCancelled) {
+                        reportError(error);
+                        this.status = format("imageFailed", {file: image.name});
+                    }
+                    return;
                 }
-                return;
             }
             if (this.importCancelled || !canCreateScene()) return;
-            scene = await createSceneFromImages(name, [{...background, ...dimensions}, ...overlays]);
+            scene = await createSceneFromImages(name, checked);
             if (!scene) throw new Error("Foundry did not create the scene");
         } catch (error) {
             reportError(error);

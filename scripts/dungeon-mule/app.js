@@ -2,7 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {
-    available, canReceiveLoot, canSelectItem, canSelectRecipient, coinFields, coinName, format, label, MuleError, ownsInventory, report,
+    available, canReceiveLoot, canSelectItem, canSelectRecipient, coinFields, coinName, coinSource, visibleInventory, format, label, MuleError, ownsInventory, report,
     resolveActor, resolveWorldDocument, selectInventoryItems
 } from "./inventory.js";
 import {decideRequest, decisionLedger, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
@@ -16,9 +16,11 @@ function controlledTokens() {
 }
 
 function rows(source, items) {
-    return items.map(({id, quantity, container}) => ({
+    return items.filter(({id}) => visibleInventory(source, id)).map(({id, quantity, container, balance}) => ({
+        balance: balance && visibleInventory(source, id, game.user, true)
+            ? balance.map(({key, amount}) => `${amount} ${coinName(key)}`).join(", ") : "",
         id, quantity, name: source?.items.get(id)?.name ?? label("missingItem"),
-        container: container && (source?.items.get(container)?.name ?? label("missingItem")),
+        container: container && visibleInventory(source, container) && (source?.items.get(container)?.name ?? label("missingItem")),
         position: container === null ? `item:${id}` : null
     })).sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang));
 }
@@ -28,7 +30,10 @@ function describeRequest(user, request) {
     return {
         userId: user.id, userName: user.name, requestId: request.id, source: source?.name ?? label("missingSource"),
         items: rows(source, request.items),
-        coins: request.coins.map(({key, amount}) => ({name: coinName(key, source), amount, position: `coin:${key}`}))
+        coins: request.coins.filter(({key}) => {
+            const bag = coinSource(key)?.bag;
+            return !bag || visibleInventory(source, bag, game.user, true);
+        }).map(({key, amount}) => ({name: coinName(key, source), amount, position: `coin:${key}`}))
     };
 }
 
@@ -112,11 +117,16 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const actors = [...game.actors.values(), ...controlledTokens().map(token => token.actor), source]
             .filter(actor => ownsInventory(actor, game.user));
         if (!ownsInventory(source, game.user)) source = null;
+        for (const id of this.itemIds) if (!visibleInventory(source, id)) this.itemIds.delete(id);
+        for (const key of this.coinAmounts.keys()) {
+            const bag = coinSource(key)?.bag;
+            if (bag && !visibleInventory(source, bag, game.user, true)) this.coinAmounts.delete(key);
+        }
         const items = [...this.itemIds].map(id => ({id, quantity: source?.items.get(id)?.system.quantity ?? 0}));
         const selected = new Set(this.itemIds);
         if (source && selected.size) {
             try { for (const {id} of selectInventoryItems(source, selected, game.user)) selected.add(id); }
-            catch { /* Leave unavailable items in the draft so they can be removed. */ }
+            catch { /* Submission revalidates the draft and reports any remaining conflicts. */ }
         }
         const inventory = [...(source?.items.values() ?? [])].filter(item => !selected.has(item.id) && canSelectItem(item, game.user));
         return {

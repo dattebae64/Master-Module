@@ -115,7 +115,7 @@ export async function startBeastCurse(actor, request, data) {
     if (!isBeast(animal)) throw new Error("The beast for this transformation is no longer available");
 
     const beast = new CONFIG.Actor.documentClass(healthyBeastData(animal));
-    const state = {kind: curse, name: animal.name, failures: 1, lastRequest: request.id};
+    const state = {kind: curse, sceneId: data.sceneId, name: animal.name, failures: 1, lastRequest: request.id};
     const preset = CONFIG.DND5E.transformation.presets.polymorph.settings;
     const settings = new dnd5e.dataModels.settings.TransformationSetting({
         ...preset, effects: [...preset.effects],

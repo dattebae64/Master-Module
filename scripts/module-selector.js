@@ -48,12 +48,15 @@ export async function confirmComponentChange(saved, next) {
                 {action: "cancel", label: text("cancel"), default: true}
             ]
         });
-        if (action === "reset") {
-            const {resetPlanarInfluences} = await import("./planar-effects/outer-planes.js");
-            if (!await resetPlanarInfluences(undefined, "world")) return false;
-        } else if (action !== "keep") return false;
+        return ["keep", "reset"].includes(action) ? action : null;
     }
-    return true;
+    return "keep";
+}
+
+// Confirmation must be side-effect free until the importer has saved recovery data.
+export async function clearPlanarWorld() {
+    const {resetPlanarInfluences} = await import("./planar-effects/outer-planes.js");
+    return resetPlanarInfluences(undefined, "world");
 }
 
 class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -83,15 +86,25 @@ class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     static async save(_event, form) {
         if (!game.user.can("SETTINGS_MODIFY")) return;
         const saved = preferences();
-        const next = {...saved};
-        for (const key of Object.keys(components)) {
+        const changed = Object.keys(components).flatMap(key => {
             const {checked, defaultChecked} = form.elements.namedItem(key);
-            if (checked === defaultChecked || checked === (saved[key] !== false)) continue;
-            if (checked) delete next[key];
-            else next[key] = false;
-        }
-        if (JSON.stringify(next) === JSON.stringify(saved)) return;
-        if (!await confirmComponentChange(saved, next)) return;
+            return checked !== defaultChecked && checked !== (saved[key] !== false) ? [[key, checked]] : [];
+        });
+        if (!changed.length) return;
+        const merge = current => {
+            const next = {...current};
+            for (const [key, checked] of changed) {
+                if (checked) delete next[key];
+                else next[key] = false;
+            }
+            return next;
+        };
+        const choice = await confirmComponentChange(saved, merge(saved));
+        if (!choice || !game.user.can("SETTINGS_MODIFY")) return;
+        if (choice === "reset" && preferences().planarEffects !== false && !await clearPlanarWorld()) return;
+        const current = preferences();
+        const next = merge(current);
+        if (JSON.stringify(next) === JSON.stringify(current)) return;
         await game.settings.set(C.ID, setting, next);
         await foundry.applications.settings.SettingsConfig.reloadConfirm({world: true});
     }

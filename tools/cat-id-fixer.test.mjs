@@ -284,3 +284,16 @@ test("Scene navigation scans the clicked scene, deduplicates linked actors and c
     assert.deepEqual([a,b,c].map(actor => actor.writes.length), [1,1,0]);
     assert.deepEqual(b.writes[0].updates, [{_id: "same", "system.identifier": "magic-missile"}]);
 });
+
+test("a stale origin cannot overwrite the identifier of a mechanically different weapon", () => {
+    const uuid = "Compendium.dnd5e.items.Item.sword";
+    const item = {id: "axe", name: "Секира", type: "weapon", _stats: {compendiumSource: uuid},
+        system: {identifier: "greataxe", type: {baseItem: "greataxe"}, source: {rules: "2014"}}};
+    const actor = {items: new Map([[item.id, item]])};
+    const entries = [{name: "Longsword", pack: "dnd5e.items", uuid, type: "weapon",
+        system: {identifier: "longsword", type: {baseItem: "longsword"}, source: {rules: "2014"}}}];
+    assert.equal(scanActor(actor, {entries})[0].status, "ambiguous");
+    item.system.type.baseItem = "longsword";
+    item.name = "Длинный меч";
+    assert.equal(scanActor(actor, {entries})[0].status, "match");
+});

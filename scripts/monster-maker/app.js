@@ -156,7 +156,7 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         if (!this.rendered || this.scaleRequest !== request) return;
         this.selectScale(scale);
-        this.element.querySelector(".maker-estimate").textContent = scale ? hint : label("fallback");
+        this.element.querySelector(".maker-estimate").textContent = scale ? hint : label("scaleFallback");
         request.pending = false;
         this.refresh();
     }
@@ -196,7 +196,8 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         const draft = {
             name: this.field("monsterName").value.trim(), everyone: this.field("everyone").checked,
             token: this.field("token").value ?? "", portrait: this.field("portrait").value ?? "",
-            scale: Number(this.element.querySelector(".maker-scale input[name=scale]:checked").value),
+            scale: this.field("autoScale").checked && !this.field("token").value?.trim()
+                ? null : Number(this.element.querySelector(".maker-scale input[name=scale]:checked").value),
             actorLink: this.field("actorLink").checked,
             dynamic: this.field("dynamic").checked
         };

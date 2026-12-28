@@ -1,0 +1,30 @@
+<section class="mc-settings">
+    <div class="mc-settings-section">
+        <label for="mc-profile">{{localize "master-module.masterCalendar.activeCalendar"}}</label>
+        <div class="mc-actions">
+            <select id="mc-profile" name="calendar">
+                <option value="" {{#if native}}selected{{/if}}>{{localize "master-module.masterCalendar.systemCalendar"}}</option>
+                {{#if planescapeAvailable}}<option value="master-planescape">{{localize "master-module.masterCalendar.lore.planescape"}}</option>{{/if}}
+                {{#each profiles}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
+            </select>
+            <button type="button" data-action="useCalendar">{{localize "master-module.masterCalendar.save"}}</button>
+        </div>
+    </div>
+    {{#if scene}}
+    <div class="mc-settings-section">
+        <label><input type="checkbox" name="autoWeather" {{#if auto}}checked{{/if}}> {{localize "master-module.masterCalendar.autoWeather"}} · {{scene}}</label>
+        <button type="button" data-action="sceneWeather">{{localize "master-module.masterCalendar.saveScene"}}</button>
+    </div>
+    {{/if}}
+    <div class="mc-settings-section">
+        <h3>{{localize "master-module.masterCalendar.manage"}}</h3>
+        <p>{{localize "master-module.masterCalendar.transferHint"}}</p>
+        <div class="mc-actions">
+            <input type="file" accept=".json,application/json" data-import-file hidden>
+            <button type="button" data-action="importFile"><i class="fa-solid fa-file-import" aria-hidden="true"></i> {{localize "master-module.masterCalendar.import"}}</button>
+            <button type="button" data-action="exportMaster"><i class="fa-solid fa-download" aria-hidden="true"></i> Master Calendar</button>
+            <button type="button" data-action="exportSimple"><i class="fa-solid fa-download" aria-hidden="true"></i> Simple Calendar</button>
+        </div>
+    </div>
+    <button type="button" data-action="open"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> {{localize "master-module.masterCalendar.open"}}</button>
+</section>

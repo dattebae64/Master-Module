@@ -11,6 +11,7 @@ const excluded = new Set([
     // These are live state and recovery data. Scope and roll-mode preferences are portable.
     "master-module.feywildTime", "master-module.planarEffectsWorldRules",
     "master-module.planarEffectsRestBefore", "master-module.planarEffectsReset", "master-module.dungeonMuleDecisions",
+    "master-module.masterCalendarData",
     "advanced-requests.queue"
 ]);
 

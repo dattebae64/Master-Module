@@ -11,6 +11,7 @@ const components = {
     worldSettings: "worldSettings.title",
     masterMacros: "masterMacros.title",
     weatherReport: "weatherReport.title",
+    masterCalendar: "masterCalendar.title",
     dungeonMule: "dungeonMule.title",
     planarPortals: "planarPortals.title",
     planarEffects: "planarEffects.title",

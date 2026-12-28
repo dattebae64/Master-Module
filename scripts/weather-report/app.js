@@ -4,6 +4,8 @@ import {
     darknessAt, lightingConfig, lightingContext, registerLighting, setLighting, solarTime, syncLighting
 } from "./lighting.js";
 import {registerAmbience} from "./ambience.js";
+import {calendarEnabled, calendarTime} from "../master-calendar/store.js";
+import {writeSceneWeather} from "../master-calendar/weather.js";
 import {regions} from "./regions.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
@@ -79,7 +81,7 @@ const rules2024 = [
 const title = C.ID + "." + key + ".title";
 const icon = "fa-solid fa-cloud-sun";
 const label = name => localize(key + "." + name);
-const dateNow = () => calendarDay(game.time, name => game.i18n.localize(name));
+const dateNow = () => calendarDay(calendarTime(), name => game.i18n.localize(name));
 const viewedScene = () => globalThis.canvas?.scene ?? game.scenes.viewed;
 const canEdit = scene => game.user.isGM && scene?.canUserModify(game.user, "update");
 const stateOf = scene => scene.getFlag(C.ID, key) ?? scene.getFlag(C.ID, "masterWeather");
@@ -132,6 +134,10 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             manual() { return this.setManual(); },
             chaos() { return this.perform("chaos"); },
             roll(_event, button) { return this.perform("roll", button.dataset.stat); },
+            async plan() {
+                if (!game.user.isGM || !calendarEnabled()) return;
+                await (await import("../master-calendar/app.js")).openForecastPlanner();
+            },
             apply() { return this.perform("apply"); },
             restore() { return this.perform("restore"); }
         }
@@ -229,7 +235,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             rawCelsius: result.celsius, editC: Number(result.celsius.toFixed(1)), editF: Number(result.fahrenheit.toFixed(1)),
             winds: options(winds, wind ?? "none", "wind"),
             precipitations: options(precipitationTypes, type, "precipitation"),
-            showAudio: this.page === "forecast",
+            showAudio: this.page === "forecast", calendarPlanner: calendarEnabled(),
             audioHint: label(config.audio ? "mute" : "unmute"),
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
@@ -467,8 +473,8 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 const original = this.canRestore ? this.saved.original : this.scene.weather;
                 const next = restore ? {config: this.saved.config, dice: null, conditions: null, effect: null, original: null, day: null}
                     : {weatherTable: 2, config: this.config, dice: this.dice, conditions: this.conditions, day: this.calendar.day, effect, original};
-                const updated = await this.scene.update({weather: effect, ["flags." + C.ID + "." + key]: next});
-                if (!updated || this.scene.weather !== effect) return ui.notifications.warn(label("failed"));
+                const updated = await writeSceneWeather(this.scene, restore ? {...next, originalEffect: effect} : next);
+                if (!updated) return ui.notifications.warn(label("failed"));
                 this.saved = stateOf(this.scene);
                 this.snapshot = snapshot(this.scene);
                 this.dice = next.dice;

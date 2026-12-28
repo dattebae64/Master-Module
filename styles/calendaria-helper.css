@@ -1,0 +1,21 @@
+#master-calendaria-helper { max-width: 96vw; max-height: 92vh; }
+.ch-root { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .75rem; }
+.ch-root [hidden] { display: none; }
+.ch-root header, .ch-root label, .ch-root button { display: flex; gap: .65rem; align-items: center; }
+.ch-root header strong { min-width: 12rem; }
+.ch-body { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem; min-height: 0; }
+.ch-body nav, .ch-list { overflow: auto; padding: 3px; }
+.ch-body button { width: 100%; height: auto; min-height: 2.4rem; text-align: left; justify-content: start; white-space: normal; padding: .5rem; }
+.ch-body nav button { margin-bottom: .35rem; }
+.ch-body nav button[aria-pressed=true] { background: #245751; color: white; border-color: #69bcae; }
+.ch-list h3 { margin: 1rem 0 .6rem; }
+.ch-list article { margin-bottom: .65rem; }
+.ch-list span { flex: 1; }
+.ch-list label { padding: .45rem .6rem; cursor: pointer; border-bottom: 1px solid var(--color-border-light-2); }
+.ch-list small { opacity: .8; }
+@media (max-width: 650px) {
+    .ch-body { display: flex; flex-direction: column; gap: .35rem; }
+    .ch-body nav { display: flex; gap: .35rem; flex-shrink: 0; }
+    .ch-body nav button { flex: none; width: auto; }
+    .ch-root header strong { min-width: auto; }
+}

@@ -3,7 +3,6 @@ import {layerDarkness} from "../planar-effects/layers.js";
 import {flag as planarFlag, planarSettings, rulesChanged} from "../planar-effects/state.js";
 import {daylight, worldRegion} from "./daylight.js";
 import {calendarSeason} from "./weather.js";
-import {calendarTime} from "../master-calendar/store.js";
 
 const flag = "weatherLighting";
 const levelPath = "environment.darknessLevel";
@@ -25,7 +24,7 @@ function validConfig({day, night, twilight}) {
 
 // Use the calendar's local time, including the world's date and time offset.
 // Ignore the season override used to preview a different weather forecast.
-export function solarTime(time = calendarTime(), region = worldRegion()) {
+export function solarTime(time = game.time, region = worldRegion()) {
     const {calendar, worldTime} = time;
     const parts = time.components ?? calendar?.timeToComponents?.(worldTime);
     const hours = calendar?.days?.hoursPerDay ?? 24;

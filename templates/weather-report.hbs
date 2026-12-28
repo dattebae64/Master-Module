@@ -272,9 +272,6 @@
                     <i class="fa-solid {{#if chaos}}fa-shuffle{{else}}fa-dice-d20{{/if}}" aria-hidden="true"></i>
                     {{#if manualMode}}{{localize "master-module.weatherReport.roll"}}{{else if rows}}{{localize "master-module.weatherReport.again"}}{{else}}{{localize "master-module.weatherReport.roll"}}{{/if}}
                 </button>
-                {{#if calendarPlanner}}
-                <button type="button" data-action="plan" title="{{localize 'master-module.masterCalendar.forecast'}}" aria-label="{{localize 'master-module.masterCalendar.forecast'}}"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></button>
-                {{/if}}
                 <button type="button" class="{{#if canApply}}wr-primary{{/if}}" data-action="apply" {{#unless canApply}}disabled{{/unless}}>
                     <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.weatherReport.apply"}}
                 </button>

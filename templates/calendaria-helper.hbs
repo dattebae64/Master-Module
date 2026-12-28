@@ -1,0 +1,39 @@
+<div class="ch-root">
+    {{#if notice}}
+    <p>{{notice}}</p>
+    <a href="https://foundryvtt.com/packages/calendaria" target="_blank" rel="noopener noreferrer">Calendaria ↗</a>
+    {{else}}
+    <header>
+        <strong>Calendaria {{version}}</strong>
+        <input type="search" aria-label="{{localize 'master-module.calendariaHelper.search'}}" placeholder="{{localize 'master-module.calendariaHelper.search'}}">
+    </header>
+    <div class="ch-body">
+        <nav>
+            {{#each sections}}
+            <button type="button" data-action="section" data-section="{{id}}">{{label}}</button>
+            {{/each}}
+        </nav>
+        <div class="ch-list">
+            <small>{{localize "master-module.calendariaHelper.immediate"}}</small>
+            {{#each sections}}
+            <section data-group-id="{{id}}">
+                <h3>{{label}}</h3>
+                {{#if guide}}<p>{{guide}}</p>{{/if}}
+                {{#if ../lighting}}{{#if (eq id "climate")}}<p class="notification warning">{{localize "master-module.calendariaHelper.lighting"}}</p>{{/if}}{{/if}}
+                {{#each rows}}
+                <article>
+                    <button type="button" data-action="open" data-link="{{key}}">
+                        <i class="{{icon}}"></i><span>{{name}}</span><i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                    {{#each options}}
+                    <label title="{{hint}}"><input type="checkbox" data-quick="{{key}}" {{#if value}}checked{{/if}}><span>{{name}}</span><small>{{scope}}</small></label>
+                    {{/each}}
+                </article>
+                {{/each}}
+            </section>
+            {{/each}}
+            <p data-empty hidden>{{localize "master-module.calendariaHelper.empty"}}</p>
+        </div>
+    </div>
+    {{/if}}
+</div>

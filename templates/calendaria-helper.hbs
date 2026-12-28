@@ -40,22 +40,17 @@
                     <h2 tabindex="-1">{{current.name}}</h2>
                     {{#if current.done}}<p class="ch-done">{{localize "master-module.calendariaHelper.completed"}}</p>{{/if}}
                     {{#if current.skipped}}<p class="ch-step-number">{{localize "master-module.calendariaHelper.skipped"}}</p>{{/if}}
-                    <ol>
-                        {{#each current.instructions}}<li>{{this}}</li>{{/each}}
-                    </ol>
+                    <details class="ch-guide">
+                        <summary>{{localize "master-module.calendariaHelper.stepGuide"}}</summary>
+                        <ol>
+                            {{#each current.instructions}}<li>{{this}}</li>{{/each}}
+                        </ol>
+                    </details>
                     {{#if current.lighting}}<p class="notification warning">{{localize "master-module.calendariaHelper.lighting"}}</p>{{/if}}
-                    {{#if current.options}}
-                        <fieldset class="ch-options">
-                            <legend>{{localize "master-module.calendariaHelper.quickTitle"}}</legend>
-                            {{#each current.options}}
-                                <label title="{{hint}}"><input type="checkbox" data-quick="{{key}}" {{#if value}}checked{{/if}}><span>{{name}}</span><small>{{scope}}</small></label>
-                            {{/each}}
-                            <p class="hint">{{localize "master-module.calendariaHelper.immediate"}}</p>
-                        </fieldset>
-                    {{/if}}
-                    <button type="button" data-action="open" data-link="{{current.key}}">
-                        {{localize "master-module.calendariaHelper.openTab"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                    </button>
+                    <p class="hint ch-editor-hint" hidden>{{localize "master-module.calendariaHelper.editorSave"}}</p>
+                    <p class="ch-native-status" role="status" hidden></p>
+                    <button type="button" data-action="retry" hidden>{{localize "master-module.calendariaHelper.retry"}}</button>
+                    <div class="ch-native"></div>
                 {{/if}}
             </main>
         </div>

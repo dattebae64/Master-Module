@@ -11,31 +11,13 @@ const progressKey = "calendariaHelperProgress";
 const summaryKey = "summary";
 const menuType = key => game.settings.menus.get(moduleId + "." + key)?.type;
 const groups = {
-    start: ["module", "importer", "home", "overview", "display"],
+    start: ["home", "importer", "overview", "display", "module"],
     dates: ["months", "weeks", "years", "dayLength", "eras", "cycles", "festivals", "moons", "seasons"],
     timekeeping: ["time", "timekeeper", "stopwatch", "sunDial", "cinematics"],
     interface: ["hud", "miniCal", "bigcal", "chronicle"],
     climate: ["climateEditor", "weather", "canvas"],
     players: ["permissions", "notes", "fogofwar", "chat", "macros"]
 };
-const switches = {
-    time: ["syncClockPause", "clockRunDuringCombat"],
-    timekeeper: ["showTimeKeeper"],
-    stopwatch: ["showStopwatch"],
-    sunDial: ["showSunDial"],
-    cinematics: ["cinematicEnabled"],
-    hud: ["showCalendarHUD", "hudShowWeather", "hudShowSeason", "hudShowAllMoons"],
-    miniCal: ["showMiniCal", "miniCalConfirmSetDate"],
-    bigcal: ["showBigCal", "bigCalShowWeather"],
-    chronicle: ["showChronicle"],
-    weather: ["autoGenerateWeather", "intradayWeather", "weatherSoundFx"],
-    canvas: ["darknessSync"],
-    permissions: ["hideMoonsFromPlayers"],
-    fogofwar: ["fogOfWarEnabled"],
-    notes: ["showJournalFooter"]
-};
-const quickKeys = new Set(Object.values(switches).flat());
-
 function destinations() {
     const links = new Map();
     for (const menu of ["settingsPanel", "calendarEditor", "importer"]) {
@@ -54,16 +36,6 @@ function destinations() {
         }
     }
     return links;
-}
-
-function quickSetting(key) {
-    if (!quickKeys.has(key)) return null;
-    const setting = game.settings.settings.get(moduleId + "." + key);
-    if (!setting) return null;
-    const value = game.settings.get(moduleId, key);
-    if (typeof value !== "boolean") return null;
-    return {key, value, name: text("quick." + key), scope: text(setting.scope === "world" ? "world" : "personal"),
-        hint: setting.hint ? game.i18n.localize(setting.hint) : ""};
 }
 
 function getSections() {
@@ -87,7 +59,7 @@ function getSections() {
 class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-calendaria-helper", window: {title, icon, resizable: true},
-        position: {width: 860, height: 660},
+        position: {width: 1060, height: 780},
         actions: {
             jump(_event, button) { return this.navigate(button.dataset.step); },
             back() { return this.navigate(this.previous); },
@@ -97,30 +69,12 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
                 const remaining = this.steps.find(step => this.statuses[step.key] !== "done");
                 return this.navigate(remaining?.key ?? this.steps[0]?.key);
             },
-            async open(_event, button) {
-                if (!game.user.isGM) return;
-                const target = destinations().get(button.dataset.link);
-                if (!target) return ui.notifications.warn(text("unavailable"));
-                try {
-                    const Type = menuType(target.menu);
-                    const existing = foundry.applications.instances.get(Type.DEFAULT_OPTIONS?.id);
-                    const app = existing ?? new Type();
-                    if (!app.rendered) await app.render({force: true});
-                    app.bringToFront();
-                    if (target.tab) {
-                        const tab = app.element.querySelector('section[data-tab="' + CSS.escape(target.tab) + '"]');
-                        if (tab) app.changeTab(target.tab, "primary");
-                        else ui.notifications.warn(text("unavailable"));
-                    }
-                } catch (error) {
-                    console.error("Calendaria Helper", error);
-                    ui.notifications.error(text("unavailable"));
-                }
-            }
+            retry() { return this.loadPane(); }
         }
     };
     static PARTS = {body: {template: ROOT + "/templates/calendaria-helper.hbs"}};
     saving = false;
+    panes = new Map();
 
     async _prepareContext() {
         const addon = game.modules.get(moduleId);
@@ -150,7 +104,6 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         if (current) {
             const instructions = text("steps." + current.key);
             current.instructions = instructions === C.ID + "." + component + ".steps." + current.key ? [text("extraGuide")] : instructions.split("\n");
-            current.options = (switches[current.key] ?? []).map(quickSetting).filter(Boolean);
             current.lighting = current.key === "canvas" && game.settings.get(C.ID, "components")?.weatherReport !== false
                 && game.scenes?.viewed?.getFlag(C.ID, "weatherLighting");
         }
@@ -163,16 +116,24 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async navigate(current, status) {
-        if (this.saving || !game.user.isGM || !game.modules.get(moduleId)?.active) return;
+        if (this.saving || this.closing || !game.user.isGM || !game.modules.get(moduleId)?.active) return;
         if (current !== summaryKey && !this.steps.some(step => step.key === current)) return;
         this.saving = true;
         try {
+            await this.mounting;
+            const active = this.activePane;
+            await active?.waitForNativeSave?.();
+            const editor = this.panes.get("calendarEditor");
+            if (editor && active === editor && current !== this.current
+                && destinations().get(current)?.menu !== "calendarEditor"
+                && !await this.closePane("calendarEditor")) return;
+            if (this.closing) return;
             const {statuses} = game.settings.get(C.ID, progressKey);
             const next = {...statuses};
             if (status) next[this.current] = status;
             await game.settings.set(C.ID, progressKey, {current, statuses: next});
             this.moveFocus = true;
-            if (this.rendered) await this.render();
+            if (this.rendered && !this.closing) await this.render();
         } catch (error) {
             console.error("Calendaria Helper", error);
             ui.notifications.error(text("progressFailed"));
@@ -191,24 +152,14 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         const search = this.element.querySelector("[type=search]");
         if (!search) return;
         search.addEventListener("input", () => this.filter());
-        for (const input of this.element.querySelectorAll("[data-quick]")) {
-            input.addEventListener("change", async () => {
-                const key = input.dataset.quick;
-                const setting = quickSetting(key);
-                if (!setting || !game.user.isGM) return;
-                input.disabled = true;
-                try {
-                    await game.settings.set(moduleId, key, input.checked);
-                } catch (error) {
-                    console.error("Calendaria Helper", error);
-                    ui.notifications.error(text("failed") + " " + setting.name);
-                } finally {
-                    input.checked = quickSetting(key)?.value ?? setting.value;
-                    input.disabled = false;
-                }
+        const host = this.element.querySelector(".ch-native");
+        for (const event of ["click", "submit"]) {
+            host?.addEventListener(event, event => {
+                if (event.type === "submit" || event.target.closest("[data-action]")) event.stopPropagation();
             });
         }
-        this.element.querySelector(".ch-root").addEventListener("focusin", this.syncSwitches);
+        this.importHook ??= Hooks.on("renderApplicationV2", this.receiveImport);
+        if (host) this.loadPane();
         this.filter();
         const active = this.element.querySelector("[aria-current=step]");
         if (active) {
@@ -222,14 +173,169 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     }
 
-    syncSwitches = event => {
-        if (event.currentTarget.contains(event.relatedTarget)) return;
-        for (const input of this.element.querySelectorAll("[data-quick]")) {
-            if (input.disabled) continue;
-            const setting = quickSetting(input.dataset.quick);
-            if (setting) input.checked = setting.value;
+    loadPane() {
+        const host = this.element.querySelector(".ch-native");
+        if (!host) return;
+        const loading = this.showPane(host, this.current);
+        this.mounting = loading;
+        return loading;
+    }
+
+    async showPane(host, step) {
+        this.activePane = null;
+        const status = this.element.querySelector(".ch-native-status");
+        const retry = this.element.querySelector('[data-action="retry"]');
+        status.textContent = text("loading");
+        status.hidden = false;
+        retry.hidden = true;
+        host.setAttribute("aria-busy", "true");
+        try {
+            const target = destinations().get(step);
+            if (!target || !game.modules.get(moduleId)?.active) throw new Error("Missing Calendaria form");
+            let app;
+            if (step === "importer" && this.importEditor?.rendered) {
+                app = this.importEditor;
+            } else {
+                app = this.panes.get(target.menu);
+                if (!app || !app.rendered) {
+                    app = this.createPane(target.menu, host);
+                    this.panes.set(target.menu, app);
+                }
+                app.slot = host;
+                if (target.tab) app.tabGroups.primary = target.tab;
+            }
+
+            // Reattach the same form before rendering so Foundry keeps its bindings and editor draft.
+            if (app.rendered) host.replaceChildren(app.element);
+            if (!app.rendered || target.menu === "settingsPanel" || target.tab) await app.render({force: true});
+            if (target.tab && !app.element.querySelector(`section[data-tab="${CSS.escape(target.tab)}"]`)) {
+                throw new Error("Missing Calendaria tab " + target.tab);
+            }
+            this.activePane = app;
+            this.element.querySelector(".ch-editor-hint").hidden = target.menu !== "calendarEditor" && app !== this.importEditor;
+            status.hidden = true;
+        } catch (error) {
+            host.replaceChildren();
+            status.textContent = text("unavailable");
+            retry.hidden = false;
+            console.error("Calendaria Helper", error);
+        } finally {
+            host.removeAttribute("aria-busy");
         }
+    }
+
+    createPane(menu, slot) {
+        const Type = menuType(menu);
+        const wizard = this;
+        const actions = menu === "settingsPanel" ? {
+            openCalendarEditor() { return wizard.navigate(wizard.current === "weather" ? "climateEditor" : "overview"); },
+            openImporter() { return wizard.navigate("importer"); }
+        } : menu === "calendarEditor" && Type.DEFAULT_OPTIONS.actions?.saveCalendar ? {
+            saveCalendar(...args) {
+                return this.trackSave(() => Type.DEFAULT_OPTIONS.actions.saveCalendar.apply(this, args));
+            }
+        } : {};
+
+        class EmbeddedCalendaria extends Type {
+            static DEFAULT_OPTIONS = {actions};
+            slot = slot;
+            pending = new Set();
+
+            async _insertElement(element) {
+                element.classList.add("ch-embedded");
+                this.slot.replaceChildren(element);
+            }
+
+            async trackSave(save) {
+                const operation = Promise.resolve().then(save);
+                this.pending.add(operation);
+                try {
+                    return await operation;
+                } finally {
+                    this.pending.delete(operation);
+                }
+            }
+
+            async waitForNativeSave() {
+                await Promise.allSettled(this.pending);
+            }
+
+            async _onSubmitForm(...args) {
+                return this.trackSave(async () => {
+                    if (menu !== "importer") return super._onSubmitForm(...args);
+                    if (!await wizard.closePane("calendarEditor")) return;
+                    const form = this.element;
+                    wizard.importInProgress = {app: this, calendarId: form.querySelector('[name="calendarId"]')?.value};
+                    try {
+                        return await super._onSubmitForm(...args);
+                    } finally {
+                        // Calendaria closes the importer before rendering the imported draft.
+                        if (this.rendered) wizard.importInProgress = null;
+                    }
+                });
+            }
+        }
+        return new EmbeddedCalendaria({id: `${this.id}-${menu}`, window: {positioned: false}});
+    }
+
+    receiveImport = (app, element, context) => {
+        const importing = this.importInProgress;
+        if (!importing || importing.app.rendered || this.current !== "importer") return;
+        const Editor = menuType("calendarEditor");
+        if (!Editor || !(app instanceof Editor)) return;
+        const imported = app.options?.initialData?.metadata?.importerId ||
+            (importing.calendarId && context.calendar?.metadata?.suggestedId === importing.calendarId);
+        if (!imported) return;
+        const host = this.element?.querySelector(".ch-native");
+        if (!host) return;
+        this.importInProgress = null;
+        this.importEditor = this.activePane = app;
+        this.panes.set("calendarEditor", app);
+        this.element.querySelector(".ch-editor-hint").hidden = false;
+        element.classList.add("ch-embedded");
+        host.replaceChildren(element);
     };
+
+    async closePane(menu) {
+        const app = this.panes.get(menu);
+        if (app?.rendered) {
+            await app.waitForNativeSave?.();
+            try {
+                await app.close({animate: false});
+            } catch (error) {
+                if (app.rendered) return false;
+                throw error;
+            }
+            if (app.rendered) return false;
+        }
+        this.panes.delete(menu);
+        if (this.importEditor === app) this.importEditor = null;
+        return true;
+    }
+
+    async _preClose(options) {
+        this.closing = true;
+        try {
+            await this.mounting;
+            await this.activePane?.waitForNativeSave?.();
+            // The editor's own close guard confirms whether its draft may be discarded.
+            for (const menu of ["calendarEditor", "settingsPanel", "importer"]) {
+                if (!await this.closePane(menu)) throw new Error("Calendaria Helper close cancelled");
+            }
+            return await super._preClose(options);
+        } catch (error) {
+            this.closing = false;
+            throw error;
+        }
+    }
+
+    _onClose(options) {
+        if (this.importHook !== undefined) Hooks.off("renderApplicationV2", this.importHook);
+        this.importHook = undefined;
+        this.importInProgress = null;
+        this.closing = false;
+        super._onClose(options);
+    }
 
     filter() {
         const query = this.element.querySelector("[type=search]").value.trim().toLowerCase();

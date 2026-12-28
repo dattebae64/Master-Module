@@ -11,19 +11,48 @@
 .ch-sidebar button { width: 100%; height: auto; min-height: 2rem; text-align: left; justify-content: start; white-space: normal; padding: .35rem .5rem; margin-bottom: .2rem; gap: .45rem; }
 .ch-sidebar button span { flex: 1; }
 .ch-sidebar button[aria-current=step], .ch-actions .ch-primary { background: #245751; color: white; border-color: #69bcae; }
+.ch-step { display: flex; flex-direction: column; min-width: 0; gap: .35rem; }
+.ch-step > :not(.ch-native) { flex-shrink: 0; }
+.ch-guide { margin-bottom: .35rem; }
+.ch-guide summary { cursor: pointer; }
+.ch-editor-hint { margin: 0 0 .35rem; }
+.ch-native { flex: 1; min-width: 0; min-height: 12rem; }
+.ch-native > .ch-embedded {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100%;
+    height: 100% !important;
+    max-height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+.ch-native > .ch-embedded > .window-header,
+.ch-native > .ch-embedded > .window-content > nav.sheet-tabs,
+.ch-native > .ch-embedded fieldset:is([data-section=welcome], [data-section=recent-settings]),
+.ch-native > .ch-embedded .settings-footer :is(.footer-center, .footer-right) { display: none; }
+.ch-native > .ch-embedded > .window-content {
+    display: flex;
+    flex-direction: column;
+    padding: .5rem;
+    gap: .35rem;
+    min-height: 0;
+    overflow: auto;
+}
+.ch-native > .ch-embedded section.tab.active { flex: 1; min-height: 0; }
+.ch-native > .ch-embedded section.tab:not(.active) { display: none; }
+.ch-native > .ch-embedded.importer-app .grid { grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); min-width: 0; }
 .ch-step-number { opacity: .78; }
 .ch-step h2 { margin: .35rem 0 .75rem; }
 .ch-step ol { padding-inline-start: 1.5rem; }
 .ch-step li { margin-bottom: .6rem; }
 .ch-done { color: light-dark(#216747, #82d5a5); }
-.ch-options { margin: .8rem 0; }
-.ch-options label { display: flex; align-items: center; gap: .65rem; padding: .35rem 0; cursor: pointer; }
-.ch-options label span { flex: 1; }
-.ch-options small { opacity: .8; }
-.ch-options .hint { margin-bottom: 0; }
 .ch-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; padding-top: .5rem; border-top: 1px solid var(--color-border-light-2); }
 @media (max-width: 650px) {
     .ch-body { display: flex; flex-direction: column; gap: .5rem; }
     .ch-sidebar { max-height: 27%; min-height: 5rem; flex-shrink: 0; border: 0; padding: 0; }
     .ch-step { flex: 1; }
+    .ch-native > .ch-embedded.importer-app .grid { display: flex; flex-direction: column; overflow: auto; }
+    .ch-native > .ch-embedded.importer-app .grid > * { overflow: visible; flex: none; }
 }

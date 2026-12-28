@@ -19,14 +19,14 @@ export function weatherTracks(state, weather) {
 const warn = reason => console.warn(C.ID + " | Weather Report audio", reason);
 
 // Each client follows its own canvas. No broadcast, playlist or ambient sound documents.
-export function registerAmbience() {
+export function registerAmbience(enabled = true) {
     const active = new Map();
     let scene;
     game.settings.register(C.ID, "weatherWindTrack", {
         scope: "world", config: false, restricted: true, type: String, default: "wind",
         name: C.ID + ".weatherReport.windTrack",
         choices: {wind: C.ID + ".weatherReport.rocks", "wind-atacama": C.ID + ".weatherReport.atacama"},
-        onChange: () => sync()
+        onChange: () => enabled && sync()
     });
     game.settings.register(C.ID, "weatherVolume", {
         scope: "world", config: false, restricted: true, type: Number, default: 65,
@@ -38,6 +38,7 @@ export function registerAmbience() {
             }
         }
     });
+    if (!enabled) return;
     const volume = () => game.settings.get(C.ID, "weatherVolume") / 100;
 
     async function start(track, entry) {

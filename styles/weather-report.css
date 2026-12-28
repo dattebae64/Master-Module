@@ -271,3 +271,14 @@
   border-radius: 2px;
   box-shadow: 0 0 0 1px #121b37;
 }
+
+#master-module-weather-report .wr-plus {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  border: 1px solid var(--wr-line);
+  border-radius: 6px;
+}
+#master-module-weather-report .wr-plus > strong { color: var(--wr-emphasis); }
+#master-module-weather-report .wr-plus p { font-size: 12px; }
+#master-module-weather-report .wr-plus button { white-space: normal; height: auto; min-height: 30px; }

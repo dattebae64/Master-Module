@@ -104,8 +104,6 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         if (current) {
             const instructions = text("steps." + current.key);
             current.instructions = instructions === C.ID + "." + component + ".steps." + current.key ? [text("extraGuide")] : instructions.split("\n");
-            current.lighting = current.key === "canvas" && game.settings.get(C.ID, "components")?.weatherReport !== false
-                && game.scenes?.viewed?.getFlag(C.ID, "weatherLighting");
         }
         const total = this.steps.length;
         const format = (key, data) => game.i18n.format(C.ID + "." + component + "." + key, data);

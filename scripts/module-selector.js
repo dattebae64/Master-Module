@@ -91,7 +91,7 @@ class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const saved = preferences();
         return {components: Object.entries(components).map(([key, name]) => ({
-            key, label: localize(name), enabled: saved[key] !== false
+            key, label: localize(key === "weatherReport" && game.modules?.get("calendaria")?.active ? "weatherReport.plus.title" : name), enabled: saved[key] !== false
         }))};
     }
 

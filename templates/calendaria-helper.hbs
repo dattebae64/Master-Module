@@ -1,39 +1,74 @@
 <div class="ch-root">
     {{#if notice}}
-    <p>{{notice}}</p>
-    <a href="https://foundryvtt.com/packages/calendaria" target="_blank" rel="noopener noreferrer">Calendaria ↗</a>
+        <p>{{notice}}</p>
+        <a href="https://foundryvtt.com/packages/calendaria" target="_blank" rel="noopener noreferrer">Calendaria ↗</a>
     {{else}}
-    <header>
-        <strong>Calendaria {{version}}</strong>
-        <input type="search" aria-label="{{localize 'master-module.calendariaHelper.search'}}" placeholder="{{localize 'master-module.calendariaHelper.search'}}">
-    </header>
-    <div class="ch-body">
-        <nav>
-            {{#each sections}}
-            <button type="button" data-action="section" data-section="{{id}}">{{label}}</button>
-            {{/each}}
-        </nav>
-        <div class="ch-list">
-            <small>{{localize "master-module.calendariaHelper.immediate"}}</small>
-            {{#each sections}}
-            <section data-group-id="{{id}}">
-                <h3>{{label}}</h3>
-                {{#if guide}}<p>{{guide}}</p>{{/if}}
-                {{#if ../lighting}}{{#if (eq id "climate")}}<p class="notification warning">{{localize "master-module.calendariaHelper.lighting"}}</p>{{/if}}{{/if}}
-                {{#each rows}}
-                <article>
-                    <button type="button" data-action="open" data-link="{{key}}">
-                        <i class="{{icon}}"></i><span>{{name}}</span><i class="fa-solid fa-chevron-right"></i>
-                    </button>
-                    {{#each options}}
-                    <label title="{{hint}}"><input type="checkbox" data-quick="{{key}}" {{#if value}}checked{{/if}}><span>{{name}}</span><small>{{scope}}</small></label>
+        <header class="ch-progress">
+            <label for="ch-progress-bar">{{progress}}</label>
+            <progress id="ch-progress-bar" max="{{total}}" value="{{done}}"></progress>
+        </header>
+        <div class="ch-body">
+            <aside class="ch-sidebar">
+                <input type="search" aria-label="{{localize 'master-module.calendariaHelper.search'}}" placeholder="{{localize 'master-module.calendariaHelper.search'}}">
+                <nav aria-label="{{localize 'master-module.calendariaHelper.navigation'}}">
+                    {{#each sections}}
+                        <section data-group-id="{{id}}">
+                            <h3>{{label}}</h3>
+                            {{#each steps}}
+                                <button type="button" data-action="jump" data-step="{{key}}" {{#if active}}aria-current="step"{{/if}}>
+                                    <i class="{{icon}}" aria-hidden="true"></i><span>{{name}}</span>
+                                    {{#if done}}
+                                        <i class="fa-solid fa-check ch-done" aria-label="{{localize 'master-module.calendariaHelper.completed'}}" role="img"></i>
+                                    {{else if skipped}}
+                                        <i class="fa-solid fa-forward-step" aria-label="{{localize 'master-module.calendariaHelper.skipped'}}" role="img"></i>
+                                    {{/if}}
+                                </button>
+                            {{/each}}
+                        </section>
                     {{/each}}
-                </article>
-                {{/each}}
-            </section>
-            {{/each}}
-            <p data-empty hidden>{{localize "master-module.calendariaHelper.empty"}}</p>
+                    <p data-empty hidden>{{localize "master-module.calendariaHelper.empty"}}</p>
+                </nav>
+            </aside>
+            <main class="ch-step">
+                {{#if summary}}
+                    <h2 tabindex="-1">{{localize "master-module.calendariaHelper.summary"}}</h2>
+                    <p>{{results}}</p>
+                    <p>{{localize "master-module.calendariaHelper.verify"}}</p>
+                    <button type="button" data-action="review">{{localize "master-module.calendariaHelper.review"}}</button>
+                {{else}}
+                    <p class="ch-step-number">{{stepLabel}}</p>
+                    <h2 tabindex="-1">{{current.name}}</h2>
+                    {{#if current.done}}<p class="ch-done">{{localize "master-module.calendariaHelper.completed"}}</p>{{/if}}
+                    {{#if current.skipped}}<p class="ch-step-number">{{localize "master-module.calendariaHelper.skipped"}}</p>{{/if}}
+                    <ol>
+                        {{#each current.instructions}}<li>{{this}}</li>{{/each}}
+                    </ol>
+                    {{#if current.lighting}}<p class="notification warning">{{localize "master-module.calendariaHelper.lighting"}}</p>{{/if}}
+                    {{#if current.options}}
+                        <fieldset class="ch-options">
+                            <legend>{{localize "master-module.calendariaHelper.quickTitle"}}</legend>
+                            {{#each current.options}}
+                                <label title="{{hint}}"><input type="checkbox" data-quick="{{key}}" {{#if value}}checked{{/if}}><span>{{name}}</span><small>{{scope}}</small></label>
+                            {{/each}}
+                            <p class="hint">{{localize "master-module.calendariaHelper.immediate"}}</p>
+                        </fieldset>
+                    {{/if}}
+                    <button type="button" data-action="open" data-link="{{current.key}}">
+                        {{localize "master-module.calendariaHelper.openTab"}} <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                    </button>
+                {{/if}}
+            </main>
         </div>
-    </div>
+        <footer class="ch-actions">
+            <button type="button" data-action="back" {{#unless previous}}disabled{{/unless}}>
+                <i class="fa-solid fa-chevron-left" aria-hidden="true"></i> {{localize "master-module.calendariaHelper.back"}}
+            </button>
+            {{#unless summary}}
+                <button type="button" data-action="skip">{{localize "master-module.calendariaHelper.skip"}}</button>
+                <button type="button" data-action="done" class="ch-primary">
+                    {{localize "master-module.calendariaHelper.done"}} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
+            {{/unless}}
+        </footer>
     {{/if}}
 </div>

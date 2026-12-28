@@ -5,6 +5,7 @@ import {
 } from "./lighting.js";
 import {registerAmbience} from "./ambience.js";
 import {regions} from "./regions.js";
+import {ModuleSettingsMenu} from "../module-settings-menu.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {
@@ -513,10 +514,31 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 }
 
+class WeatherReportSettings extends ModuleSettingsMenu {
+    static settingKeys = ["weatherRegion", "weatherWindTrack", "weatherVolume"];
+
+    static DEFAULT_OPTIONS = {
+        id: "master-module-weather-settings",
+        window: {title, icon},
+        actions: {
+            openWeatherReport() {
+                if (!game.user.isGM) return;
+                const current = WeatherReport.instance;
+                if (current?.rendered) return current.bringToFront();
+                return new WeatherReport().render({force: true}).catch(error);
+            }
+        }
+    };
+
+    async _prepareContext() {
+        return {weatherReport: true};
+    }
+}
+
 onComponentSetup(key, () => {
     if (game.system.id !== "dnd5e") return;
     game.settings.register(C.ID, "weatherRegion", {
-        scope: "world", config: true, restricted: true, type: String, default: "",
+        scope: "world", config: false, restricted: true, type: String, default: "",
         name: C.ID + ".weatherReport.worldRegion", hint: C.ID + ".weatherReport.worldHint",
         choices: {"": label("legacyRegion"), ...Object.fromEntries(["custom", ...Object.keys(regions)]
             .map(id => [id, label("region." + id)]))},
@@ -543,19 +565,8 @@ onComponentSetup(key, () => {
     registerAmbience();
     registerLighting();
     game.settings.registerMenu(C.ID, key, {
-        name: title, label: title, hint: C.ID + "." + key + ".hint", icon, type: WeatherReport, restricted: true
-    });
-    Hooks.on("renderSettingsConfig", (_app, root) => {
-        const menu = root.querySelector(`[data-key="${C.ID}.${key}"], [data-menu="${C.ID}.${key}"], [name="${C.ID}.${key}"]`);
-        const hint = menu?.closest(".form-group")?.querySelector(".hint, .notes");
-        if (!hint || hint.querySelector(".wr-sources")) return;
-        const link = document.createElement("a");
-        link.className = "wr-sources";
-        link.href = "https://github.com/dattebae64/Master-Module/blob/main/assets/weather-report/CREDITS.md";
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = label("sources");
-        hint.append(" ", link);
+        name: title, label: C.ID + ".menus.open", hint: C.ID + "." + key + ".settingsHint",
+        icon, type: WeatherReportSettings, restricted: true
     });
     Hooks.on("dnd5e.prepareCalendarButtons", (_hud, buttons) => {
         if (!game.user.isGM || buttons.some(button => button.action === key)) return;

@@ -7,21 +7,27 @@ const title = C.ID + "." + component + ".title";
 const icon = "fa-solid fa-calendar-check";
 const text = key => localize(component + "." + key);
 const moduleId = "calendaria";
+const progressKey = "calendariaHelperProgress";
+const summaryKey = "summary";
 const menuType = key => game.settings.menus.get(moduleId + "." + key)?.type;
 const groups = {
-    start: ["home", "importer", "overview", "display", "module"],
+    start: ["module", "importer", "home", "overview", "display"],
     dates: ["months", "weeks", "years", "dayLength", "eras", "cycles", "festivals", "moons", "seasons"],
     timekeeping: ["time", "timekeeper", "stopwatch", "sunDial", "cinematics"],
     interface: ["hud", "miniCal", "bigcal", "chronicle"],
     climate: ["climateEditor", "weather", "canvas"],
-    players: ["notes", "permissions", "fogofwar", "chat", "macros"]
+    players: ["permissions", "notes", "fogofwar", "chat", "macros"]
 };
 const switches = {
     time: ["syncClockPause", "clockRunDuringCombat"],
+    timekeeper: ["showTimeKeeper"],
+    stopwatch: ["showStopwatch"],
+    sunDial: ["showSunDial"],
     cinematics: ["cinematicEnabled"],
     hud: ["showCalendarHUD", "hudShowWeather", "hudShowSeason", "hudShowAllMoons"],
     miniCal: ["showMiniCal", "miniCalConfirmSetDate"],
-    bigcal: ["bigCalShowWeather"],
+    bigcal: ["showBigCal", "bigCalShowWeather"],
+    chronicle: ["showChronicle"],
     weather: ["autoGenerateWeather", "intradayWeather", "weatherSoundFx"],
     canvas: ["darknessSync"],
     permissions: ["hideMoonsFromPlayers"],
@@ -60,15 +66,36 @@ function quickSetting(key) {
         hint: setting.hint ? game.i18n.localize(setting.hint) : ""};
 }
 
+function getSections() {
+    const links = destinations();
+    const sections = Object.entries(groups).map(([id, keys]) => {
+        const steps = keys.flatMap(key => {
+            const link = links.get(key);
+            if (!link) return [];
+            links.delete(key);
+            return [{key, icon: link.icon, name: text("links." + key)}];
+        });
+        return {id, label: text("groups." + id), steps};
+    }).filter(section => section.steps.length);
+    if (links.size) {
+        sections.push({id: "extra", label: text("extra"), steps: Array.from(links, ([key, link]) =>
+            ({key, icon: link.icon, name: game.i18n.localize(link.label ?? key)}))});
+    }
+    return sections;
+}
+
 class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-calendaria-helper", window: {title, icon, resizable: true},
-        position: {width: 780, height: 600},
+        position: {width: 860, height: 660},
         actions: {
-            section(_event, button) {
-                this.section = button.dataset.section;
-                this.element.querySelector("[type=search]").value = "";
-                this.filter();
+            jump(_event, button) { return this.navigate(button.dataset.step); },
+            back() { return this.navigate(this.previous); },
+            done() { return this.advance("done"); },
+            skip() { return this.advance("skipped"); },
+            review() {
+                const remaining = this.steps.find(step => this.statuses[step.key] !== "done");
+                return this.navigate(remaining?.key ?? this.steps[0]?.key);
             },
             async open(_event, button) {
                 if (!game.user.isGM) return;
@@ -93,28 +120,70 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         }
     };
     static PARTS = {body: {template: ROOT + "/templates/calendaria-helper.hbs"}};
-    section = "start";
+    saving = false;
 
     async _prepareContext() {
         const addon = game.modules.get(moduleId);
-        if (!addon?.active || !game.user.isGM) return {notice: text(addon ? "enable" : "install")};
-        const links = destinations();
-        if (!links.size) return {notice: text("unavailable")};
-        const sections = Object.entries(groups).map(([id, ids]) => {
-            const rows = ids.filter(key => links.has(key)).map(key => {
-                const link = links.get(key);
-                links.delete(key);
-                return {key, icon: link.icon, name: text("links." + key),
-                    options: (switches[key] ?? []).map(quickSetting).filter(Boolean)};
-            });
-            return {id, label: text("groups." + id), guide: text("guide." + id), rows};
-        }).filter(section => section.rows.length);
-        if (links.size) sections.push({id: "extra", label: text("extra"), rows: Array.from(links, ([key, link]) =>
-            ({key, icon: link.icon, name: game.i18n.localize(link.label ?? key)}))});
-        if (!sections.some(item => item.id === this.section)) this.section = sections[0].id;
-        const lighting = game.settings.get(C.ID, "components")?.weatherReport !== false
-            && game.scenes?.viewed?.getFlag(C.ID, "weatherLighting");
-        return {sections, lighting, version: addon.version};
+        if (!game.user.isGM) return {notice: text("gmOnly")};
+        if (!addon?.active) return {notice: text(addon ? "enable" : "install")};
+        const sections = getSections();
+        this.steps = sections.flatMap(section => section.steps);
+        if (!this.steps.length) return {notice: text("unavailable")};
+
+        const saved = game.settings.get(C.ID, progressKey);
+        this.statuses = saved.statuses ?? {};
+        const index = this.steps.findIndex(step => step.key === saved.current);
+        const summary = saved.current === summaryKey;
+        const position = summary ? this.steps.length : Math.max(0, index);
+        const current = this.steps[position];
+        this.current = current?.key ?? summaryKey;
+        this.previous = this.steps[position - 1]?.key;
+        let done = 0;
+        let skipped = 0;
+        for (const step of this.steps) {
+            step.active = step.key === this.current;
+            step.done = this.statuses[step.key] === "done";
+            step.skipped = this.statuses[step.key] === "skipped";
+            if (step.done) done++;
+            if (step.skipped) skipped++;
+        }
+        if (current) {
+            const instructions = text("steps." + current.key);
+            current.instructions = instructions === C.ID + "." + component + ".steps." + current.key ? [text("extraGuide")] : instructions.split("\n");
+            current.options = (switches[current.key] ?? []).map(quickSetting).filter(Boolean);
+            current.lighting = current.key === "canvas" && game.settings.get(C.ID, "components")?.weatherReport !== false
+                && game.scenes?.viewed?.getFlag(C.ID, "weatherLighting");
+        }
+        const total = this.steps.length;
+        const format = (key, data) => game.i18n.format(C.ID + "." + component + "." + key, data);
+        return {sections, current, previous: this.previous, summary, total, done,
+            progress: format("progress", {done, total}),
+            stepLabel: format("stepNumber", {index: position + 1, total}),
+            results: format("results", {done, skipped, pending: total - done - skipped})};
+    }
+
+    async navigate(current, status) {
+        if (this.saving || !game.user.isGM || !game.modules.get(moduleId)?.active) return;
+        if (current !== summaryKey && !this.steps.some(step => step.key === current)) return;
+        this.saving = true;
+        try {
+            const {statuses} = game.settings.get(C.ID, progressKey);
+            const next = {...statuses};
+            if (status) next[this.current] = status;
+            await game.settings.set(C.ID, progressKey, {current, statuses: next});
+            this.moveFocus = true;
+            if (this.rendered) await this.render();
+        } catch (error) {
+            console.error("Calendaria Helper", error);
+            ui.notifications.error(text("progressFailed"));
+        } finally {
+            this.saving = false;
+        }
+    }
+
+    advance(status) {
+        const index = this.steps.findIndex(step => step.key === this.current);
+        if (index >= 0) return this.navigate(this.steps[index + 1]?.key ?? summaryKey, status);
     }
 
     _onRender(context, options) {
@@ -141,6 +210,16 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         this.element.querySelector(".ch-root").addEventListener("focusin", this.syncSwitches);
         this.filter();
+        const active = this.element.querySelector("[aria-current=step]");
+        if (active) {
+            const nav = active.closest("nav");
+            const offset = active.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+            if (offset + active.offsetHeight > nav.clientHeight) nav.scrollTop += offset - 30;
+        }
+        if (this.moveFocus) {
+            this.moveFocus = false;
+            this.element.querySelector(".ch-step h2")?.focus({preventScroll: true});
+        }
     }
 
     syncSwitches = event => {
@@ -154,24 +233,22 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
 
     filter() {
         const query = this.element.querySelector("[type=search]").value.trim().toLowerCase();
-        for (const button of this.element.querySelectorAll("[data-section]")) {
-            button.setAttribute("aria-pressed", String(!query && button.dataset.section === this.section));
-        }
         let count = 0;
         for (const section of this.element.querySelectorAll("[data-group-id]")) {
-            const active = query || section.dataset.groupId === this.section;
-            for (const row of section.querySelectorAll("article")) {
-                row.hidden = !active || !row.textContent.toLowerCase().includes(query);
-                if (!row.hidden) count++;
+            for (const button of section.querySelectorAll("[data-step]")) {
+                button.hidden = !button.textContent.toLowerCase().includes(query);
+                if (!button.hidden) count++;
             }
-            section.hidden = !section.querySelector("article:not([hidden])");
+            section.hidden = !section.querySelector("[data-step]:not([hidden])");
         }
         this.element.querySelector("[data-empty]").hidden = count > 0;
-        this.element.querySelector(".ch-list").scrollTop = 0;
     }
 }
 
 onComponentSetup(component, () => {
+    game.settings.register(C.ID, progressKey, {
+        scope: "user", config: false, type: Object, default: {current: "", statuses: {}}
+    });
     game.settings.registerMenu(C.ID, component, {
         name: title, label: title, icon, type: CalendariaHelper, restricted: true, hint: C.ID + "." + component + ".hint"
     });

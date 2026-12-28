@@ -169,6 +169,7 @@ test("Custom and pre-2.7 temperatures survive a round trip through a named regio
 test("Calendar launcher previews privately, commits once, restores, and rejects stale scene writes", async () => {
     const hooks = new Map(), writes = [], notices = [], rolls = [16, 5, 19, 2, 1, 10, 4, 17];
     let flag, menu;
+    const settings = new Map();
     const legacy = {config: {climate: "cold", adjustment: 2, normals: {winter: -9}}};
     const scene = {
         name: "Pass", weather: "fog", canUserModify: user => user.isGM, getFlag: (_, k) => k === "masterWeather" ? legacy : flag,
@@ -184,7 +185,7 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
         user: {isGM: true}, system: {id:"dnd5e"}, i18n: {lang:"en", localize: k => k},
         settings: {
             get: (_, k) => k === "rulesVersion" ? "legacy" : {},
-            register() {},
+            register(_id, name, data) { settings.set(name, data); },
             registerMenu: (id, name, data) => { if (name === "weatherReport") menu = data; }
         },
         time: {components: {year: 0, day: 1, season: 0}, calendar: {seasons: {values: [{name:"Winter"}]}}}
@@ -210,12 +211,14 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     add({}, buttons);
     assert.equal(buttons.length, 1);
     assert.equal(menu.restricted, true);
+    assert.deepEqual(menu.type.settingKeys, ["weatherRegion", "weatherWindTrack", "weatherVolume"]);
+    for (const key of menu.type.settingKeys) assert.equal(settings.get(key).config, false);
     const anchor = {};
     game.tooltips = {element: anchor, deactivate() { this.element = null; }};
     const open = () => buttons[0].onClick({target: {closest: () => anchor}});
     const app = await open();
     assert.equal(game.tooltips.element, null);
-    const actions = menu.type.DEFAULT_OPTIONS.actions;
+    const actions = app.constructor.DEFAULT_OPTIONS.actions;
     const act = (app, action, stat) => actions[action].call(app, {}, {dataset: {stat}});
     assert.equal(app.visible.legacy, true);
     app.page = "help";
@@ -319,11 +322,15 @@ test("Calendar launcher previews privately, commits once, restores, and rejects 
     await act(confirmed, "restore");
     assert.equal(scene.weather, "fog");
     confirmed.close();
+    const launchFromSettings = menu.type.DEFAULT_OPTIONS.actions.openWeatherReport;
+    const fromSettings = await launchFromSettings();
+    assert.equal(fromSettings.rendered, true);
+    fromSettings.close();
     game.user.isGM = false;
     const hidden = [];
     add({}, hidden);
     assert.deepEqual(hidden, []);
-    assert.ok(!(await new menu.type().render()).rendered);
+    assert.equal(await launchFromSettings(), undefined);
 });
 
 test("World daylight changes calendar events and night progress across seasons", async () => {

@@ -5,23 +5,25 @@ const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const setting = "components";
 const title = `${C.ID}.moduleSelector.title`;
 const icon = "fa-solid fa-sliders";
+// Keep the settings and Module Selector in the order the components entered Master Module.
 const components = {
     requests: "menus.requests",
     colors: "menus.colors",
     worldSettings: "worldSettings.title",
-    masterMacros: "masterMacros.title",
-    weatherReport: "weatherReport.title",
-    calendariaHelper: "calendariaHelper.title",
     dungeonMule: "dungeonMule.title",
+    masterMacros: "masterMacros.title",
     planarPortals: "planarPortals.title",
-    planarEffects: "planarEffects.title",
     tokenFlip: "tokenFlip.title",
+    planarEffects: "planarEffects.title",
+    whyNotWorking: "troubleshooter.title",
     monsterMaker: "monsterMaker.title",
+    weatherReport: "weatherReport.title",
     monsterUp: "encounters.up",
     masterCalculator: "encounters.calculator",
     masterDice: "masterDice.title",
-    whyNotWorking: "troubleshooter.title"
+    calendariaHelper: "calendariaHelper.title"
 };
+const setupCallbacks = new Map();
 
 function preferences() {
     // Preserve the disabled weather component from v2.6 worlds and imported settings.
@@ -31,10 +33,23 @@ function preferences() {
 }
 
 export function onComponentSetup(component, initialize) {
-    // Foundry has loaded the world's saved settings by the setup hook.
-    Hooks.once("setup", () => {
-        if (preferences()[component] !== false) initialize();
-    });
+    if (!setupCallbacks.size) Hooks.once("setup", initializeComponents);
+    if (!setupCallbacks.has(component)) setupCallbacks.set(component, []);
+    setupCallbacks.get(component).push(initialize);
+}
+
+function initializeComponents() {
+    const saved = preferences();
+    for (const component of Object.keys(components)) {
+        if (saved[component] === false) continue;
+        for (const initialize of setupCallbacks.get(component) ?? []) {
+            try {
+                initialize();
+            } catch (error) {
+                console.error(C.ID + " | " + component, error);
+            }
+        }
+    }
 }
 
 export async function confirmComponentChange(saved, next) {

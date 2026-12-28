@@ -23,13 +23,13 @@ export function registerAmbience() {
     const active = new Map();
     let scene;
     game.settings.register(C.ID, "weatherWindTrack", {
-        scope: "world", config: true, restricted: true, type: String, default: "wind",
+        scope: "world", config: false, restricted: true, type: String, default: "wind",
         name: C.ID + ".weatherReport.windTrack",
         choices: {wind: C.ID + ".weatherReport.rocks", "wind-atacama": C.ID + ".weatherReport.atacama"},
         onChange: () => sync()
     });
     game.settings.register(C.ID, "weatherVolume", {
-        scope: "world", config: true, restricted: true, type: Number, default: 65,
+        scope: "world", config: false, restricted: true, type: Number, default: 65,
         name: C.ID + ".weatherReport.volume", hint: C.ID + ".weatherReport.volumeHint",
         range: {min: 0, max: 100, step: 1},
         onChange(value) {

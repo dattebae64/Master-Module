@@ -1,5 +1,13 @@
 <div class="master-settings-body">
     <div class="master-settings-fields"></div>
+    {{#if weatherReport}}
+        <button type="button" data-action="openWeatherReport">
+            <i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> {{localize "master-module.weatherReport.openForecast"}}
+        </button>
+        <a href="https://github.com/dattebae64/Master-Module/blob/main/assets/weather-report/CREDITS.md" target="_blank" rel="noopener noreferrer">
+            {{localize "master-module.weatherReport.sources"}}
+        </a>
+    {{/if}}
     <footer class="form-footer">
         {{#if resetPosition}}
             <button type="button" data-action="resetRequestPosition">{{localize "master-module.menus.resetPosition"}}</button>

@@ -234,6 +234,12 @@ onComponentSetup("monsterMaker", () => {
     game.settings.registerMenu(C.ID, "monsterMaker", {
         name: title, label: C.ID + ".menus.open", hint: prefix + ".hint", icon, type: MonsterMaker, restricted: true
     });
+    Hooks.on("renderSettingsConfig", (_app, root) => {
+        const menu = root.querySelector(`[data-menu="${C.ID}.monsterMaker"], [data-key="${C.ID}.monsterMaker"]`);
+        const field = root.querySelector(`[name="${C.ID}.${visibilityKey}"]`)?.closest(".form-group");
+        const row = menu?.closest(".form-group");
+        if (row && field && row.nextElementSibling !== field) row.after(field);
+    });
     Hooks.on("getSceneControlButtons", controls => {
         if (!game.user.isGM || !controls.tokens?.tools) return;
         controls.tokens.tools["master-monster-maker"] = {

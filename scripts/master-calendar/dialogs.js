@@ -1,6 +1,6 @@
 import {Constants as C} from "../requests/constants.js";
 import {clockUnits, dateLabel, dayOfDate, startOfDay} from "./dates.js";
-import {activeGM, createEvent, importCalendars, masterBackup, moonsFor, readMaster, saveCalendarSettings, simpleBackup, withCalendarWrite, eventData} from "./store.js";
+import {activeGM, createEvent, importCalendars, masterBackup, readMaster, simpleBackup, updateMoons, withCalendarWrite, eventData} from "./store.js";
 import {fromComponents, newMoon, parseFile, readSimple, FORMAT} from "./transfer.js";
 import {applyForecast, planFor, previewRange, regionNow, setForecast, sceneNow, weatherConfig} from "./weather.js";
 import {precipitationTypes, winds} from "../weather-report/weather.js";
@@ -124,7 +124,7 @@ export async function moonDialog(context, date, moon) {
     const {calendar} = context;
     const defaultDate = fromComponents(calendar, date);
     const value = await formDialog(moon ? "editMoon" : "newMoon", `
-        ${input("name", moon?.name ?? "", 'required maxlength="120"')}
+        ${input("name", moon ? intl(moon.name) : "", 'required maxlength="120"')}
         <div class="mc-columns">
             ${input("period", moon?.cycleLength ?? 30, 'required type="number" step=".001" min=".01" max="100000"')}
             ${input("color", moon?.color ?? "#f5d894", 'required type="color"')}
@@ -133,20 +133,19 @@ export async function moonDialog(context, date, moon) {
         <p>${escape(title(calendar, date))}</p>`);
     if (!value || typeof value !== "object" || !value.name.trim()) return;
     const anchor = value.anchorMoon === "on" || !moon ? defaultDate : moon.firstNewMoon;
-    const entry = newMoon(value.name.trim(), value.color, Number(value.period), anchor, moon?.id ?? foundry.utils.randomID());
+    const name = moon && value.name.trim() === intl(moon.name) ? moon.name : value.name.trim();
+    const entry = {...moon, ...newMoon(name, value.color, Number(value.period), anchor, moon?.id ?? foundry.utils.randomID())};
     if (moon?.phases?.length) {
         entry.phases = moon.phases.map(phase => ({...phase, length: phase.length * entry.cycleLength / moon.cycleLength}));
-        entry.cycleDayAdjust = moon.cycleDayAdjust;
+        if (value.anchorMoon !== "on") entry.cycleDayAdjust = moon.cycleDayAdjust;
     }
     if (moon && value.anchorMoon !== "on") entry.firstNewMoon = moon.firstNewMoon;
-    const all = moonsFor(context).filter(item => item.id !== entry.id);
-    await saveCalendarSettings({moons: {...game.settings.get(C.ID, "masterCalendarData").moons, [context.id]: [...all, entry]}});
+    await updateMoons(context, moons => moon ? moons.map(item => item.id === entry.id ? entry : item) : [...moons, entry]);
 }
 
 export async function removeMoon(context, id) {
     if (!requireGM() || !await dialog().confirm({window: {title: t("removeMoon")}, content: `<p>${t("removeMoon")}</p>`, rejectClose: false})) return;
-    await saveCalendarSettings({moons: {...game.settings.get(C.ID, "masterCalendarData").moons,
-        [context.id]: moonsFor(context).filter(moon => moon.id !== id)}});
+    await updateMoons(context, moons => moons.filter(moon => moon.id !== id));
 }
 
 export async function weatherDialog(context, selected, editing = false) {

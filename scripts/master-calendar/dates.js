@@ -50,13 +50,11 @@ export function monthGrid(calendar, time, offset = 0) {
 
 export function dateLabel(calendar, time, localize, full = false) {
     const parts = calendar.timeToComponents(time);
-    if (calendar.findFestivalDay) {
-        const festival = calendar.findFestivalDay(parts);
-        if (festival) return localize(festival.name);
-    }
     const month = calendar.months.values[parts.month];
     const year = parts.year + (calendar.years?.yearZero ?? 0);
-    return [parts.dayOfMonth + 1, localize(month.name), full ? year : null].filter(value => value != null).join(" ");
+    const festival = calendar.findFestivalDay?.(parts);
+    const date = [parts.dayOfMonth + 1, localize(month.name), full ? year : null].filter(value => value != null).join(" ");
+    return festival && !month.intercalary ? date + " · " + localize(festival.name) : date;
 }
 
 export function forecastDays(calendar, selected, span) {

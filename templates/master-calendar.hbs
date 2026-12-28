@@ -5,40 +5,60 @@
     <header class="mc-header">
         <div class="mc-world">
             <i class="fa-solid fa-clock" aria-hidden="true"></i>
-            <span>{{currentDate}}</span>
-            <strong data-world-clock>{{time}}</strong>
+            <div><small>{{localize "master-module.masterCalendar.worldClock"}}</small>
+                <div>{{currentDate}} <strong data-world-clock>{{time}}</strong></div>
+            </div>
+        </div>
+        {{#if gm}}
+        <div class="mc-actions mc-clock-controls">
+            <button type="button" data-action="advance" data-direction="-1" title="{{localize 'master-module.masterCalendar.rewindStep'}}" aria-label="{{localize 'master-module.masterCalendar.rewindStep'}}">−</button>
+            <select data-clock-step aria-label="{{localize 'master-module.masterCalendar.clockStep'}}">
+                {{#each clockStep}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+            </select>
+            <button type="button" data-action="advance" data-direction="1" title="{{localize 'master-module.masterCalendar.advanceStep'}}" aria-label="{{localize 'master-module.masterCalendar.advanceStep'}}">+</button>
+            <button type="button" data-action="setTime">{{localize "master-module.masterCalendar.setTime"}}</button>
+            <button type="button" data-action="settings" title="{{localize 'master-module.masterCalendar.settings'}}" aria-label="{{localize 'master-module.masterCalendar.settings'}}"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
+        </div>
+        {{/if}}
+    </header>
+    <div class="mc-toolbar">
+        <div class="mc-period">
+            <div class="mc-season">{{season}}</div>
+            <h2>{{#if monthView}}{{title}} <small>{{year}}{{#if era}} {{era}}{{/if}}</small>{{else}}{{selected.date}}{{/if}}</h2>
+            {{#if rangeEnd}}<small>{{localize "master-module.masterCalendar.throughDate" date=rangeEnd}}</small>{{/if}}
         </div>
         <div class="mc-actions">
-            {{#if gm}}
-            <button type="button" data-action="advance" data-minutes="10">+10 {{localize "master-module.masterCalendar.minutes"}}</button>
-            <button type="button" data-action="advance" data-minutes="60">+60 {{localize "master-module.masterCalendar.minutes"}}</button>
-            <button type="button" data-action="setTime"><i class="fa-solid fa-clock" aria-hidden="true"></i> {{localize "master-module.masterCalendar.setTime"}}</button>
-            <button type="button" data-action="settings" title="{{localize 'master-module.masterCalendar.settings'}}" aria-label="{{localize 'master-module.masterCalendar.settings'}}"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>
-            {{/if}}
-        </div>
-    </header>
-    <div class="mc-layout">
-        <section class="mc-month">
-            <div class="mc-toolbar">
-                <div>
-                    <div class="mc-season">{{season}}</div>
-                    <h2>{{title}} <small>{{year}}{{#if era}} {{era}}{{/if}}</small></h2>
-                </div>
-                <nav aria-label="{{localize 'master-module.masterCalendar.monthNav'}}">
-                    <button type="button" data-action="prev" title="{{localize 'master-module.masterCalendar.prev'}}" aria-label="{{localize 'master-module.masterCalendar.prev'}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
-                    <button type="button" data-action="today">{{localize "master-module.masterCalendar.today"}}</button>
-                    <button type="button" data-action="next" title="{{localize 'master-module.masterCalendar.next'}}" aria-label="{{localize 'master-module.masterCalendar.next'}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-                    <button type="button" data-action="jump" title="{{localize 'master-module.masterCalendar.jump'}}" aria-label="{{localize 'master-module.masterCalendar.jump'}}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i></button>
-                    {{#if chronicle}}<button type="button" data-action="chronicle"><i class="fa-solid fa-book-open" aria-hidden="true"></i> {{localize "master-module.masterCalendar.lore.chronicle"}}</button>{{/if}}
-                </nav>
+            <div class="mc-choice" role="group" aria-label="{{localize 'master-module.masterCalendar.viewLabel'}}">
+                {{#each viewOptions}}<button type="button" data-action="view" data-view="{{value}}" aria-pressed="{{selected}}">{{label}}</button>{{/each}}
             </div>
+            <nav aria-label="{{localize 'master-module.masterCalendar.browseDates'}}">
+                <button type="button" data-action="prev" title="{{localize 'master-module.masterCalendar.earlier'}}" aria-label="{{localize 'master-module.masterCalendar.earlier'}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                <button type="button" data-action="today">{{localize "master-module.masterCalendar.today"}}</button>
+                <button type="button" data-action="next" title="{{localize 'master-module.masterCalendar.later'}}" aria-label="{{localize 'master-module.masterCalendar.later'}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                <button type="button" data-action="jump" title="{{localize 'master-module.masterCalendar.jump'}}" aria-label="{{localize 'master-module.masterCalendar.jump'}}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i></button>
+            </nav>
+            {{#if chronicle}}<button type="button" data-action="chronicle"><i class="fa-solid fa-book-open" aria-hidden="true"></i> {{localize "master-module.masterCalendar.lore.chronicle"}}</button>{{/if}}
+        </div>
+    </div>
+    <div class="mc-layout {{#if dayView}}mc-layout-single{{/if}}">
+        {{#unless dayView}}
+        <section class="mc-month">
             <div class="mc-scroll">
-                <div class="mc-grid" style="--mc-cols: {{columns}}">
+                <div class="mc-grid {{#if weekView}}mc-week-view{{/if}}" style="--mc-cols: {{columns}}">
                     {{#each headings}}<div class="mc-weekday" title="{{this}}">{{this}}</div>{{/each}}
                     {{#each pad}}<div aria-hidden="true"></div>{{/each}}
                     {{#each cells}}
-                    <button type="button" class="mc-day {{#if today}}mc-today{{/if}}" data-action="choose" data-day="{{day}}" title="{{date}}" aria-label="{{date}}{{#if weather}}, {{weather.temperature}}°C, {{weather.text}}{{/if}}" aria-pressed="{{selected}}">
-                        <span class="mc-day-top"><b>{{number}}</b><span class="mc-phase-mini">{{#each phases}}<span title="{{name}} · {{phase}}" style="--moon-color: {{color}}">{{glyph}}</span>{{/each}}</span></span>
+                    <button type="button" class="mc-day {{#if today}}mc-today{{/if}} {{#if festival}}mc-holiday{{/if}}" data-action="choose" data-day="{{day}}" {{#if lore}}data-observance{{else}}{{#if festival}}data-observance{{/if}}{{/if}}
+                        title="{{date}}" aria-label="{{date}}{{#if weather}}, {{weather.temperature}}°C, {{weather.text}}{{/if}}" aria-pressed="{{selected}}">
+                        {{#if monthName}}<span class="mc-day-label">{{weekday}} {{monthName}}</span>{{/if}}
+                        <span class="mc-day-top"><b>{{number}}</b><span class="mc-phase-mini">{{#each miniPhases}}<span title="{{name}} · {{phase}}" style="--moon-color: {{color}}">{{glyph}}</span>{{/each}}{{#if morePhases}}<small>+{{morePhases}}</small>{{/if}}</span></span>
+                        {{#if festival}}
+                        <span class="mc-day-summary">{{festival}}</span>
+                        {{else}}
+                        {{#if lore}}<span class="mc-day-summary">{{lore.0.name}}</span>{{else}}
+                        {{#if events}}<span class="mc-day-summary mc-note-summary">{{events.0.name}}</span>{{/if}}
+                        {{/if}}
+                        {{/if}}
                         <span class="mc-cell-weather">{{#if weather}}<i class="fa-solid {{weather.icon}}" aria-hidden="true"></i><span>{{weather.temperature}}°</span>{{/if}}</span>
                         <span class="mc-mark">
                             {{#if lore}}<i class="fa-solid fa-star mc-lore-marker" title="{{localize 'master-module.masterCalendar.lore.publicDates'}}" aria-hidden="true"></i>{{/if}}
@@ -49,38 +69,20 @@
                     {{/each}}
                 </div>
             </div>
-            {{#each festivals}}
-            <button type="button" class="mc-festival {{#if today}}mc-today{{/if}}" data-action="choose" data-day="{{day}}" aria-pressed="{{selected}}">
-                <i class="fa-solid fa-star" aria-hidden="true"></i> {{festival}}
-                {{#if weather}}<span><i class="fa-solid {{weather.icon}}" aria-hidden="true"></i> {{weather.temperature}}°</span>{{/if}}
-            </button>
-            {{/each}}
-            {{#if agenda}}
-            <div class="mc-agenda">
-                <h3>{{localize "master-module.masterCalendar.agenda"}}</h3>
-                <div class="mc-agenda-list">
-                    {{#each agenda}}
-                    <button type="button" data-action="choose" data-day="{{day}}" title="{{name}}"><b>{{number}}</b><span>{{name}}</span></button>
-                    {{/each}}
-                </div>
-                {{#if extraEvents}}<small>{{localize "master-module.masterCalendar.moreEvents" count=extraEvents}}</small>{{/if}}
-            </div>
-            {{/if}}
-            {{#if loreAgenda}}
-            <section class="mc-agenda">
-                <h3>{{localize "master-module.masterCalendar.lore.publicDates"}}</h3>
-                <div class="mc-agenda-list">
-                    {{#each loreAgenda}}
-                    <button type="button" data-action="lore" data-id="{{id}}" title="{{name}} · {{scope}}"><b>{{number}}</b><span>{{name}}<small>{{scope}}</small></span></button>
-                    {{/each}}
-                </div>
-            </section>
-            {{/if}}
         </section>
+        {{/unless}}
         <aside class="mc-panel">
             <header class="mc-day-header">
+                {{#unless dayView}}
                 <div class="mc-season">{{#if selected.today}}{{localize "master-module.masterCalendar.today"}}{{else}}{{localize "master-module.masterCalendar.selected"}}{{/if}}</div>
-                <h2>{{selected.date}}</h2>
+                <div class="mc-day-heading">
+                    <h2>{{selected.date}}</h2>
+                    <div class="mc-actions">
+                        <button type="button" data-action="dayStep" data-direction="-1" aria-label="{{localize 'master-module.masterCalendar.previousDay'}}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                        <button type="button" data-action="dayStep" data-direction="1" aria-label="{{localize 'master-module.masterCalendar.nextDay'}}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+                    </div>
+                </div>
+                {{/unless}}
                 {{#if sigil}}
                 <div class="mc-sun">
                     <span><i class="fa-solid fa-sun" aria-hidden="true"></i> {{localize "master-module.masterCalendar.lore.peak"}} <b>12:00</b></span>
@@ -93,6 +95,10 @@
                 </div>
                 {{/if}}
             </header>
+            <div class="mc-panel-choice mc-choice" role="group" aria-label="{{localize 'master-module.masterCalendar.dayDetails'}}">
+                {{#each panelOptions}}<button type="button" data-action="panel" data-panel="{{value}}" aria-pressed="{{selected}}">{{label}}</button>{{/each}}
+            </div>
+            {{#if weatherPanel}}
             {{#if actual}}
             <section class="mc-block">
                 <h3>Weather Report</h3>
@@ -122,16 +128,22 @@
                 </div>
             </section>
             {{/if}}
+            {{/if}}
+            {{#if moonsPanel}}
             <section class="mc-block">
                 <div class="mc-block-title">
                     <h3>{{localize "master-module.masterCalendar.moons"}}</h3>
                     {{#if gm}}<button type="button" data-action="moon" title="{{localize 'master-module.masterCalendar.newMoon'}}" aria-label="{{localize 'master-module.masterCalendar.newMoon'}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>{{/if}}
                 </div>
+                {{#if hasPresetMoons}}<p class="mc-muted">{{localize "master-module.masterCalendar.presetPhases"}}</p>{{/if}}
+                {{#if canAddMoonPresets}}<button type="button" data-action="addMoonPresets">{{localize "master-module.masterCalendar.addPresets"}}</button>{{/if}}
                 {{#each moons}}
                 <div class="mc-moon">
                     <div class="mc-moon-head">
                         <span class="mc-moon-icon" style="--moon-color: {{color}}" aria-hidden="true">{{glyph}}</span>
-                        <div><strong>{{name}}</strong>{{#if fullDate}} <span>· {{illumination}}%</span>{{/if}}<small>{{phase}}</small></div>
+                        <div><strong>{{name}}</strong>{{#if fullDate}} <span>· {{illumination}}%</span>{{/if}}<small>{{phase}}</small>
+                            {{#if ascendant}}<small class="mc-ascendant">{{localize "master-module.masterCalendar.ascendantMoon"}}</small>{{/if}}
+                        </div>
                         {{#if ../gm}}
                         <button type="button" data-action="moon" data-id="{{id}}" title="{{localize 'master-module.masterCalendar.editMoon'}}" aria-label="{{localize 'master-module.masterCalendar.editMoon'}}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
                         <button type="button" data-action="removeMoon" data-id="{{id}}" title="{{localize 'master-module.masterCalendar.removeMoon'}}" aria-label="{{localize 'master-module.masterCalendar.removeMoon'}}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -142,26 +154,32 @@
                     <button type="button" class="mc-date-link" data-action="choose" data-day="{{newDay}}">{{localize "master-module.masterCalendar.phase-0"}} <span>{{newDate}} ›</span></button>
                     {{/if}}
                 </div>
-                {{else}}<p class="mc-muted">{{localize "master-module.masterCalendar.noMoons"}}</p>{{/each}}
+                {{else}}<p class="mc-muted">{{#if sigil}}{{localize "master-module.masterCalendar.noMoonsSigil"}}{{else}}{{localize "master-module.masterCalendar.noMoons"}}{{/if}}</p>{{/each}}
             </section>
+            {{/if}}
+            {{#if agendaPanel}}
             <section class="mc-block">
                 <div class="mc-block-title">
                     <h3>{{localize "master-module.masterCalendar.events"}}</h3>
                     {{#if gm}}<button type="button" data-action="note" title="{{localize 'master-module.masterCalendar.newEvent'}}" aria-label="{{localize 'master-module.masterCalendar.newEvent'}}"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>{{/if}}
                 </div>
                 {{#each selected.lore}}
-                <div class="mc-event mc-lore-event">
-                    <button type="button" data-action="lore" data-id="{{id}}"><i class="fa-solid fa-star" aria-hidden="true"></i><span>{{name}}<small>{{scope}}</small></span></button>
-                </div>
+                <article class="mc-lore-card">
+                    <h3><i class="fa-solid fa-star mc-lore-marker" aria-hidden="true"></i> {{name}}</h3>
+                    <small>{{scope}}</small>
+                    <p>{{description}}</p>
+                </article>
                 {{/each}}
+                {{#unless selected.lore}}{{#if selected.festival}}<p class="mc-festival-label">{{selected.festival}}</p>{{/if}}{{/unless}}
                 {{#each selected.events}}
                 <div class="mc-event">
                     <button type="button" data-action="journal" data-id="{{id}}" title="{{name}}">{{#unless allDay}}{{hour}} · {{/unless}}{{name}}</button>
                     {{#if private}}<i class="fa-solid fa-lock" aria-hidden="true"></i>{{/if}}
                     {{#if ../gm}}<button type="button" data-action="editEvent" data-id="{{id}}" title="{{localize 'master-module.masterCalendar.editEvent'}}" aria-label="{{localize 'master-module.masterCalendar.editEvent'}}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>{{/if}}
                 </div>
-                {{else}}{{#unless selected.lore}}<p class="mc-muted">{{localize "master-module.masterCalendar.noEvents"}}</p>{{/unless}}{{/each}}
+                {{else}}{{#unless selected.lore}}{{#unless selected.festival}}<p class="mc-muted">{{localize "master-module.masterCalendar.noEvents"}}</p>{{/unless}}{{/unless}}{{/each}}
             </section>
+            {{/if}}
         </aside>
     </div>
     {{/if}}

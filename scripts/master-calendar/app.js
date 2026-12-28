@@ -5,10 +5,11 @@ import {applyToday, download, escape, eventDialog, fail, goToTime, importDialog,
 import {occursOn, prepareEvent} from "./events.js";
 import {solarTime} from "../weather-report/lighting.js";
 import {calendarDay, calendarSeason, forecast as calculateWeather} from "../weather-report/weather.js";
-import {describeLore, loreChronicle, loreEntries, loreEntry, loreSetting, planescapeId, planescapeProfile} from "./lore.js";
+import {describeLore, loreChronicle, loreEntries, loreSetting, planescapeId, planescapeProfile} from "./lore.js";
+import {settingMoons} from "./moon-presets.js";
 import {
     activeGM, calendarContext, calendarDocumentChanged, eventData, eventsFor, invalidateIndex, moonsFor,
-    readSettings, saveCalendarSettings, setting, weatherEnabled
+    readSettings, saveCalendarSettings, setting, updateMoons, weatherEnabled
 } from "./store.js";
 import {canUndoForecast, planFor, regionNow, sceneNow, syncForecast, undoForecast} from "./weather.js";
 
@@ -28,7 +29,6 @@ function showLore(title, items, setting) {
         <h3>${escape(item.name)}</h3>
         <small>${[item.year != null ? item.year + " " + era : "", item.scope].filter(Boolean).map(escape).join(" · ")}</small>
         <p>${escape(item.description)}</p>
-        <a href="${escape(item.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escape(item.sourceName)}</a>
     </article>`).join("");
     return foundry.applications.api.DialogV2.wait({
         window: {title}, position: {width: 540}, classes: ["mc-lore-dialog"], modal: true, rejectClose: false,
@@ -45,14 +45,16 @@ function weatherView(entry) {
         temperature: Math.round(result.celsius), locked: entry.locked};
 }
 
-function moonView(calendar, moon, time) {
+function moonView(calendar, moon, time, month) {
+    const name = intl(moon.name);
     try {
         const phase = lunarPhase(calendar, moon, time);
-        return {...phase, id: moon.id, name: moon.name, color: moon.color, glyph: phaseIcons[phase.index],
+        return {...phase, id: moon.id, name, color: moon.color, glyph: phaseIcons[phase.index],
+            preset: Boolean(moon.preset), ascendant: moon.ascendantMonth === month,
             phase: phase.name && !/^phase-[0-7]$/.test(phase.name) ? phase.name : t("phase-" + phase.index),
             fullDay: startOfDay(calendar, phase.full), newDay: startOfDay(calendar, phase.new)};
     } catch (error) {
-        return {id: moon.id, name: moon.name, color: moon.color, glyph: "?", phase: t("invalidMoon")};
+        return {id: moon.id, name, color: moon.color, glyph: "?", phase: t("invalidMoon")};
     }
 }
 
@@ -65,20 +67,40 @@ function showCalendar(day) {
 
 class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
     static instance;
+    view = "month";
+    panel = "agenda";
+    clockStep = "day";
     static DEFAULT_OPTIONS = {
         id: "master-module-calendar", classes: ["master-calendar"],
         position: {width: 1080, height: "auto"}, window: {title: labels + "title", icon, resizable: true},
         actions: {
             prev() { return this.navigate(-1); },
             next() { return this.navigate(1); },
+            dayStep(_event, element) {
+                return this.navigate(Number(element.dataset.direction), "day", true);
+            },
+            view(_event, element) {
+                this.view = element.dataset.view;
+                return this.render();
+            },
+            panel(_event, element) {
+                this.panel = element.dataset.panel;
+                return this.render();
+            },
             today() { return this.choose(game.time.worldTime, true); },
             async jump() {
                 await this.run(async () => {
                     const time = await pickDate(calendarContext().calendar, this.selected);
-                    if (time !== null) await this.choose(time, true);
+                    if (time !== null) {
+                        this.selected = time;
+                        this.focusDay = true;
+                    }
                 });
             },
-            choose(_event, element) { return this.choose(Number(element.dataset.day), true); },
+            choose(_event, element) {
+                if (element.hasAttribute("data-observance")) this.panel = "agenda";
+                return this.choose(Number(element.dataset.day), true);
+            },
             settings() { return openSettings(); },
             chronicle() {
                 const context = calendarContext();
@@ -86,16 +108,19 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
                 return showLore(t("lore.chronicle"), loreChronicle(setting, context.calendar,
                     context.calendar.timeToComponents(game.time.worldTime), game.user.isGM), setting);
             },
-            lore(_event, element) {
-                const setting = loreSetting(calendarContext());
-                const entry = loreEntry(setting, element.dataset.id);
-                if (!entry || !this.monthCache?.days.some(row => row.lore.some(item => item.id === entry.id))) return;
-                return showLore(loreView(entry).name, [entry], setting);
-            },
             async setTime() { await this.run(() => goToTime(calendarContext(), this.selected)); },
             async advance(_event, element) {
                 if (!requireGM()) return;
-                await this.run(() => game.time.advance(Number(element.dataset.minutes) * clockUnits(calendarContext().calendar).secondsPerMinute));
+                const {calendar} = calendarContext();
+                const unit = this.element.querySelector("[data-clock-step]").value;
+                const units = clockUnits(calendar);
+                const step = {hour: units.hour, day: units.day, week: units.day * (calendar.days.values?.length || 7)}[unit];
+                if (!step) return;
+                this.clockStep = unit;
+                await this.run(async () => {
+                    await game.time.advance(Number(element.dataset.direction) * step);
+                    this.selected = startOfDay(calendar, game.time.worldTime);
+                });
             },
             async note() { await this.run(() => eventDialog(calendarContext(), this.selected)); },
             async editEvent(_event, element) {
@@ -111,6 +136,13 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
                 await this.run(() => moonDialog(context, this.selected, moonsFor(context).find(moon => moon.id === element.dataset.id)));
             },
             async removeMoon(_event, element) { await this.run(() => removeMoon(calendarContext(), element.dataset.id)); },
+            async addMoonPresets() {
+                if (!requireGM()) return;
+                const context = calendarContext();
+                await this.run(() => updateMoons(context, moons => [
+                    ...moons, ...settingMoons(context).filter(preset => !moons.some(moon => moon.id === preset.id))
+                ]));
+            },
             async forecast() { await this.run(() => weatherDialog(calendarContext(), this.selected)); },
             async manual() { await this.run(() => weatherDialog(calendarContext(), this.selected, true)); },
             async undo() {
@@ -147,11 +179,16 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
         await this.render();
     }
 
-    navigate(offset) {
+    navigate(offset, mode = this.view, focus = false) {
         const {calendar} = calendarContext();
+        const units = clockUnits(calendar);
+        if (mode !== "month") {
+            const step = mode === "week" ? calendar.days.values?.length || 7 : 1;
+            return this.choose(this.selected + offset * step * units.day, focus);
+        }
         const grid = monthGrid(calendar, this.selected, offset);
         const day = Math.min(calendar.timeToComponents(this.selected).dayOfMonth, grid.length - 1);
-        return this.choose(grid.start + day * clockUnits(calendar).day);
+        return this.choose(grid.start + day * units.day, focus);
     }
 
     refresh() {
@@ -164,7 +201,7 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     timeChanged() {
-        if (!this.rendered || !this.context) return;
+        if (!this.rendered || !this.context?.calendar) return;
         const {calendar} = this.context;
         const now = game.time.worldTime;
         const today = startOfDay(calendar, now);
@@ -192,29 +229,35 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
         this.selected = startOfDay(calendar, this.selected);
         const month = monthGrid(calendar, this.selected);
         const units = clockUnits(calendar);
+        const columns = Math.min(calendar.days.values?.length || 7, 60);
+        const isMonth = this.view === "month";
+        const isDay = this.view === "day";
+        const start = isMonth ? month.start : this.selected;
+        const length = isMonth ? month.length : isDay ? 1 : columns;
+        const endOfRange = start + length * units.day;
         const allowWeather = weatherEnabled() && game.user.isGM;
         const region = allowWeather ? regionNow() : "";
         const setting = loreSetting(context);
-        const cacheKey = JSON.stringify([id, month.start, this.today, region, game.i18n.lang, game.user.isGM]);
+        const cacheKey = JSON.stringify([id, start, length, this.today, region, game.i18n.lang, game.user.isGM]);
         if (this.monthCache?.key !== cacheKey) {
             const occurrences = new Map();
             for (const journal of eventsFor(id)) {
                 const metadata = eventData(journal);
                 const event = prepareEvent(calendar, metadata);
-                if (!event || event.start >= month.end || !event.repeats && event.end < month.start) continue;
+                if (!event || event.start >= endOfRange || !event.repeats && event.end < start) continue;
                 const row = {id: journal.id, name: journal.name, allDay: metadata.allDay,
                     hour: clock({hour: metadata.startDate.hour ?? 0, minute: metadata.startDate.minute ?? 0}),
                     private: (journal.ownership?.default ?? 0) < 2};
-                const end = event.repeats ? month.end - units.day : Math.min(event.end, month.end - units.day);
-                for (let time = Math.max(month.start, event.start); time <= end; time += units.day) {
+                const end = event.repeats ? endOfRange - units.day : Math.min(event.end, endOfRange - units.day);
+                for (let time = Math.max(start, event.start); time <= end; time += units.day) {
                     if (event.repeats && !occursOn(calendar, event, time)) continue;
                     if (!occurrences.has(time)) occurrences.set(time, []);
                     occurrences.get(time).push(row);
                 }
             }
             const moons = moonsFor(context);
-            const days = Array.from({length: month.length}, (_, index) => {
-                const day = month.start + index * units.day;
+            const days = Array.from({length}, (_, index) => {
+                const day = start + index * units.day;
                 const p = calendar.timeToComponents(day);
                 const festival = calendar.findFestivalDay?.(p);
                 const weather = allowWeather ? weatherView(planFor(context, day, region)) : null;
@@ -224,17 +267,22 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
                     .filter(item => item.year == null || game.user.isGM || day <= this.today)
                     .filter(item => !notes.some(note => [item.en[0], item.ru[0]].some(name => normalize(name) === normalize(note.name))))
                     .map(loreView);
-                const phases = moons.map(moon => moonView(calendar, moon, day + units.day / 2));
-                return {day, number: index + 1, date: date(calendar, day), weather, festival: festival && intl(festival.name),
+                const phases = moons.map(moon => moonView(calendar, moon, day + units.day / 2, p.month))
+                    .sort((a, b) => Number(Boolean(b.ascendant)) - Number(Boolean(a.ascendant)));
+                const weekday = calendar.days.values?.[p.dayOfWeek];
+                const name = calendar.months.values[p.month].name;
+                return {day, number: p.dayOfMonth + 1, date: date(calendar, day), weather, festival: festival && intl(festival.name),
+                    monthName: !isMonth ? intl(name) : null,
+                    weekday: !isMonth && !festival && weekday ? intl(weekday.abbreviation ?? weekday.name) : null,
+                    miniPhases: phases.slice(0, 3), morePhases: Math.max(0, phases.length - 3),
                     events: notes, lore, phases, today: day === this.today};
             });
             this.monthCache = {key: cacheKey, days};
         }
         const all = this.monthCache.days;
         const selected = all.find(entry => entry.day === this.selected);
-        const columns = Math.min(calendar.days.values?.length || 7, 60);
         const festivalMonth = calendar.months.values[month.month].intercalary;
-        const cells = all.filter(day => festivalMonth || !day.festival).map(day => ({...day, selected: day.day === this.selected}));
+        const cells = all.map(day => ({...day, selected: day.day === this.selected}));
         const current = calendar.timeToComponents(now);
         const p = calendar.timeToComponents(this.selected);
         const sunlight = (fn, fraction) => {
@@ -244,11 +292,6 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
         };
         const sun = weatherEnabled() && solarTime({calendar, worldTime: this.selected, components: p}, regionNow());
         const formatSolar = minutes => clock({hour: Math.floor(minutes / units.minutesPerHour), minute: minutes % units.minutesPerHour});
-        const agenda = all.flatMap(entry => entry.events.map(e => ({...e, day: entry.day, number: entry.number})));
-        const loreAgenda = new Map();
-        for (const entry of all) for (const item of entry.lore) {
-            if (!loreAgenda.has(item.id)) loreAgenda.set(item.id, {...item, number: entry.number});
-        }
         const name = calendar.seasons?.values?.[p.season]?.name;
         const season = calendarSeason(name, name && intl(name));
         const scene = sceneNow();
@@ -258,20 +301,29 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
             && shown.config && (shown.dice || shown.conditions) ? weatherView({
                 result: calculateWeather(shown.config, currentDay, shown.dice, shown.conditions)
             }) : null;
+        const panel = this.panel === "weather" && !allowWeather && !actual ? "agenda" : this.panel;
         return {
             gm: game.user.isGM, allowWeather, selected, title: intl(calendar.months.values[month.month].name),
+            dayView: isDay, weekView: this.view === "week", monthView: isMonth,
+            rangeEnd: !isMonth && !isDay ? date(calendar, endOfRange - units.day) : null,
+            clockStep: ["hour", "day", "week"].map(value => ({value, selected: value === this.clockStep, label: t("step-" + value)})),
+            viewOptions: ["day", "week", "month"].map(value => ({value, selected: this.view === value, label: t("view-" + value)})),
+            panelOptions: ["agenda", ...(allowWeather || actual ? ["weather"] : []), "moons"]
+                .map(value => ({value, selected: panel === value, label: t("panel-" + value)})),
+            agendaPanel: panel === "agenda", weatherPanel: panel === "weather", moonsPanel: panel === "moons",
             year: month.year + (calendar.years?.yearZero ?? 0), currentDate: date(calendar, this.today), time: clock(current),
             era: setting && setting !== "sigil" ? t("lore.era." + setting) : null,
-            chronicle: Boolean(setting), sigil: setting === "sigil", loreAgenda: Array.from(loreAgenda.values()),
-            columns, headings: Array.from({length: columns}, (_, i) => intl(calendar.days.values?.[i]?.abbreviation || calendar.days.values?.[i]?.name || String(i + 1))),
-            pad: Array.from({length: festivalMonth ? 0 : Math.max(0, Math.min(columns - 1, month.weekday ?? 0))}),
-            cells, festivals: festivalMonth ? [] : all.filter(day => day.festival).map(day => ({...day, selected: day.day === this.selected})),
-            agenda: agenda.slice(0, 40), extraEvents: Math.max(0, agenda.length - 40),
+            chronicle: Boolean(setting), sigil: setting === "sigil",
+            columns, headings: isMonth && !festivalMonth ? Array.from({length: columns}, (_, i) => intl(calendar.days.values?.[i]?.abbreviation || calendar.days.values?.[i]?.name || String(i + 1))) : [],
+            pad: Array.from({length: !isMonth || festivalMonth ? 0 : Math.max(0, Math.min(columns - 1, month.weekday ?? 0))}),
+            cells,
             season: season !== "other" ? t("season-" + season) : name ? intl(name) : t("noSeason"),
             sunrise: sun ? formatSolar(sun.sunrise) : sunlight("sunrise", .25),
             sunset: sun ? formatSolar(sun.sunset) : sunlight("sunset", .75),
             moons: selected?.phases.map(moon => ({...moon, fullDate: Number.isFinite(moon.fullDay) ? date(calendar, moon.fullDay) : null,
                 newDate: Number.isFinite(moon.newDay) ? date(calendar, moon.newDay) : null})),
+            hasPresetMoons: selected?.phases.some(moon => moon.preset),
+            canAddMoonPresets: game.user.isGM && settingMoons(context).some(preset => !selected?.phases.some(moon => moon.id === preset.id)),
             region: allowWeather ? intl(C.ID + ".weatherReport.region." + region) : null,
             canUndo: allowWeather && canUndoForecast(context), actual
         };
@@ -282,6 +334,9 @@ class MasterCalendar extends HandlebarsApplicationMixin(ApplicationV2) {
         MasterCalendar.instance = this;
         const grid = this.element.querySelector(".mc-grid");
         const day = this.context.calendar && clockUnits(this.context.calendar).day;
+        this.element.querySelector("[data-clock-step]")?.addEventListener("change", event => {
+            this.clockStep = event.target.value;
+        });
         grid?.addEventListener("keydown", event => {
             const step = {ArrowLeft: -1, ArrowRight: 1, ArrowDown: context.columns, ArrowUp: -context.columns}[event.key];
             const target = event.target.closest("[data-day]");

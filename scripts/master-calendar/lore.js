@@ -33,7 +33,7 @@ export function planescapeProfile(time, seconds = 0) {
 export function loreSetting({id, calendar, profile}) {
     if (id === planescapeId || profile?.config.id === planescapeId) return "sigil";
     if (id === "dnd5e-harptos" || calendar?.name === "Calendar of Harptos") return "faerun";
-    if (id === "dnd5e-khorvaire" || calendar?.name === "Calendar of Khorvaire") return "eberron";
+    if (id === "dnd5e-khorvaire" || ["Common Calendar of Khorvaire", "Calendar of Khorvaire"].includes(calendar?.name)) return "eberron";
     const names = calendar?.months?.values?.map(month => month.name.toLowerCase()) ?? [];
     const includes = value => names.some(name => name === value || name.endsWith("." + value));
     if (["hammer", "ches", "nightal"].every(includes) || ["хаммер", "чес", "найтол"].every(includes)) return "faerun";

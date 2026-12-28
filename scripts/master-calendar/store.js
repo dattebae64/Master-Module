@@ -2,6 +2,7 @@ import {Constants as C} from "../requests/constants.js";
 import {clockUnits, dayOfDate, simpleCalendar} from "./dates.js";
 import {FORMAT, VERSION, nativeToSimple, simpleDate, toSimpleNote, validateEvent, validateMoon, validateSimple} from "./transfer.js";
 import {loreNotes, loreSetting} from "./lore.js";
+import {settingMoons} from "./moon-presets.js";
 
 export const setting = "masterCalendarData";
 const eventFlag = "calendarEvent";
@@ -46,7 +47,14 @@ export function calendarTime(time = game.time.worldTime) {
 }
 
 export function moonsFor(context) {
-    return readSettings().moons[context.id] ?? context.profile?.config.moons ?? [];
+    return readSettings().moons[context.id] ?? context.profile?.config.moons ?? settingMoons(context);
+}
+
+export function updateMoons(context, update) {
+    return withCalendarWrite(() => {
+        const saved = readSettings();
+        return game.settings.set(C.ID, setting, {...saved, moons: {...saved.moons, [context.id]: update(moonsFor(context))}});
+    });
 }
 
 function canSee(journal) {
@@ -181,7 +189,7 @@ export function simpleBackup() {
         return {...profile.config, name: localize(profile.config.name), months: profile.config.months.map(translate),
             weekdays: profile.config.weekdays.map(translate), seasons: profile.config.seasons?.map(translate) ?? [],
             currentDate: simpleDate(calendar, game.time.worldTime),
-            moons: backup.data.moons[profile.id] ?? profile.config.moons ?? []};
+            moons: moonsFor({id: profile.id, calendar, profile}).map(translate)};
     });
     const dates = game.time.calendar;
     const nativeEvents = backup.events.filter(event => event.calendarId === nativeId());
@@ -215,8 +223,9 @@ export function simpleBackup() {
                 sunsetTime: dates.sunset ? dates.sunset(start) * units.hour : units.day * 3 / 4};
         });
         const native = nativeToSimple(dates, game.time.worldTime, localize(dates.name ?? "Master Calendar"), localize, seasons);
-        native.moons = (backup.data.moons[nativeId()] ?? []).map(moon =>
-            ({...moon, firstNewMoon: {...moon.firstNewMoon, year: moon.firstNewMoon.year + offset}}));
+        native.moons = moonsFor(nativeContext).map(moon => ({
+            ...moon, name: localize(moon.name), firstNewMoon: {...moon.firstNewMoon, year: moon.firstNewMoon.year + offset}
+        }));
         calendars.push(native);
     }
     const names = new Set();

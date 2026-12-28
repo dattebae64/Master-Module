@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {clockUnits, dayOfDate, forecastDays, lunarPhase, monthGrid, simpleCalendar, startOfDay} from "../scripts/master-calendar/dates.js";
+import {clockUnits, dateLabel, dayOfDate, forecastDays, lunarPhase, monthGrid, simpleCalendar, startOfDay} from "../scripts/master-calendar/dates.js";
 import {occursOn, prepareEvent} from "../scripts/master-calendar/events.js";
+import {settingMoons} from "../scripts/master-calendar/moon-presets.js";
 import {fromComponents, nativeToSimple, newMoon, parseFile, readSimple, SIMPLE, simpleDate, toSimpleNote} from "../scripts/master-calendar/transfer.js";
-import {calendarContext, calendarDocumentChanged, eventsFor, importCalendars, invalidateIndex, masterBackup, records,
-    simpleBackup, withCalendarWrite, writeRecords} from "../scripts/master-calendar/store.js";
+import {calendarContext, calendarDocumentChanged, eventsFor, importCalendars, invalidateIndex, masterBackup, moonsFor, records,
+    simpleBackup, updateMoons, withCalendarWrite, writeRecords} from "../scripts/master-calendar/store.js";
 import {applyForecast, planFor, setForecast, undoForecast} from "../scripts/master-calendar/weather.js";
 
 function fixture() {
@@ -181,7 +182,12 @@ test("setting lore maps Harptos festivals between native and intercalary Simple 
     const context = {id: "dnd5e-harptos", calendar, profile: null};
     assert.equal(loreSetting(context), "faerun");
     const at = (c, data) => c.timeToComponents(dayOfDate(c, data));
-    const nativeDates = loreEntries("faerun", calendar, at(calendar, {year: 1492, month: 6, day: 31}));
+    const shieldmeet = {year: 1492, month: 6, day: 31};
+    calendar.months.values[6].name = "Flamerule";
+    calendar.findFestivalDay = parts => parts.month === 6 && parts.dayOfMonth === 31 ? {name: "Shieldmeet"} : null;
+    assert.equal(dateLabel(calendar, dayOfDate(calendar, shieldmeet), x => x, true), "32 Flamerule 1492 · Shieldmeet");
+    assert.equal(settingMoons(context)[0].cycleLength, 30.45);
+    const nativeDates = loreEntries("faerun", calendar, at(calendar, shieldmeet));
     assert.deepEqual(nativeDates.map(event => event.id), ["shieldmeet"]);
     const election = loreNotes(context, 0, "en", k => k).find(note => note.title === "Shieldmeet");
     assert.equal(election.startDate.year, 1492);
@@ -199,6 +205,31 @@ test("setting lore maps Harptos festivals between native and intercalary Simple 
     const notes = loreNotes({...context, calendar: converted}, 0, "en", k => k);
     assert.equal(notes.find(note => note.title === "Winter Solstice").startDate.month, 13);
     assert.equal(notes.find(note => note.title === "Shieldmeet").startDate.month, 8);
+});
+
+test("Khorvaire starts with twelve lunar cycles and exports the GM's saved choices", async () => {
+    const {config} = world();
+    const currentDate = {year: 998, month: 0, day: 0, seconds: 0};
+    const calendar = simpleCalendar({...config, name: "Common Calendar of Khorvaire", currentDate, seasons: [], leapYear: {rule: "none"},
+        months: config.months.map(month => ({...month, numberOfDays: 28, numberOfLeapYearDays: 28}))}, {time: 0, date: currentDate});
+    game.time.calendar = calendar;
+    game.time.components = calendar.timeToComponents(0);
+    const context = calendarContext();
+    const moons = moonsFor(context);
+    assert.equal(moons.length, 12);
+    const [zarantyr] = moons;
+    assert.equal(zarantyr.cycleLength, 77);
+    assert.equal(zarantyr.ascendantMonth, 0);
+    const phase = lunarPhase(calendar, zarantyr, 0);
+    assert.equal(lunarPhase(calendar, zarantyr, phase.new).illumination, 0);
+    assert.equal(lunarPhase(calendar, zarantyr, phase.full).illumination, 100);
+
+    await updateMoons(context, list => list.slice(0, 1));
+    let [profile] = readSimple(simpleBackup(), 0).profiles;
+    assert.deepEqual(profile.config.moons.map(moon => moon.id), [zarantyr.id]);
+    await updateMoons(context, () => []);
+    [profile] = readSimple(simpleBackup(), 0).profiles;
+    assert.deepEqual(moonsFor({...context, id: profile.id, profile}), []);
 });
 
 test("Khorvaire observances span dates and historical anniversaries begin after the event", async () => {

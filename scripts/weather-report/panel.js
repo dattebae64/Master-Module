@@ -110,12 +110,53 @@ export async function addZones(regional, calendarId) {
     }
 }
 
+const expanded = new WeakSet();
+
+function attachDrawer(app) {
+    const root = app.element;
+    const bar = root.querySelector(".zone-info-bar .form-fields");
+    if (!bar) return;
+    root.querySelector(".wrp-toggle")?.remove();
+    const toggle = button("WR+", () => {
+        if (expanded.has(app)) {
+            expanded.delete(app);
+            root.querySelector(".wrp")?.remove();
+            toggle.focus({preventScroll: true});
+        } else {
+            expanded.add(app);
+            renderPanel(app);
+            const panel = root.querySelector(".wrp");
+            panel?.classList.add("wrp-enter");
+            panel?.focus({preventScroll: true});
+        }
+        toggle.setAttribute("aria-expanded", String(expanded.has(app)));
+    }, "wrp-toggle", "Weather Report+");
+    toggle.prepend(node("i", "fa-solid fa-dice-d20"));
+    toggle.setAttribute("aria-expanded", String(expanded.has(app)));
+    toggle.setAttribute("aria-controls", "master-weather-drawer");
+    bar.prepend(toggle);
+    if (expanded.has(app) || states.get(app)?.pending) {
+        renderPanel(app);
+        if (!expanded.has(app)) root.querySelector(".wrp")?.remove();
+    }
+}
+
 function renderPanel(app) {
     const root = app.element;
     const columns = root?.querySelector(".content .columns");
     if (!columns || !game.user.isGM) return;
     root.querySelector(".wrp")?.remove();
     const panel = node("aside", "wrp");
+    panel.id = "master-weather-drawer";
+    panel.tabIndex = -1;
+    panel.setAttribute("aria-label", "Weather Report+");
+    const dismiss = () => root.querySelector(".wrp-toggle")?.click();
+    panel.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || event.target.tagName === "SELECT") return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+    });
     columns.prepend(panel);
     const ctx = context(root);
     if (!ctx) return panel.append(node("p", null, text("failed")));
@@ -128,9 +169,13 @@ function renderPanel(app) {
     }
     const valid = () => game.user.isGM && app.rendered && context(root)?.stamp === state.stamp &&
         states.get(app) === state;
-    const refresh = () => renderPanel(app);
+    const refresh = () => { if (expanded.has(app)) renderPanel(app); };
     const title = node("div", "wrp-title");
     title.append(node("i", "fa-solid fa-cloud-sun"), node("strong", null, "Weather Report+"));
+    const close = button("", dismiss, "wrp-close", label("close"));
+    close.setAttribute("aria-label", label("close"));
+    close.append(node("i", "fa-solid fa-chevron-left"));
+    title.append(close);
     panel.append(title);
     const controls = node("div", "wrp-row");
     controls.append(select(text("mode"), [["enhanced","D&D Enhanced"], ["raw","D&D RAW"], ["native","Calendaria"]],
@@ -243,7 +288,7 @@ function renderPanel(app) {
             let previous = stat ? day.before : service().getCurrentWeather(zone.id);
             for (const date of days) {
                 if (!valid()) return ui.notifications.warn(label("changed"));
-                const dice = await rollDay(state.mode, day?.dice, stat, roll);
+                const dice = await rollDay(state.mode, day?.dice, stat, roll, region);
                 const before = previous && {temperature: previous.temperature, wind: previous.wind};
                 const weather = calculate({zone, region, mode: state.mode, edition: state.edition, previous: before,
                     inertia: setting("weatherInertia"), season: calendar.getCurrentSeason(date), dice});
@@ -259,6 +304,7 @@ function renderPanel(app) {
             const plans = (data.plans ?? []).filter(p => p.slot !== slot);
             plans.push({slot, rows: next});
             await game.settings.set(C.ID, key, {...data, plans, mode: state.mode});
+            globalThis.foundry?.applications?.instances?.get("calendaria-big-cal")?.render();
             state.selected = dayKey(days[0]);
             if (state.selected === today) load(next.find(row => dayKey(row.date) === today));
             else refresh();
@@ -289,6 +335,19 @@ function renderPanel(app) {
             refresh();
         });
         panel.append(picker);
+        if (rows.length > 1) {
+            const grid = node("div", "wrp-days");
+            for (const [i, row] of rows.entries()) {
+                const b = button("", () => { state.selected = dayKey(row.date); refresh(); }, "", entries[i][1]);
+                b.setAttribute("aria-label", entries[i][1]);
+                b.setAttribute("aria-pressed", String(i === index));
+                b.append(node("strong", null, row.date.dayOfMonth + 1),
+                    node("i", "fas " + service().getPreset(row.preset)?.icon),
+                    node("span", null, format(row).split(" ")[0]));
+                grid.append(b);
+            }
+            panel.append(grid);
+        }
     }
     if (day) {
         const {dice, wind, precipitation} = day;
@@ -308,6 +367,9 @@ function renderPanel(app) {
             if (setting("gmOverrideClearsForecast")) panel.append(node("small", null, text("scope")));
         } else if (index === current) panel.append(button(text("load"), () => load(day), "wrp-load"));
         else panel.append(node("small", null, text("preview")));
+        if (dice.storm && ["monsoon","hurricane"].includes(day.preset)) {
+            panel.append(node("small", null, "1d4 · " + dice.storm + " — " + text("storm")));
+        }
         const warnings = [];
         if (wind.speed >= 3) warnings.push("windWarning" + state.edition);
         if (precipitation.intensity >= 0.75 && ["snow","rain"].includes(precipitation.type)) warnings.push((precipitation.type === "snow" ? "snow" : "rain") + "Warning" + state.edition);
@@ -326,11 +388,39 @@ function renderPanel(app) {
     panel.append(guide);
 }
 
+function showCalendarPlan(root) {
+    root.querySelectorAll(".wrp-forecast").forEach(el => el.remove());
+    const ctx = context(root);
+    if (!ctx?.zone || !setting("bigCalShowWeather") || saved().mode === "native") return;
+    const mode = saved().mode ?? "enhanced";
+    const slot = planSlot(ctx.info.calendar, ctx.zone.id, mode, editionFor(), ctx.region);
+    const plan = saved().plans?.find(p => p.slot === slot);
+    if (!plan) return;
+    const days = new Map(plan.rows.filter(row => compare(row.date, ctx.date) >= 0).map(row => [dayKey(row.date), row]));
+    for (const cell of root.querySelectorAll('[data-action="selectDay"][data-year][data-month][data-day]')) {
+        const {year, month, day} = cell.dataset;
+        const row = days.get([Number(year) - (ctx.calendar.years?.yearZero ?? 0), month, day].join("/"));
+        const bottom = cell.querySelector(".day-bottom");
+        if (!row || !bottom || bottom.querySelector(".day-weather-pill")) continue;
+        const preset = service().getPreset(row.preset);
+        if (!preset) continue;
+        const badge = node("div", "day-weather-pill forecast wrp-forecast");
+        badge.title = "WR+ · " + game.i18n.localize(preset.label);
+        badge.append(node("small", null, "WR+"), node("i", "fas " + preset.icon), node("span", "pill-temp", service().formatTemperature(row.temperature)));
+        bottom.prepend(badge);
+    }
+}
+
 export function registerPanel() {
     registerAutomation();
+    Hooks.on("closeApplicationV2", app => {
+        expanded.delete(app);
+        states.delete(app);
+    });
     game.settings.register(C.ID, key, {scope: "user", config: false, type: Object, default: {}});
     Hooks.on("renderApplicationV2", app => {
+        if (app.id === "calendaria-big-cal" && game.user.isGM) return showCalendarPlan(app.element);
         if (app.id !== "calendaria-weather-picker" || !game.user.isGM) return;
-        try { renderPanel(app); } catch (error) { report(error); }
+        try { attachDrawer(app); } catch (error) { report(error); }
     });
 }

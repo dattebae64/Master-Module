@@ -61,6 +61,22 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
         id: "master-calendaria-helper", window: {title, icon, resizable: true},
         position: {width: 1060, height: 780},
         actions: {
+            async quickProfile() {
+                if (this.saving || !game.user.isGM) return;
+                this.saving = true;
+                try {
+                    const id = this.element.querySelector(".ch-profile").value;
+                    await this.mounting;
+                    await this.activePane?.waitForNativeSave?.();
+                    const {applyProfile} = await import("./calendar-profiles.js");
+                    await applyProfile(id);
+                    if (this.activePane && this.activePane === this.panes.get("settingsPanel")) await this.activePane.render();
+                } catch (error) {
+                    console.error(error);
+                    ui.notifications.error(text("progressFailed"));
+                } finally { this.saving = false; }
+            },
+            transfer() { return this.navigate("module"); },
             jump(_event, button) { return this.navigate(button.dataset.step); },
             back() { return this.navigate(this.previous); },
             done() { return this.advance("done"); },

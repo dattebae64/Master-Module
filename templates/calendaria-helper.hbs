@@ -9,6 +9,13 @@
         </header>
         <div class="ch-body">
             <aside class="ch-sidebar">
+                <select class="ch-profile" aria-label="{{localize 'master-module.calendariaHelper.quick.apply'}}">
+                    <option value="living">{{localize 'master-module.calendariaHelper.quick.living'}}</option>
+                    <option value="travel">{{localize 'master-module.calendariaHelper.quick.travel'}}</option>
+                    <option value="quiet">{{localize 'master-module.calendariaHelper.quick.quiet'}}</option>
+                </select>
+                <button type="button" data-action="quickProfile"><i class="fa-solid fa-wand-magic-sparkles"></i>{{localize "master-module.calendariaHelper.quick.apply"}}</button>
+                <button type="button" data-action="transfer"><i class="fa-solid fa-file-export"></i>{{localize "master-module.calendariaHelper.quick.transfer"}}</button>
                 <input type="search" aria-label="{{localize 'master-module.calendariaHelper.search'}}" placeholder="{{localize 'master-module.calendariaHelper.search'}}">
                 <nav aria-label="{{localize 'master-module.calendariaHelper.navigation'}}">
                     {{#each sections}}

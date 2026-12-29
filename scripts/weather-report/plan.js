@@ -19,9 +19,12 @@ export function dates(calendar, now, span) {
     });
 }
 
-export async function rollDay(mode, prior, stat, roll) {
+export async function rollDay(mode, prior, stat, roll, region) {
     const dice = stat === "direction" ? {...prior} : await rollWeather(prior, stat, roll);
     if (!stat || stat === "direction") dice.direction = await roll(mode === "raw" ? "1d8" : "1d100");
+    if (region === "chult" && mode === "enhanced" && (!stat || stat === "precipitation" || !dice.storm)) {
+        dice.storm = await roll("1d4");
+    }
     return dice;
 }
 
@@ -82,6 +85,12 @@ export function calculate({zone, region, mode, edition, inertia, previous, seaso
     let preset = type || (speed >= 3 ? "windy" : "clear");
     if (type === "snow" && speed >= 3 && heavy) preset = "blizzard";
     if (!enhanced && type === "rain" && !heavy) preset = "drizzle";
+    // ToA gives heavy rain a 25% chance of a tropical storm. The visual mapping is homebrew.
+    if (enhanced && region === "chult" && heavy && temperature > 2) {
+        type = "rain";
+        preset = dice.storm === 1 ? "hurricane" : "monsoon";
+        speed = dice.storm === 1 ? 5 : 4;
+    }
     const intensity = dry ? 0 : heavy ? 1 : 0.3;
     return {temperature, wind: {speed, direction: index * 22.5}, precipitation: {type, intensity},
         preset, dice, modifier, normal: result.normal};

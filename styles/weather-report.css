@@ -325,10 +325,42 @@
 #calendaria-weather-picker .wrp-load { background: color-mix(in srgb, var(--atlas-accent) 15%, transparent); }
 #calendaria-weather-picker .wrp-warning { border-left: 2px solid var(--atlas-accent); padding-left: .4rem; }
 #calendaria-weather-picker .wrp[aria-busy] { opacity: .6; }
-@media (max-width: 74rem) {
-  #calendaria-weather-picker .columns:has(.wrp) { flex-wrap: wrap; overflow: auto; }
-  #calendaria-weather-picker .wrp { flex-basis: 100%; max-height: 38vh; margin: 0 0 .45rem; }
-  #calendaria-weather-picker .columns:has(.wrp) > :is(.details,.presets) { max-height: 52vh; max-width: 100%; }
+#calendaria-weather-picker .columns:has(.wrp) { position: relative; }
+#calendaria-weather-picker .wrp {
+  position: absolute;
+  inset: 0 auto .75rem 0;
+  width: min(21rem, 100%);
+  z-index: 4;
+  margin: 0;
+  background: linear-gradient(var(--atlas-bg, transparent), var(--atlas-bg, transparent)), Canvas;
+  color: var(--atlas-text, CanvasText);
+  box-shadow: 5px 0 16px #0003;
+  overscroll-behavior: contain;
+  outline: none;
+}
+#calendaria-weather-picker .wrp-title {
+  border-bottom: 1px solid var(--atlas-border, #8886);
+  padding-bottom: .45rem;
+}
+#calendaria-weather-picker .wrp .wrp-close { width: 2rem; margin-left: auto; }
+#calendaria-weather-picker .zone-info-bar .wrp-toggle {
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: .65rem;
+  font-weight: 600;
+  gap: .35rem;
+}
+#calendaria-weather-picker .wrp-toggle[aria-expanded=true] {
+  border-color: var(--atlas-accent);
+  background: color-mix(in srgb, var(--atlas-accent) 18%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #calendaria-weather-picker .wrp-enter { animation: wrp-slide .17s ease-out; }
+  @keyframes wrp-slide { from { opacity: 0; transform: translateX(-1.5rem); } }
 }
 #calendaria-weather-picker .wrp label.wrp-row strong { white-space: nowrap; }
 #calendaria-weather-picker .wrp label.wrp-row select:last-child { flex: 1 1 auto; }
+#calendaria-weather-picker .wrp-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; }
+#calendaria-weather-picker .wrp .wrp-days button { display:flex; flex-direction:column; gap:2px; font-size:11px; padding:3px 0; align-items:center; }
+#calendaria-weather-picker .wrp-days i { margin:0; color:var(--atlas-accent); }
+#calendaria-weather-picker .wrp-days [aria-pressed=true] { border-color:var(--atlas-accent); background:color-mix(in srgb,var(--atlas-accent) 20%,transparent); }

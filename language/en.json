@@ -163,6 +163,16 @@
             "incomingValue": "After import"
         },
         "calendariaHelper": {
+            "quick": {
+                "travel": "Travel · WR+",
+                "living": "Living world · Calendaria",
+                "quiet": "Manual · no sound or lighting sync",
+                "apply": "Review and apply preset",
+                "transfer": "Export and import settings",
+                "source": "Day change",
+                "done": "Preset applied",
+                "same": "Settings already match"
+            },
             "title": "Calendaria Helper",
             "hint": "A setup guide for calendars, world time, weather and player permissions.",
             "enable": "Enable Calendaria and its dependencies in Manage Modules.",
@@ -364,6 +374,7 @@
                 "manual": "Manual",
                 "autoHint": "World setting. WR+ disables Calendaria auto-generation. The active GM applies personal plans for the selected mode to all periods. A missing plan for the active scene zone triggers a roll.",
                 "different": "Automation uses another mode. This plan will not be applied.",
+                "storm": "Chult · heavy rain triggers a storm on 1 (25%). Hurricane and monsoon are WR+ effects.",
                 "draft": "Personal plan. Only today fills the form. Saving affects all scenes in the zone.",
                 "plan": "Daily plan",
                 "preview": "Plan preview. The form still targets today.",

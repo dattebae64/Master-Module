@@ -65,7 +65,7 @@ export async function applyDay(event, draw = roll) {
             if (Number.isFinite(previous?.setAt) && dayKey(calendar.timeToComponents(previous.setAt)) === today) continue;
             const result = row ?? calculate({zone, region, mode, edition, previous,
                 inertia: game.settings.get("calendaria", "weatherInertia"),
-                season: calendar.getCurrentSeason(date), dice: await rollDay(mode, null, null, draw)});
+                season: calendar.getCurrentSeason(date), dice: await rollDay(mode, null, null, draw, region)});
             if (!valid()) return;
             const applied = await api.setWeather(result.preset, {
                 zoneId: zone.id, allPeriods: true, temperature: result.temperature,

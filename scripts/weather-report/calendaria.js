@@ -87,6 +87,9 @@ function customizeZone(zone, region, seasons) {
     zone.id = regionId(region);
     zone.name = game.i18n.localize("master-module.weatherReport.region." + region);
     zone.windDirections = {...zone.windDirections, [direction]: 35};
+    if (region === "chult") {
+        for (const preset of zone.presets) if (["monsoon","hurricane"].includes(preset.id)) preset.enabled = true;
+    }
     for (const {name, seasonalType} of [...seasons, {name: "_default"}]) {
         const key = calendarSeason(seasonalType ?? name, game.i18n.localize(name));
         const [min, , max] = regions[region][key];
@@ -98,6 +101,17 @@ function customizeZone(zone, region, seasons) {
         for (const entry of entries) {
             if (["rain", "snow", "drizzle", "thunderstorm", "blizzard", "sleet", "hail"].includes(entry.id)) {
                 entry.chance *= moisture;
+            }
+        }
+        if (region === "chult") {
+            const rain = override.presets.rain;
+            if (rain) {
+                for (const [id, fraction] of [["monsoon",0.30],["hurricane",0.10]]) {
+                    const entry = {id, enabled:true, chance:rain.chance * fraction};
+                    override.presets[id] = entry;
+                    entries.push(entry);
+                }
+                rain.chance *= 0.6;
             }
         }
         const total = entries.reduce((sum, entry) => sum + entry.chance, 0);

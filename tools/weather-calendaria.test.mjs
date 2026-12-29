@@ -171,3 +171,38 @@ test("Only the active GM applies today's plan after history settles, rolls missi
     await applyDay(event,roll);
     assert.equal(log.length,5);
 });
+
+test("Chult Enhanced checks tropical storms on heavy rain only, without modifying RAW", async () => {
+    const input = {region:"chult", zone:{}, mode:"enhanced", season:{name:"Summer"},
+        dice:{temperature:1,wind:2,precipitation:19,direction:1}};
+    const results = [1,2,3,4].map(storm => calculate({...input,dice:{...input.dice,storm}}).preset);
+    assert.deepEqual(results,["hurricane","monsoon","monsoon","monsoon"]);
+    assert.equal(calculate({...input,mode:"raw"}).preset,"rain");
+    assert.equal(calculate({...input,dice:{...input.dice,storm:1,precipitation:1}}).preset,"clear");
+});
+
+test("Quick profiles show changes before switching generators and preserve unrelated settings", async () => {
+    const {applyProfile} = await import("../scripts/calendar-profiles.js");
+    const values = {autoGenerateWeather:true, weatherAutomation:"manual", forecastDays:7, untouched:42};
+    let approved = false;
+    globalThis.game = {user:{isGM:true},i18n:{localize:k=>k},settings:{
+        settings:new Map([["master-module.weatherAutomation",{}],["calendaria.forecastDays",{name:"days"}]]),
+        get:(_,k)=>values[k],set:async(_,k,v)=>{values[k]=v;}
+    }};
+    globalThis.document = {createElement:()=>({append(){}})};
+    globalThis.ui = {notifications:{info(){}}};
+    globalThis.foundry = {applications:{api:{DialogV2:{confirm:async()=>approved}}}};
+    await applyProfile("travel");
+    assert.equal(values.forecastDays,7);
+    approved=true;
+    await applyProfile("travel");
+    assert.equal(values.forecastDays,30);
+    assert.equal(values.autoGenerateWeather,false);
+    assert.equal(values.weatherAutomation,"enhanced");
+    await applyProfile("living");
+    assert.equal(values.autoGenerateWeather,true);
+    await applyProfile("quiet");
+    assert.equal(values.autoGenerateWeather,false);
+    assert.equal(values.weatherAutomation,"manual");
+    assert.equal(values.untouched,42);
+});

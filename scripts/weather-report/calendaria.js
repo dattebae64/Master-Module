@@ -1,7 +1,7 @@
 import {regions} from "./regions.js";
 import {calendarSeason} from "./weather.js";
 
-export const integrated = () => Boolean(game.modules?.get("calendaria")?.active);
+
 const api = () => globalThis.CALENDARIA?.api;
 
 // Local temperatures still come from the regional tables. The zone owns shared weather.
@@ -49,12 +49,12 @@ export function buildZone(template, seasons, presets) {
     return zone;
 }
 
-export async function installZones(scene, calendarId, regional = false) {
+export async function installZone(scene, calendarId, choice) {
     const service = api();
     if (!game.user.isGM || !calendarId || !service?.createClimateZone) return false;
     const presets = await service.getWeatherPresets();
     const templates = service.getClimateZoneTemplates();
-    const pending = regional ? Object.entries(mapping).map(([region, climate]) => ({
+    const pending = choice.startsWith("wr-") ? Object.entries(mapping).map(([region, climate]) => ({
         region, template: templates.find(t => t.id === climate)
     })) : zoneInfo(scene).missing.map(template => ({template}));
     for (const {region, template} of pending) {
@@ -64,11 +64,12 @@ export async function installZones(scene, calendarId, regional = false) {
         const seasons = calendar.seasonsArray ?? [];
         const zone = buildZone(template, seasons, presets);
         if (region) customizeZone(zone, region, seasons);
+        if (zone.id !== choice) continue;
         if (service.getCalendarZones().some(z => z.id === zone.id || game.i18n.localize(z.name) === zone.name)) continue;
         const created = await service.createClimateZone(zone);
         if (created?.id !== zone.id || !service.getCalendarZones().some(z => z.id === zone.id)) return false;
     }
-    return true;
+    return service.getCalendarZones().some(z => z.id === choice);
 }
 
 export const regionId = region => "wr-" + region.toLowerCase();

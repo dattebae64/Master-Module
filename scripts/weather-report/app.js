@@ -1,5 +1,3 @@
-import {integrated} from "./calendaria.js";
-import {openPicker, registerPanel} from "./panel.js";
 import {bindRuleSearch, legacyAdvisories, legacyGuide} from "./rules-2014.js";
 import {clock, installDaylight, worldRegion} from "./daylight.js";
 import {
@@ -155,7 +153,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     listeners = new AbortController();
 
     async render(...args) {
-        if (integrated() || !game.user.isGM) return this;
+        if (!game.user.isGM) return this;
         if (!this.scene) {
             if (WeatherReport.instance) {
                 WeatherReport.instance.bringToFront();
@@ -517,13 +515,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
 }
 
 class WeatherReportSettings extends ModuleSettingsMenu {
-    static get settingKeys() {
-        return integrated() ? [] : ["weatherRegion", "weatherWindTrack", "weatherVolume"];
-    }
-
-    get title() {
-        return integrated() ? label("plus.title") : super.title;
-    }
+    static settingKeys = ["weatherRegion", "weatherWindTrack", "weatherVolume"];
 
     static DEFAULT_OPTIONS = {
         id: "master-module-weather-settings",
@@ -531,7 +523,6 @@ class WeatherReportSettings extends ModuleSettingsMenu {
         actions: {
             openWeatherReport() {
                 if (!game.user.isGM) return;
-                if (integrated()) return openPicker();
                 const current = WeatherReport.instance;
                 if (current?.rendered) return current.bringToFront();
                 return new WeatherReport().render({force: true}).catch(error);
@@ -540,7 +531,7 @@ class WeatherReportSettings extends ModuleSettingsMenu {
     };
 
     async _prepareContext() {
-        return {weatherReport: true, plus: integrated()};
+        return {weatherReport: true};
     }
 }
 
@@ -552,7 +543,7 @@ onComponentSetup(key, () => {
         choices: {"": label("legacyRegion"), ...Object.fromEntries(["custom", ...Object.keys(regions)]
             .map(id => [id, label("region." + id)]))},
         onChange(value) {
-            if (integrated()) return;
+            if (game.modules?.get("calendaria")?.active) return;
             const app = WeatherReport.instance;
             if (app && !app.busy) {
                 app.useRegion(value || app.saved?.config?.region || "custom");
@@ -567,24 +558,21 @@ onComponentSetup(key, () => {
         const hud = (globalThis.dnd5e ?? game.dnd5e)?.ui?.calendar;
         if (hud?.rendered) hud.renderCore?.();
     }
-    const plus = integrated();
-    registerAmbience(!plus);
-    if (!plus) {
-        Hooks.once("ready", () => {
-            installDaylight();
-            refreshClock();
-        });
-        Hooks.on("updateWorldTime", installDaylight);
-        registerLighting();
-    } else {
-        registerPanel();
+    if (game.modules?.get("calendaria")?.active) {
+        registerAmbience(false);
+        return;
     }
+    Hooks.once("ready", () => {
+        installDaylight();
+        refreshClock();
+    });
+    Hooks.on("updateWorldTime", installDaylight);
+    registerAmbience();
+    registerLighting();
     game.settings.registerMenu(C.ID, key, {
-        name: plus ? C.ID + ".weatherReport.plus.title" : title, label: C.ID + ".menus.open",
-        hint: C.ID + "." + key + (plus ? ".plus.hint" : ".settingsHint"),
+        name: title, label: C.ID + ".menus.open", hint: C.ID + "." + key + ".settingsHint",
         icon, type: WeatherReportSettings, restricted: true
     });
-    if (plus) return;
     Hooks.on("dnd5e.prepareCalendarButtons", (_hud, buttons) => {
         if (!game.user.isGM || buttons.some(button => button.action === key)) return;
         buttons.push({

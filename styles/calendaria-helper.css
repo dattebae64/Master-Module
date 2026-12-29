@@ -1,58 +1,11 @@
-#master-calendaria-helper { max-width: 96vw; max-height: 92vh; }
-#master-calendaria-helper .window-content { min-height: 0; }
-.ch-root { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: .75rem; }
-.ch-root [hidden] { display: none; }
-.ch-progress { display: flex; align-items: center; gap: 1rem; }
-.ch-progress progress { flex: 1; accent-color: #379486; }
-.ch-body { display: grid; grid-template-columns: minmax(12rem, 32%) minmax(0, 1fr); gap: 1rem; flex: 1; min-height: 0; }
-.ch-sidebar { display: flex; flex-direction: column; min-height: 0; gap: .5rem; border-inline-end: 1px solid var(--color-border-light-2); padding-inline-end: .75rem; }
-.ch-sidebar nav, .ch-step { overflow: auto; min-height: 0; padding: 3px; }
-.ch-sidebar h3 { font: inherit; font-weight: 600; opacity: .8; margin: .8rem 0 .35rem; }
-.ch-sidebar button { width: 100%; height: auto; min-height: 2rem; text-align: left; justify-content: start; white-space: normal; padding: .35rem .5rem; margin-bottom: .2rem; gap: .45rem; }
-.ch-sidebar button span { flex: 1; }
-.ch-sidebar button[aria-current=step], .ch-actions .ch-primary { background: #245751; color: white; border-color: #69bcae; }
-.ch-step { display: flex; flex-direction: column; min-width: 0; gap: .35rem; }
-.ch-step > :not(.ch-native) { flex-shrink: 0; }
-.ch-guide { margin-bottom: .35rem; }
-.ch-guide summary { cursor: pointer; }
-.ch-editor-hint { margin: 0 0 .35rem; }
-.ch-native { flex: 1; min-width: 0; min-height: 12rem; }
-.ch-native > .ch-embedded {
-    position: relative !important;
-    inset: auto !important;
-    transform: none !important;
-    width: 100% !important;
-    max-width: 100%;
-    height: 100% !important;
-    max-height: 100%;
-    min-width: 0;
-    min-height: 0;
-}
-.ch-native > .ch-embedded > .window-header,
-.ch-native > .ch-embedded > .window-content > nav.sheet-tabs,
-.ch-native > .ch-embedded fieldset:is([data-section=welcome], [data-section=recent-settings]),
-.ch-native > .ch-embedded .settings-footer :is(.footer-center, .footer-right) { display: none; }
-.ch-native > .ch-embedded > .window-content {
-    display: flex;
-    flex-direction: column;
-    padding: .5rem;
-    gap: .35rem;
-    min-height: 0;
-    overflow: auto;
-}
-.ch-native > .ch-embedded section.tab.active { flex: 1; min-height: 0; }
-.ch-native > .ch-embedded section.tab:not(.active) { display: none; }
-.ch-native > .ch-embedded.importer-app .grid { grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); min-width: 0; }
-.ch-step-number { opacity: .78; }
-.ch-step h2 { margin: .35rem 0 .75rem; }
-.ch-step ol { padding-inline-start: 1.5rem; }
-.ch-step li { margin-bottom: .6rem; }
-.ch-done { color: light-dark(#216747, #82d5a5); }
-.ch-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; padding-top: .5rem; border-top: 1px solid var(--color-border-light-2); }
-@media (max-width: 650px) {
-    .ch-body { display: flex; flex-direction: column; gap: .5rem; }
-    .ch-sidebar { max-height: 27%; min-height: 5rem; flex-shrink: 0; border: 0; padding: 0; }
-    .ch-step { flex: 1; }
-    .ch-native > .ch-embedded.importer-app .grid { display: flex; flex-direction: column; overflow: auto; }
-    .ch-native > .ch-embedded.importer-app .grid > * { overflow: visible; flex: none; }
-}
+#master-calendaria-helper .cp-root { overflow:auto; padding:.4rem; }
+.cp-root header,.cp-root .cp-line { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin-block:.75rem; }
+.cp-root header { justify-content:space-between; padding:.9rem; border-radius:6px; background:#268b8226; }
+.cp-root .cp-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:.55rem; }
+.cp-root .cp-cards button { height:auto; flex-direction:column; align-items:flex-start; text-align:left; white-space:normal; padding:.8rem; line-height:1.35; gap:.35rem; }
+.cp-root .cp-cards button[aria-pressed=true] { border-color:#429887; background:#42988720; }
+.cp-root .cp-cards span { font-size:.88rem; opacity:.88; }
+.cp-root .cp-line select { flex:1; min-width:10rem; }
+.cp-root .cp-line button { width:auto; }
+.cp-root h3 { margin-top:1rem; }
+.cp-root footer { border-top:1px solid #8886; padding-top:.7rem; }

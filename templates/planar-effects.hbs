@@ -3,6 +3,7 @@
     <header class="pe-top">
         {{#if dnd5e}}
         <div class="pe-editions" role="group" aria-label="{{localize 'master-module.planarEffects.layout.browse'}}">
+            {{#if weatherAvailable}}<button type="button" data-action="weatherEffects"><i class="fa-solid fa-cloud-sun"></i> Weather Effects</button>{{/if}}
             <button type="button" data-action="sceneRules" aria-pressed="{{home}}">
                 <i class="fa-solid fa-house" aria-hidden="true"></i> {{localize "master-module.planarEffects.atlas.home"}}
             </button>

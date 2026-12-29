@@ -1,3 +1,4 @@
+import {registerWeather, showWeather} from "./weather.js";
 import {changeTargets, initialTargets, targetContext} from "./targets.js";
 import {registerPhysics} from "./physics.js";
 import {layerContext, layerOptions, selectGravity, toggleLayer, rollLayer} from "./layers.js";
@@ -31,7 +32,7 @@ import {atlasContext, applyTraits, gravities, rollTrait} from "./atlas.js";
 import {reviveYsgard} from "./ysgard.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
-const title = `${C.ID}.planarEffects.title`;
+const title = `${C.ID}.planarEffects.masterTitle`;
 const icon = "fa-solid fa-wand-sparkles";
 const flagPath = `flags.${C.ID}.${flag}`;
 const planeImage = plane => `${ROOT}/assets/planar-portals/icons/${plane}.png`;
@@ -82,6 +83,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         position: {width: 930, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
+            weatherEffects() { return showWeather(); },
             recipients(_event, button) { return this.perform(() => changeTargets(button.dataset.choice, button.dataset.uuid)); },
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
             layerRoll(_event, button) { return this.perform(() => rollLayer(button.dataset.key)); },
@@ -209,6 +211,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             : state.arcadiaPausedMinute ?? 360);
         const phase = modernArcadiaPhase(state);
         return {
+            weatherAvailable: Boolean(game.modules?.get("calendaria")?.active),
             operating: !dnd5e || !this.rulePlane,
             recipients: targetContext(scene, settings),
             targetButtons: [["only","pick"], ["except","exclude"], ["all","allButton"], ["none","noneButton"]]
@@ -523,6 +526,7 @@ Hooks.once("init", () => {
 });
 
 onComponentSetup("planarEffects", () => {
+    registerWeather();
     game.settings.registerMenu(C.ID, "planarEffects", {
         name: title, label: `${C.ID}.menus.open`, icon, type: PlanarEffectsApp, restricted: true
     });

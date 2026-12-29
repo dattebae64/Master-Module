@@ -1,33 +1,30 @@
 import {localize} from "./requests/constants.js";
-import {automation, setAutomation} from "./weather-report/automation.js";
 
-const common = {
-    hudShowWeather: true, bigCalShowWeather: true, miniCalShowWeather: true,
-    hudShowSeason: true, bigCalShowSeason: true, miniCalShowSeason: true,
-    chronicleShowWeather: true, bigCalShowCycles: true, temperatureUnit: "celsius",
-    forecastDays: 30, weatherInertia: 0.3, forecastAccuracy: 80, gmOverrideClearsForecast: false
-};
-
+// Each recipe changes only the settings relevant to the selected task.
 export const profiles = {
-    travel: {...common, intradayWeather: false, weatherSoundFx: true, darknessSync: true, generation: "enhanced"},
-    living: {...common, intradayWeather: true, weatherSoundFx: true, darknessSync: true, generation: "native"},
-    quiet: {...common, hudAutoFade: true, intradayWeather: false, weatherSoundFx: false, darknessSync: false, generation: "manual"}
+    table: {hudShowWeather:true, miniCalShowWeather:true, bigCalShowWeather:true,
+        hudShowSeason:true, miniCalShowSeason:true, bigCalShowSeason:true, bigCalShowCycles:true},
+    journey: {autoGenerateWeather:true, intradayWeather:false, forecastDays:7, weatherInertia:0.35,
+        chronicleShowWeather:true, bigCalShowWeather:true, gmOverrideClearsForecast:false},
+    campaign: {autoGenerateWeather:true, intradayWeather:true, forecastDays:30, weatherInertia:0.45,
+        chronicleShowWeather:true, bigCalShowWeather:true, gmOverrideClearsForecast:false},
+    atmosphere: {darknessSync:true, darknessWeatherSync:true, darknessMoonSync:true, weatherSoundFx:true},
+    manual: {autoGenerateWeather:false, intradayWeather:false}
 };
-
-const read = k => k === "generation" ? automation() : game.settings.get("calendaria", k);
-const write = (k, v) => k === "generation" ? setAutomation(v) : game.settings.set("calendaria", k, v);
+const read = k => game.settings.get("calendaria", k);
+const write = (k, v) => game.settings.set("calendaria", k, v);
 const text = k => localize("calendariaHelper.quick." + k);
 export async function applyProfile(id) {
     if (!game.user.isGM || !profiles[id]) return;
     const changes = [];
     const list = document.createElement("ul");
     for (const [k,v] of Object.entries(profiles[id])) {
-        const setting = game.settings.settings.get(k === "generation" ? "master-module.weatherAutomation" : "calendaria." + k);
+        const setting = game.settings.settings.get("calendaria." + k);
         if (!setting) continue;
         const old = read(k);
         if (old === v) continue;
         const li = document.createElement("li");
-        const name = k === "generation" ? text("source") : game.i18n.localize(setting.name);
+        const name = game.i18n.localize(setting.name);
         const display = x => typeof x === "boolean" ? (x ? "✓" : "×") : x;
         li.textContent = name + " · " + display(old) + " → " + display(v);
         list.append(li);

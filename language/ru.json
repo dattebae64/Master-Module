@@ -168,6 +168,12 @@
             "allWarning": "Применить все изменения ({count})? В том числе неотмеченные ({extra}).",
             "search": "Найти настройку или модуль"
         },
+        "almanac": {
+            "title": "Calendaria Almanac",
+            "add": "Добавить Внешние Земли",
+            "hint": "Добавить зону со всеми видами погоды в текущий календарь? Первая зона становится основной.",
+            "failed": "Проверьте календарь и журнал ошибок Calendaria."
+        },
         "masterDice": {
             "title": "Master Dice",
             "open": "Выбрать кубы",
@@ -936,6 +942,7 @@
             "on": "Включено",
             "off": "Выключено",
             "calendar": "Погодой управляет Calendaria",
+            "needCalendar": "Нужна Calendaria",
             "needDice": "Нужен Dice So Nice 7+",
             "needSystem": "Нужна D&D 5e",
             "noSequencer": "Без Sequencer доступен только звук"

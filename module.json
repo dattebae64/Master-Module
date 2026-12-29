@@ -1,10 +1,10 @@
 {
   "id": "master-module",
   "title": "⭐ Master Module",
-  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, Weather Report, Dungeon Mule for D&D 5e, Planar Portals, Master Effects, Monster Maker, Monster Up, Master Calculator, Master Dice and Token Flip. Optional integrations with Sequencer, Dice So Nice and worldbuilding-macroses.",
-  "version": "15.9.0",
+  "description": "Advanced Requests, color presets, World Settings transfer, Master Macros, Weather Report, Dungeon Mule for D&D 5e, Planar Portals, Master Effects, Monster Maker, Monster Up, Master Calculator, Master Dice, Calendaria Almanac and Token Flip. Optional integrations with Sequencer, Dice So Nice and worldbuilding-macroses.",
+  "version": "16.0.0",
   "manifest": "https://github.com/dattebae64/Master-Module/releases/latest/download/module.json",
-  "download": "https://github.com/dattebae64/Master-Module/releases/download/v15.9.0/master-module.zip",
+  "download": "https://github.com/dattebae64/Master-Module/releases/download/v16.0.0/master-module.zip",
   "compatibility": {
     "minimum": "14",
     "maximum": "14"

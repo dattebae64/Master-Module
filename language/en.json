@@ -168,6 +168,12 @@
             "allWarning": "Apply all changes ({count}), including unchecked settings ({extra})?",
             "search": "Find a setting or module"
         },
+        "almanac": {
+            "title": "Calendaria Almanac",
+            "add": "Add Outlands",
+            "hint": "Add a zone with all weather presets to this calendar? The first zone becomes the default.",
+            "failed": "Check the calendar and Calendaria error log."
+        },
         "masterDice": {
             "title": "Master Dice",
             "open": "Choose dice",
@@ -936,6 +942,7 @@
             "on": "Enabled",
             "off": "Disabled",
             "calendar": "Calendaria manages weather",
+            "needCalendar": "Requires Calendaria",
             "needDice": "Requires Dice So Nice 7+",
             "needSystem": "Requires D&D 5e",
             "noSequencer": "Sound only without Sequencer"

@@ -20,7 +20,8 @@ const components = {
     weatherReport: "weatherReport.title",
     monsterUp: "encounters.up",
     masterCalculator: "encounters.calculator",
-    masterDice: "masterDice.title"
+    masterDice: "masterDice.title",
+    almanac: "almanac.title"
 };
 const setupCallbacks = new Map();
 
@@ -77,6 +78,7 @@ export async function clearPlanarWorld() {
 
 function availability(key) {
     const active = id => game.modules.get(id)?.active;
+    if (key==="almanac" && !active("calendaria")) return "needCalendar";
     if (key==="weatherReport" && active("calendaria")) return "calendar";
     if (key==="masterDice" && !(active("dice-so-nice") && parseInt(game.modules.get("dice-so-nice").version,10)>=7)) return "needDice";
     if (["weatherReport","masterCalculator","monsterUp","dungeonMule"].includes(key) && game.system.id!=="dnd5e") return "needSystem";

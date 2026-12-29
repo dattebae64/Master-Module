@@ -26,8 +26,9 @@ class CalendariaPlus extends HandlebarsApplicationMixin(ApplicationV2) {
                 const zone = this.element.querySelector(".cp-zone").value;
                 return this.run(async () => {
                     const scene = viewed();
-                    if (!scene || scene.id !== this.sceneId || !zoneInfo(scene).zones.some(z => z.id === zone)) throw Error("Scene changed");
-                    await scene.setFlag("calendaria","climateZoneOverride",zone);
+                    if (!scene || scene.id !== this.sceneId || zoneInfo(scene).calendar !== this.calendarId || (zone && !zoneInfo(scene).zones.some(z => z.id === zone))) throw Error("Scene changed");
+                    if (zone) await scene.setFlag("calendaria","climateZoneOverride",zone);
+                    else await scene.unsetFlag("calendaria","climateZoneOverride");
                     ui.notifications.info(text("assigned"));
                 });
             },
@@ -61,14 +62,14 @@ class CalendariaPlus extends HandlebarsApplicationMixin(ApplicationV2) {
             counts.set(id,(counts.get(id) ?? 0)+1);
         }
         const zones = info.zones.map(z => ({id:z.id,name:game.i18n.localize(z.name),
-            count:counts.get(z.id) ?? 0, selected:z.id === info.active}));
+            count:counts.get(z.id) ?? 0, selected:z.id === scene?.getFlag("calendaria","climateZoneOverride")}));
         const choices = info.missing.map(t => ({id:t.id,name:game.i18n.localize(t.name)}));
         for (const region of Object.keys(mapping)) {
             const id = regionId(region), name = localize("weatherReport.region."+region);
             if (!zones.some(z => z.id === id || z.name === name)) choices.push({id,name});
         }
-        const get = k => game.settings.get("calendaria", k);
-        return {zones,choices,scene:scene?.name,calendar:game.i18n.localize(calendar.name ?? info.calendar),
+        const get = k => game.settings.settings.has("calendaria."+k) ? game.settings.get("calendaria", k) : undefined;
+        return {zones,choices,defaultZone:zones.find(z=>z.id===fallback)?.name,scene:scene?.name,calendar:game.i18n.localize(calendar.name ?? info.calendar),
             auto:get("autoGenerateWeather"),days:get("forecastDays"),periods:get("intradayWeather"),
             profiles:Object.keys(profiles).map(id => ({id,name:text(id),hint:text(id+"Hint"),
                 active:Object.entries(profiles[id]).every(([k,v])=>game.settings.settings.has("calendaria."+k) && get(k)===v)}))};

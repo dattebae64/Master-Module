@@ -17,3 +17,7 @@
 .master-token-flip .tf-current { margin-inline-start: 5px; font-size: .85em; font-weight: normal; }
 .master-token-flip .tf-current[hidden] { display: none; }
 .master-token-flip summary { cursor: pointer; }
+
+.master-token-flip .tf-preview {grid-column:1/-1;display:flex;justify-content:center}
+.master-token-flip .tf-preview :is(img,video) {object-fit:contain;max-height:92px;max-width:100%;border:0}
+.master-token-flip .tf-pending {font-weight:600}

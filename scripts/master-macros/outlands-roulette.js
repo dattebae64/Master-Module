@@ -1,3 +1,5 @@
+import {localize} from "../requests/constants.js";
+const buttonLabel = key => localize("masterMacros."+key);
 let opening = false;
 
 export async function openOutlandsRoulette() {
@@ -137,11 +139,11 @@ export async function openOutlandsRoulette() {
       <g class="or-spire-label" pointer-events="none">${glyph("Outlands",43,0,-7)}<text y="22" class="or-spire">Шпиль</text></g>
     </svg>
     <div class="or-result" aria-live="polite"><strong data-or-title>Куда укажет Великое Колесо?</strong><span data-or-detail>Выберите режим и совершите бросок.</span></div>
-    <div class="or-controls"><select data-or-mode aria-label="Режим вероятности"><option value="cells">Равные ячейки (1 из ${cells.length})</option><option value="zones">Равные зоны (1 из ${zones.length})</option></select><button type="button" class="or-roll" data-or-roll>Бросить</button></div>
-    <div class="or-actions"><button type="button" data-or-chat disabled>Показать в чате</button><button type="button" data-or-reset>Сбросить</button></div>
+    <div class="or-controls"><select data-or-mode aria-label="Режим вероятности"><option value="cells">Равные ячейки (1 из ${cells.length})</option><option value="zones">Равные зоны (1 из ${zones.length})</option></select><button type="button" class="or-roll" data-or-roll>${buttonLabel("roll")}</button></div>
+    <div class="or-actions"><button type="button" data-or-chat disabled>${buttonLabel("chat")}</button><button type="button" data-or-reset>${buttonLabel("reset")}</button></div>
     <div class="or-hint" data-or-hint></div>
   </div>`;
-  let active=null, result=null, running=false, generation=0, timeout=null;
+  let skip, active=null, result=null, running=false, generation=0, timeout=null;
   let root, rollBtn, chatBtn, resetBtn, mode, title, detail, hint, nodes;
   const cancel = () => { generation++; if(timeout!==null) clearTimeout(timeout); timeout=null; running=false; };
   const emblem = c => c?.type==='spire' ? root.querySelector('.or-spire-label') : c?.type==='gate' ? root.querySelectorAll('.or-gate-label')[c.sector] : null;
@@ -153,8 +155,8 @@ export async function openOutlandsRoulette() {
     emblem(c)?.classList.add('or-lit');
   };
   const refresh = () => {
-    rollBtn.disabled=running; mode.disabled=running; chatBtn.disabled=running||!result;
-    rollBtn.textContent=running?'Определяем…':'Бросить';
+    rollBtn.disabled=false; mode.disabled=running; chatBtn.disabled=running||!result;
+    rollBtn.textContent=buttonLabel(running?"skip":"roll");
   };
   const updateHint = () => {
     hint.textContent=mode.value==='zones'?'Шпиль, каждое кольцо и все Города Врат как группа — по 1/11.':'Каждая ячейка, включая Шпиль и каждый Город Врат, равновероятна.';
@@ -165,7 +167,7 @@ export async function openOutlandsRoulette() {
     refresh(); updateHint();
   };
   const roll = () => {
-    if(running) return;
+    if(running) return skip();
     cancel(); const token=generation;
     const final=choose(mode.value); // Результат определён независимо от анимации.
     result=null; running=true; refresh();
@@ -186,6 +188,7 @@ export async function openOutlandsRoulette() {
       const delay=SETTINGS.duration*weights[step]/total;
       step++; timeout=setTimeout(tick,delay);
     };
+    skip=()=>{clearTimeout(timeout);step=count-1;tick();};
     // Первый прыжок сразу, последующие интервалы постепенно увеличиваются.
     tick();
   };
@@ -193,7 +196,7 @@ export async function openOutlandsRoulette() {
     window:{title:'Мимир • Внешние Земли',resizable:true},
     position:{width:Math.min(760, Math.max(320, window.innerWidth-40)),height:'auto'},
     content,
-    buttons:[{action:'close',label:'Закрыть',icon:'fa-solid fa-xmark',default:true}],
+    buttons:[{action:'close',label:buttonLabel("close"),icon:'fa-solid fa-xmark',default:true}],
     close:()=>{cancel();if(globalThis.__outlandsRoulette===dialog) delete globalThis.__outlandsRoulette;}
   });
   globalThis.__outlandsRoulette=dialog;

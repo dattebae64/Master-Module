@@ -76,3 +76,8 @@
   border-style: solid;
   background: color-mix(in srgb, #ba8f56 33%, transparent);
 }
+
+.dungeon-mule .dm-recipient {position:sticky;top:0;z-index:1;background:var(--background-color, var(--color-cool-5));padding:6px;border-radius:5px}
+.dungeon-mule button[data-action="approve"] {white-space:normal;height:auto;min-height:32px;overflow-wrap:anywhere}
+
+.dungeon-mule input[data-stack] {width:5em}

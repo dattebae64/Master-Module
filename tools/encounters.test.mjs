@@ -361,3 +361,31 @@ test("Monster Up uses lair XP and supports its own signed @mod offsets on the ne
     assert.deepEqual(next.review, []);
     assert.equal(next.changes.find(row => row.kind === "damage").before, "3d8 + @mod - 1");
 });
+
+test("Calculator retains unlinked variants, materializing only approved token copies", async () => {
+    const {rosterEntries} = await import("../scripts/encounters/roster.js");
+    const base = {id:"a", uuid:"Actor.a", type:"npc", name:"Troll", system:{details:{cr:1,xp:{value:200}}}};
+    const elite = {...base, uuid:"Scene.s.Token.t.Actor.a", isToken:true, token:{name:"Elite"},
+        system:{details:{cr:5,xp:{value:1800}}},toObject(){return {name:this.name,system:this.system,type:this.type};}};
+    const documents = new Map([base,elite].map(a=>[a.uuid,a]));
+    globalThis.game = {actors:new Map([[base.id,base]]), user:{isGM:true},system:{id:"dnd5e"}};
+    globalThis.foundry = {utils:{fromUuid:id=>documents.get(id)}};
+    const writes = [];
+    globalThis.CONFIG = {Actor:{documentClass:{canUserCreate:()=>true,create:data=>{
+        writes.push(data);
+        return {...data,uuid:"Actor.copy"};
+    }}}};
+    const roster = new Roster();
+    roster.edition="2024";
+    roster.name="Test";
+    for (const row of (await rosterEntries([base,elite])).entries) roster.add(row.actor);
+    assert.equal(roster.enemies.length,2);
+    assert.equal(roster.result().total,2000);
+    assert.equal(await roster.create(),null);
+    assert.equal(writes.length,0);
+    const result = await roster.create({copyTokens:true});
+    assert.equal(writes[0].name,"Elite");
+    assert.equal(writes[0].system.details.cr,5);
+    assert.deepEqual(result.system.members.map(m=>m.uuid),["Actor.a","Actor.copy"]);
+    assert.equal(writes.length,2);
+});

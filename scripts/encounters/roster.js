@@ -52,8 +52,7 @@ export async function rosterEntries(actors) {
                 } catch { skipped++; }
             }
         } else {
-            const source = actor.isToken ? game.actors.get(actor.id) : actor;
-            if (eligible(source, true)) entries.push({actor: source, count: 1});
+            if (eligible(actor, true)) entries.push({actor, count: 1});
         }
     }
     return {entries, skipped};
@@ -86,20 +85,31 @@ export class Roster {
         return calculate(this.edition === "auto" ? worldEdition() : this.edition, this.party, this.enemies);
     }
 
-    async create() {
+    async create({copyTokens = false} = {}) {
         const Actor = CONFIG.Actor.documentClass;
         if (!game.user.isGM || game.system.id !== "dnd5e" || !Actor.canUserCreate(game.user)) {
             throw new Error("Cannot create encounters");
         }
-        const data = encounterData(this.name, this.enemies);
-        // Keep the original UUIDs, including compendium references. Never import
-        // or spawn a second copy of each creature just to build an encounter.
-        const sources = await Promise.all(data.system.members.map(m => foundry.utils.fromUuid(m.uuid)));
+        // An encounter needs permanent references. Only materialize synthetic variants after consent.
+        if (this.enemies.some(row=>row.actor.isToken) && !copyTokens) return null;
+        const sources = await Promise.all(this.enemies.map(row => foundry.utils.fromUuid(row.actor.uuid)));
         if (!game.user.isGM || sources.some((actor, index) => {
             const row = this.enemies[index];
-            return actor?.type !== "npc" || actor.visible === false || actor.invalid || actor.isToken
+            return actor?.type !== "npc" || actor.visible === false || actor.invalid || Boolean(actor.isToken) !== Boolean(row.actor.isToken)
                 || actor.system.details.cr !== row.cr || monsterXP(actor) !== row.xp;
         })) return null;
-        return Actor.create(data, {renderSheet: false});
+        for (const [index, actor] of sources.entries()) {
+            if (!actor.isToken) continue;
+            const data = actor.toObject();
+            for (const key of ["_id", "ownership", "sort", "folder"]) delete data[key];
+            data.name = actor.token?.name || actor.name;
+            const copy = await Actor.create(data, {keepEmbeddedIds:true, renderSheet:false});
+            if (!copy) return null;
+            // Keep a successful copy on the roster even if a later document write fails.
+            const row = this.enemies[index];
+            row.actor = copy;
+            if (copy.system.details.cr !== row.cr || monsterXP(copy) !== row.xp) return null;
+        }
+        return Actor.create(encounterData(this.name, this.enemies), {renderSheet: false});
     }
 }

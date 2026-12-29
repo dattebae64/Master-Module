@@ -200,3 +200,16 @@
   border-radius: 4px;
   object-fit: cover;
 }
+
+.ar-entry {position:relative;flex:none;height:96%;aspect-ratio:1}
+.ar-entry .ar-request {height:100%;width:100%}
+:is(.advanced-requests-chat-body,.advanced-requests-freeScreen-body) .ar-entry .ar-dismiss {
+  position:absolute;right:0;top:0;width:17px;height:17px;min-height:0;padding:0;
+  background:#372e37;color:white;border:1px solid #d5c6b7;border-radius:50%;font-size:10px;
+}
+@media (hover:hover) {
+  .ar-entry:not(:hover):not(:focus-within) .ar-dismiss {opacity:0;pointer-events:none}
+}
+
+.advanced-requests-image-helper .ar-preview {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.advanced-requests-image-helper .ar-preview img {width:44px;height:44px;object-fit:cover;border-radius:50%}

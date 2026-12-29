@@ -244,6 +244,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
             regions: options(["custom", ...Object.keys(regions)], conditions ? null : config.region, "region"),
             regionName: label("region." + config.region),
+            pendingRegion: this.pendingRegion && label("region." + this.pendingRegion),
             regional: Boolean(profile),
             normal: conditions ? null : number(result.normal),
             range: bounds && config.limits ? bounds[0] + "…" + bounds[2] + " °C" : null,
@@ -412,7 +413,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         this.busy = true;
         this.element.setAttribute("aria-busy", "true");
         try {
-            await game.settings.set(C.ID, "weatherRegion", value);
+            this.pendingRegion = value !== worldRegion() ? value : null;
             this.conditions = null;
             this.useRegion(value);
             this.dirty = true;
@@ -478,6 +479,15 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                     : {weatherTable: 2, config: this.config, dice: this.dice, conditions: this.conditions, day: this.calendar.day, effect, original};
                 const updated = await writeSceneWeather(this.scene, restore ? {...next, originalEffect: effect} : next);
                 if (!updated) return ui.notifications.warn(label("failed"));
+                if (!restore && this.pendingRegion) {
+                    try {
+                        await game.settings.set(C.ID, "weatherRegion", this.pendingRegion);
+                    } catch (reason) {
+                        console.error(reason);
+                        ui.notifications.warn(label("regionFailed"));
+                    }
+                }
+                this.pendingRegion = null;
                 this.saved = stateOf(this.scene);
                 this.snapshot = snapshot(this.scene);
                 this.dice = next.dice;
@@ -546,6 +556,7 @@ onComponentSetup(key, () => {
             if (game.modules?.get("calendaria")?.active) return;
             const app = WeatherReport.instance;
             if (app && !app.busy) {
+                app.pendingRegion = null;
                 app.useRegion(value || app.saved?.config?.region || "custom");
                 if (app.page === "forecast") app.render().catch(error);
                 else app.previewLighting();

@@ -1,7 +1,7 @@
 import {Constants as C, localize} from "../requests/constants.js";
 import {zoneInfo} from "../calendaria-zones.js";
 import {hazards, risks, hazardForRoll, applies, exposureSave} from "./weather-rules.js";
-import {caption as text, policy, weatherMode as mode} from "./policy.js";
+import {caption as text, ruleRevision, weatherMode as mode} from "./policy.js";
 import {rulesChanged, viewedScene} from "./state.js";
 import {record} from "./history.js";
 
@@ -43,7 +43,7 @@ function actors(scene) {
 
 const fields = ["exposed","water","warm","blanket"];
 const approved = (data,id) => data.state.stamp === data.stamp &&
-    (data.state.revision ?? null) === (policy().revision ?? null) && data.state.approved?.includes(id);
+    (data.state.revisions?.[id] ?? data.state.revision ?? null) === ruleRevision("weather", id) && data.state.approved?.includes(id);
 
 export function weatherContext(scene, roster) {
     if (!scene || !enabled()) return;
@@ -55,6 +55,7 @@ export function weatherContext(scene, roster) {
     return {
         snapshot:JSON.stringify(scene.getFlag(C.ID,key) ?? {}), name:data?.name ?? text("empty"), edition:data?.edition, stamp:data?.stamp,
         needsApproval:data?.ids.some(id=>mode(id)==="confirm" && ["wind","precipitation"].includes(id) && !approved(data,id)) && scene.id===game.scenes.active?.id,
+        names:roster.filter(r=>entries.get(r.uuid)?.exposed).map(r=>r.name).join(", "),
         count:roster.filter(r=>entries.get(r.uuid)?.exposed).length,
         risks:(data?.ids ?? []).map(id=>({
             title:rule(id), description:rule(data.edition+"."+id), mode:text(mode(id)),
@@ -72,11 +73,11 @@ export async function saveExposure(root, operation) {
     if ((data?.stamp ?? "")!==sheet.dataset.stamp || JSON.stringify(previous)!==sheet.dataset.snapshot) {
         return ui.notifications.warn(text("stale"));
     }
-    const entries = operation==="clear" ? [] : [...sheet.querySelectorAll("[data-creature]")].map(row=>[
+    const entries = operation==="approve" ? previous.entries ?? [] : operation==="clear" ? [] : [...sheet.querySelectorAll("[data-creature]")].map(row=>[
         row.dataset.creature, Object.fromEntries(fields.map(f=>[f,f==="exposed" && operation==="copy" ? row.querySelector("[data-uuid]").getAttribute("aria-pressed")==="true" : row.querySelector('[data-condition="'+f+'"]').checked]))
     ]);
     await scene.setFlag(C.ID,key,{entries,
-        revision:policy().revision ?? null, stamp:data?.stamp ?? "",
+        revisions:Object.fromEntries(hazards.map(id=>[id,ruleRevision("weather",id)])), stamp:data?.stamp ?? "",
         approved:operation!=="approve" ? [] : (data?.ids ?? []).filter(id=>mode(id)==="confirm")});
 }
 

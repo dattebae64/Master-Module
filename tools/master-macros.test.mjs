@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 
-test("the embedded Outlands Roulette is byte-identical to Outlands-Roulette-v2.txt", async () => {
+test("Outlands Roulette preserves the original map, glyphs and odds before the new dialog controls", async () => {
     const file = await readFile(new URL("../scripts/master-macros/outlands-roulette.js", import.meta.url));
     const start = Buffer.from("// BEGIN Outlands-Roulette-v2.txt\n");
-    const source = file.subarray(file.indexOf(start) + start.length, file.indexOf("// END Outlands-Roulette-v2.txt"));
+    const source = file.subarray(file.indexOf(start) + start.length, file.indexOf("  const content=document.createElement"));
     assert.equal(createHash("sha256").update(source).digest("hex"),
-        "f2f734a3e64a01b465bfa7d7f8dae541c395b8f815dc3bc94f267fd091e8ac7d");
+        "b3e844de0c86b762f775cc080f403c0a0c32a18cc6c822ae3cdb6f57e9474269");
 });
 
 test("Master Macros gates the roulette separately from scene imports and external packs", async () => {
@@ -97,10 +97,15 @@ test("character exports retain actor data and distinguish equal names, with loca
     const build = () => characterExport(actors, new Date(2026, 0, 3, 0, 1));
     assert.equal(build().name, "2026-01-03 - Мир- Тест.zip");
     game.actors.set("party", {type: "group", name: "Волки", system: {members: [{actor: first}]}});
+    assert.equal(build().name, "2026-01-03 - Мир- Тест.zip");
+    game.actors.get("party").system.members.push({actor:second});
     assert.equal(build().name, "2026-01-03 - Мир- Тест - Волки.zip");
+    game.actors.get("party").system.members.pop();
     game.actors.set("other", {type: "group", name: "Совы", system: {members: [{actor: second}]}});
     assert.equal(build().name, "2026-01-03 - Мир- Тест.zip");
     game.actors.party = game.actors.get("other");
+    assert.equal(build().name, "2026-01-03 - Мир- Тест.zip");
+    game.actors.party.system.members.push({actor:first});
     const {files, failed, name} = build();
     assert.equal(name, "2026-01-03 - Мир- Тест - Совы.zip");
     assert.equal(failed, 0);

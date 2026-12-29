@@ -1,7 +1,7 @@
 import {dashboard} from "./dashboard.js";
 import {Preferences,registerPreferences} from "./preferences.js";
 import {registerHistory,undoWeather} from "./history.js";
-import {policy,planeControl} from "./policy.js";
+import {policy,planeControl,ruleRevision} from "./policy.js";
 import {registerWeather,saveExposure} from "./weather.js";
 import {changeTargets, initialTargets} from "./targets.js";
 import {registerPhysics} from "./physics.js";
@@ -95,7 +95,8 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             approvePlane() {
                 const state = planarSettings();
                 if (state.outerPlane && planeControl(state)==="confirm") {
-                    return this.performSceneEffect("approval",state.approval===policy().revision ? "" : policy().revision);
+                    const revision = ruleRevision("planes", state.outerPlane);
+                    return this.performSceneEffect("approval",state.approval===revision ? "" : revision);
                 }
             },
             undoWeather(_event,button) { return this.perform(()=>undoWeather(viewedScene(),button.dataset.id)); },

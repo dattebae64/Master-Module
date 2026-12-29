@@ -29,13 +29,27 @@ export function monsterChanges({name, everyone, token = "", portrait = "", scale
     return {name, prototypeToken, ...(img && {img})};
 }
 
+export function replacementChanges(actor, draft, modes) {
+    const changes = monsterChanges(draft, modes);
+    const token = changes.prototypeToken;
+    delete token.name;
+    delete token.prependAdjective;
+    delete token.appendNumber;
+    if (!draft.changeVisibility) delete token.displayName;
+    if (draft.actorLink === actor.prototypeToken.actorLink) delete token.actorLink;
+    if (!draft.portrait?.trim()) delete changes.img;
+    if (!Object.keys(token).length) delete changes.prototypeToken;
+    if (changes.name === actor.name) delete changes.name;
+    return changes;
+}
+
 export async function saveMonster(actor, draft, replace = false) {
     if (!game.user.isGM || !isActor(actor)) throw new Error("Missing actor or GM permission");
-    const changes = monsterChanges(draft, CONST.TOKEN_DISPLAY_MODES);
     if (replace) {
         if (!canReplace(actor)) throw new Error("Cannot change this actor");
-        return actor.update(changes);
+        return actor.update(replacementChanges(actor, draft, CONST.TOKEN_DISPLAY_MODES));
     }
+    const changes = monsterChanges(draft, CONST.TOKEN_DISPLAY_MODES);
     const Actor = CONFIG.Actor.documentClass;
     if (!Actor.canUserCreate(game.user)) throw new Error("Cannot create actors");
     const source = actor.pack ? game.actors.fromCompendium(actor) : actor.toObject();

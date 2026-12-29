@@ -72,7 +72,10 @@ test("compendium copy keeps stats, embedded IDs and footprint without modifying 
 test("world edits require the same live editable actor and never touch other fields", async () => {
     const {actor} = setup();
     assert.equal(canReplace(actor), true);
-    assert.deepEqual(await saveMonster(actor, draft, true), monsterChanges(draft, modes));
+    const changes = await saveMonster(actor, draft, true);
+    assert.deepEqual(Object.keys(changes.prototypeToken).sort(), ["randomImg", "ring", "texture"]);
+    assert.equal(changes.img, undefined);
+    assert.deepEqual(await saveMonster(actor, {name:"Alias",scale:null}, true), {name:"Alias"});
     assert.equal((await saveMonster(actor, draft)).data.folder, "old");
     actor.isToken = true;
     await assert.rejects(saveMonster(actor, draft, true));

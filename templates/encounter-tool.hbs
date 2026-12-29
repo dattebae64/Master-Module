@@ -115,9 +115,9 @@
     </div>
     <div class="et-columns et-stats">
         <section>
-            <label>{{localize "master-module.encounters.hp"}} <span>{{sourceHP}} →</span> <input type="number" name="hp" value="{{draft.hp}}" required min="1" max="99999"></label>
-            <label>{{localize "master-module.encounters.ac"}} <span>{{sourceAC}} →</span> <input type="number" name="ac" value="{{draft.ac}}" required min="1" max="99"></label>
-            <label>{{localize "master-module.encounters.damage"}}, % <span>100 →</span> <input type="number" name="damage" value="{{draft.damage}}" required min="1" max="20000"></label>
+            <label>{{localize "master-module.encounters.hp"}} <span>{{sourceHP}} →</span> <input type="number" name="hp" value="{{draft.hp}}" required min="1" max="99999">{{#if edited.hp}}<button type="button" class="et-icon" data-action="operate" data-op="reset" data-field="hp" title="{{localize "master-module.encounters.autoField"}}" aria-label="{{localize "master-module.encounters.autoField"}}">↺</button>{{/if}}</label>
+            <label>{{localize "master-module.encounters.ac"}} <span>{{sourceAC}} →</span> <input type="number" name="ac" value="{{draft.ac}}" required min="1" max="99">{{#if edited.ac}}<button type="button" class="et-icon" data-action="operate" data-op="reset" data-field="ac" title="{{localize "master-module.encounters.autoField"}}" aria-label="{{localize "master-module.encounters.autoField"}}">↺</button>{{/if}}</label>
+            <label>{{localize "master-module.encounters.damage"}}, % <span>100 →</span> <input type="number" name="damage" value="{{draft.damage}}" required min="1" max="20000">{{#if edited.damage}}<button type="button" class="et-icon" data-action="operate" data-op="reset" data-field="damage" title="{{localize "master-module.encounters.autoField"}}" aria-label="{{localize "master-module.encounters.autoField"}}">↺</button>{{/if}}</label>
         </section>
         <section>
             {{#each stats}}<div><span>{{name}}</span> {{before}} → <b>{{after}}</b></div>{{/each}}
@@ -136,7 +136,7 @@
         {{#if review}}<div class="et-warning">{{localize "master-module.encounters.review"}} {{review}}</div>{{/if}}
     </div>
     <div class="et-bar et-save">
-        <input type="text" name="newName" value="{{draft.name}}" placeholder="{{localize "master-module.encounters.name"}}" aria-label="{{localize "master-module.encounters.name"}}">
+        <input type="text" name="newName" value="{{draft.name}}" placeholder="{{localize "master-module.encounters.name"}}" aria-label="{{localize "master-module.encounters.name"}}"><button {{#unless edited.name}}hidden{{/unless}} type="button" class="et-icon" data-action="operate" data-op="reset" data-field="name" title="{{localize "master-module.encounters.autoField"}}" aria-label="{{localize "master-module.encounters.autoField"}}">↺</button>
         <button type="button" data-action="operate" data-op="create"><i class="fa-solid fa-copy"></i> {{localize "master-module.encounters.copy"}}</button>
     </div>
     {{else}}

@@ -9,11 +9,11 @@
     {{#if separateScenes}}
         {{#if images.length}}
             <ol class="mm-image-list">
-                {{#each images}}<li>{{name}}</li>{{/each}}
+                {{#each images}}<li><label><input type="checkbox" data-image-index="{{@index}}" {{#if checked}}checked{{/if}} {{#if ../busy}}disabled{{/if}}> {{name}}</label></li>{{/each}}
             </ol>
             <footer class="form-footer">
                 <button type="button" data-action="createScene" {{#unless canSubmit}}disabled{{/unless}}>
-                    {{localize "master-module.masterMacros.sceneImport.batchCreate"}} ({{images.length}})
+                    {{localize "master-module.masterMacros.sceneImport.batchCreate"}} (<span data-batch-count>{{count}}</span>)
                 </button>
             </footer>
         {{/if}}

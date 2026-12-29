@@ -18,7 +18,7 @@
 {{/if}}
 {{#if scene}}{{#if zones}}
 <div class="cp-line"><strong>{{scene}}</strong><select class="cp-zone" aria-label="{{localize 'master-module.calendariaHelper.quick.zones'}}">
-<option value="" disabled>—</option>
+<option value="">{{localize "master-module.calendariaHelper.inherit"}} · {{defaultZone}}</option>
 {{#each zones}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{name}} · {{count}}</option>{{/each}}</select>
 <button type="button" data-action="assign">{{localize "master-module.calendariaHelper.quick.assign"}}</button></div>
 {{/if}}{{/if}}

@@ -1,6 +1,7 @@
 <section class="master-settings-body">
-    <details>
-        <summary>Why Not Working</summary>
+    <details {{#if diagnostics.length}}open{{/if}}>
+        <summary>Why Not Working · {{diagnostics.length}}</summary>
+        {{#if diagnostics.length}}<ul class="mm-diagnostics">{{#each diagnostics}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
         <p>{{localize "master-module.troubleshooter.moduleHint"}}</p>
     </details>
     <section class="cat-id-fixer">
@@ -15,6 +16,7 @@
                 <strong>{{sceneName}}</strong>
                 <p>{{localize "master-module.troubleshooter.sceneHint"}}</p>
             {{else}}
+            <input type="search" class="cat-filter" placeholder="{{localize "master-module.troubleshooter.find"}}" aria-label="{{localize "master-module.troubleshooter.find"}}">
             <label>
                 {{localize "master-module.troubleshooter.actor"}}
                 <select name="actor">

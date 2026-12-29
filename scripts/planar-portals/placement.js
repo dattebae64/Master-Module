@@ -81,16 +81,47 @@ export async function placePortal(app, {plane, size, style, color, play}) {
     }
 }
 
-export async function removeLastPortal() {
+export async function removeLastPortal(planes) {
     if (!game.user.isGM || !sequencerAvailable() || !globalThis.canvas?.ready) return;
     try {
         const sceneId = canvas.scene.id;
         const levelId = canvas.level?.id;
         const manager = Sequencer.EffectManager;
-        const last = manager.getEffects({origin, sceneId})
+        const portals = manager.getEffects({origin, sceneId})
             .filter(({data}) => data.origin === origin && data.sceneId === sceneId &&
                 (!data.levels?.length || data.levels.includes(levelId)))
-            .sort((a, b) => b.data.creationTimestamp - a.data.creationTimestamp)[0];
+            .sort((a, b) => b.data.creationTimestamp - a.data.creationTimestamp);
+        let last = portals[0];
+        if (planes && portals.length > 1) {
+            const select = document.createElement("select");
+            select.name = "portal";
+            for (const {data,id} of portals) {
+                const key = data.name?.slice(origin.length+1, data.name.lastIndexOf("-"));
+                const plane = planes.get(key);
+                const name = (game.i18n.lang==="ru" ? plane?.nameRu : plane?.nameEn) ?? key ?? id;
+                const point = data.source;
+                const coords = Number.isFinite(point?.x) ? " · "+Math.round(point.x)+", "+Math.round(point.y) : "";
+                select.add(new Option(name+coords, id));
+            }
+            const chosen = await foundry.applications.api.DialogV2.wait({
+                window:{title:label("undo")}, content:select.outerHTML, modal:true, rejectClose:false,
+                buttons:[{action:"locate",label:label("locate"),callback:(_event,button)=>button.form.elements.portal.value},
+                    {action:"cancel",label:localize("moduleSelector.cancel"),default:true}]
+            });
+            last = portals.find(p=>p.id===chosen);
+            if (!last) return;
+            const point = last.data.source;
+            if (Number.isFinite(point?.x) && canvas.scene.id===sceneId) {
+                await canvas.animatePan?.({x:point.x,y:point.y,duration:250});
+                // Keep the preview on the GM client.
+                try { await canvas.controls?.drawPing?.(point); }
+                catch (error) { console.warn(C.ID, error); }
+            }
+            if (!await foundry.applications.api.DialogV2.confirm({window:{title:label("undo")},
+                content:"<p>"+foundry.utils.escapeHTML([...select.options].find(o=>o.value===chosen).text)+"</p>",
+                modal:true,rejectClose:false})) return;
+            if (canvas.scene.id!==sceneId || canvas.level?.id!==levelId) return;
+        }
         if (!last?.id) return ui.notifications.info(label("noPortals"));
         await manager.endEffects({origin, sceneId, effects: [last.id]});
     } catch (error) {

@@ -14,11 +14,16 @@ export function planeControl(state, settings = policy()) {
     return resolveMode(settings, "planes", state.outerPlane);
 }
 
+// Retain approvals from the pre-15.8 policy until that specific rule changes.
+export function ruleRevision(group, id, settings = policy()) {
+    return settings.revisions?.[group + "_" + id] ?? settings.revision ?? null;
+}
+
 export function permitted(state, settings = policy()) {
     if (!state.outerPlane) return !state.managed;
     const mode = planeControl(state, settings);
     return mode === "auto" || mode === "legacy" ||
-        (mode === "confirm" && !!state.approval && state.approval === settings.revision);
+        (mode === "confirm" && !!state.approval && state.approval === ruleRevision("planes", state.outerPlane, settings));
 }
 
 export function weatherMode(id) {

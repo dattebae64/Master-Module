@@ -15,9 +15,12 @@ export function playerCharacters() {
 }
 
 function partyName(characters) {
-    if (game.actors.party?.name) return game.actors.party.name;
-    const groups = [...game.actors.values()].filter(actor => actor.type === "group"
-        && actor.system?.members?.some?.(member => characters.has(member.actor?.id ?? member.actor)));
+    if (!characters.size) return "";
+    const groups = [...game.actors.values()].filter(actor => {
+        if (actor.type !== "group") return false;
+        const members = new Set((actor.system?.members ?? []).map(m=>m.actor?.id ?? m.actor));
+        return [...characters.keys()].every(id=>members.has(id));
+    });
     return groups.length === 1 ? groups[0].name : "";
 }
 

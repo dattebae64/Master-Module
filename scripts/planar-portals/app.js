@@ -130,7 +130,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         window: {title: `${prefix}.title`, icon, resizable: true},
         actions: {
             play: PlanarPortalsApp.play, replay: PlanarPortalsApp.replay,
-            createPortal: PlanarPortalsApp.createPortal, removePortal: removeLastPortal
+            createPortal: PlanarPortalsApp.createPortal, removePortal() { return removeLastPortal(this.planes); }
         }
     };
     static PARTS = {
@@ -146,7 +146,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!root?.isConnected) return;
         const buttons = [...root.querySelectorAll("[data-plane]")];
         for (const button of root.querySelectorAll('[data-action="replay"], [data-action="createPortal"]')) {
-            button.setAttribute("aria-disabled", String(sharedBusy));
+            button.setAttribute("aria-disabled", String(sharedBusy || button.disabled));
         }
         for (const button of buttons) button.classList.toggle("pp-playing", current?.id === button.dataset.plane);
         const status = root.querySelector(".pp-status");
@@ -254,7 +254,12 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 node.hidden = !node.dataset.search.includes(query) || (node.dataset.legacy === "true" && !this.showLegacy);
                 if (!node.hidden) firstMatch ??= node;
             }
-            root.querySelector(".pp-no-results").hidden = Boolean(firstMatch);
+            this.noMatch = !firstMatch;
+            root.querySelector(".pp-no-results").hidden = !this.noMatch;
+            for (const action of root.querySelectorAll('[data-action="replay"], [data-action="createPortal"]')) {
+                action.disabled = this.noMatch;
+                action.setAttribute("aria-disabled", String(sharedBusy || this.noMatch));
+            }
             if (!this.showLegacy && this.planes.get(this.selectedId)?.hiddenByDefault) this.selectedId = "material";
             if (firstMatch && root.querySelector(`[data-plane="${this.selectedId}"]`)?.hidden) {
                 this.selectedId = firstMatch.dataset.plane;
@@ -277,7 +282,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
             else node.removeAttribute("aria-current");
         }
         for (const detail of this.element.querySelectorAll("[data-details]")) {
-            detail.hidden = detail.dataset.details !== this.selectedId;
+            detail.hidden = this.noMatch || detail.dataset.details !== this.selectedId;
         }
         this.updatePreview();
     }
@@ -300,7 +305,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static async createPortal(_event, target) {
-        if (target.disabled || sharedBusy) return;
+        if (this.noMatch || target.disabled || sharedBusy) return;
         const plane = this.planes.get(this.selectedId);
         target.disabled = true;
         try {
@@ -310,7 +315,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 play: () => PlanarPortalsApp.replay.call(this)
             });
         } finally {
-            target.disabled = false;
+            target.disabled = Boolean(this.noMatch);
         }
     }
 
@@ -321,6 +326,7 @@ class PlanarPortalsApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static replay() {
+        if (this.noMatch) return;
         const volume = this.element.querySelector('[name="volume"]').valueAsNumber / 100;
         return playPlane(this.planes.get(this.selectedId), volume);
     }

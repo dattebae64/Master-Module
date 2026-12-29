@@ -2,7 +2,7 @@ import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
 import {
-    available, canReceiveLoot, canSelectItem, canSelectRecipient, coinFields, coinName, coinSource, visibleInventory, format, label, MuleError, ownsInventory, report,
+    available, canReceiveLoot, canSplit, canSelectItem, canSelectRecipient, coinFields, coinName, coinSource, visibleInventory, format, label, MuleError, ownsInventory, report,
     resolveActor, resolveWorldDocument, selectInventoryItems
 } from "./inventory.js";
 import {decideRequest, decisionLedger, outcome, pendingRequests, submitRequest, withdrawRequest} from "./requests.js";
@@ -70,6 +70,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     sourceUuid = "";
     destinationUuid = null;
     itemIds = new Set();
+    amounts = new Map();
     coinAmounts = new Map();
     busy = false;
 
@@ -117,7 +118,10 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const actors = [...game.actors.values(), ...controlledTokens().map(token => token.actor), source]
             .filter(actor => ownsInventory(actor, game.user));
         if (!ownsInventory(source, game.user)) source = null;
-        for (const id of this.itemIds) if (!visibleInventory(source, id)) this.itemIds.delete(id);
+        for (const id of this.itemIds) if (!visibleInventory(source, id)) {
+            this.itemIds.delete(id);
+            this.amounts.delete(id);
+        }
         for (const key of this.coinAmounts.keys()) {
             const bag = coinSource(key)?.bag;
             if (bag && !visibleInventory(source, bag, game.user, true)) this.coinAmounts.delete(key);
@@ -132,7 +136,8 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
             result, sources: actorOptions(actors, this.sourceUuid),
             pending: pending.map(request => ({...describeRequest(game.user, request), canWithdraw: !this.busy})),
-            items: rows(source, items), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
+            items: rows(source, items).map(row=>({...row, split:canSplit(source?.items.get(row.id)),
+                amount:this.amounts.get(row.id) ?? row.quantity})), sourceLocked: this.busy || (Boolean(source) && this.hasDraft),
             inventory: rows(source, inventory.map(item => ({id: item.id, quantity: item.system.quantity, container: item.system.container}))),
             canSubmit: !this.busy && Boolean(source) && this.hasDraft,
             coins: coinFields(source, selected).map(coin => ({...coin, selected: this.coinAmounts.get(coin.key) || ""}))
@@ -153,7 +158,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (recipient?.isToken) other.push(recipient);
         const canDecide = game.user.isActiveGM && !this.busy;
         return {
-            activeGM: game.user.isActiveGM,
+            activeGM: game.user.isActiveGM, recipientName:recipient?.name,
             canDecide,
             groups: actorOptions(groups, this.destinationUuid),
             actors: actorOptions(other, this.destinationUuid),
@@ -177,6 +182,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         root.querySelector('[name="source"]')?.addEventListener("change", event => {
             this.sourceUuid = event.target.value;
             this.itemIds.clear();
+            this.amounts.clear();
             this.coinAmounts.clear();
             this.render().catch(report);
         });
@@ -184,6 +190,9 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this.destinationUuid = event.target.value;
             this.render().catch(report);
         });
+        for (const input of root.querySelectorAll("[data-stack]")) {
+            input.addEventListener("input",()=>this.amounts.set(input.dataset.stack,input.valueAsNumber));
+        }
         for (const input of root.querySelectorAll("[data-coin]")) {
             input.addEventListener("input", () => {
                 this.coinAmounts.set(input.dataset.coin, input.valueAsNumber || 0);
@@ -221,7 +230,8 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.hasDraft && this.sourceUuid !== actor.uuid) throw new MuleError("oneSource");
         const selected = new Set([...this.itemIds, id]);
         const contents = selectInventoryItems(actor, selected, game.user);
-        for (const {id} of contents) {
+        for (const {id,container} of contents) {
+            if (container) { selected.delete(id); this.amounts.delete(id); }
             for (const key of this.coinAmounts.keys()) {
                 if (key.startsWith(id + ":")) this.coinAmounts.delete(key);
             }
@@ -258,6 +268,7 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static removeItem(_event, target) {
         if (this.busy) return;
         this.itemIds.delete(target.dataset.itemId);
+        this.amounts.delete(target.dataset.itemId);
         return this.render();
     }
 
@@ -268,13 +279,14 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     static submit() {
-        const invalid = [...this.element.querySelectorAll("[data-coin]")].find(input => !input.validity.valid);
+        const invalid = [...this.element.querySelectorAll("[data-coin], [data-stack]")].find(input => !input.validity.valid);
         if (invalid) {
             invalid.reportValidity();
             return;
         }
         return this.perform(async () => {
-            await submitRequest(resolveActor(this.sourceUuid), this.itemIds, this.draftCoins);
+            await submitRequest(resolveActor(this.sourceUuid), this.itemIds, this.draftCoins, this.amounts);
+            this.amounts.clear();
             this.itemIds.clear();
             this.coinAmounts.clear();
         });
@@ -297,8 +309,15 @@ class DungeonMuleApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static approve(_event, target) {
         return this.perform(async () => {
+            const destinationUuid = this.destinationUuid;
+            const recipient = resolveActor(destinationUuid);
+            if (!recipient) throw new MuleError("invalidDestination");
+            if (!target.dataset.position && !await foundry.applications.api.DialogV2.confirm({
+                window:{title:label("approve")},rejectClose:false,modal:true,
+                content:"<p>"+foundry.utils.escapeHTML(format("confirmAll",{name:recipient.name}))+"</p>"
+            })) return;
             await decideRequest(target.dataset.userId, target.dataset.requestId, {
-                destinationUuid: this.destinationUuid, key: target.dataset.position
+                destinationUuid, key: target.dataset.position
             });
             ui.notifications.info(label("transferred"));
         });

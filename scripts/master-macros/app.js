@@ -80,7 +80,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static TABS = {
         macros: {
-            initial: "laziriti",
+            initial: "own",
             labelPrefix: `${C.ID}.masterMacros`,
             tabs: [
                 {id: "own", icon: "fa-solid fa-toolbox"},
@@ -116,9 +116,16 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext(options) {
         const packs = getSourcePacks();
         const ownMacros = getOwnMacros();
-        if (options.isFirstRender && ownMacros.length && !packs.length) this.tabGroups.macros = "own";
+        if (options.isFirstRender) this.tabGroups.macros = ownMacros.length ? "own" : "laziriti";
         const tabs = this._prepareTabs("macros");
-        return {tabs, ownMacros, ...await this.prepareLaziriti(packs)};
+        return {tabs, ownMacros, ...(tabs.laziriti?.active ? await this.prepareLaziriti(packs) : {})};
+    }
+
+    changeTab(tab, group, options) {
+        const previous = this.tabGroups.macros;
+        const result = super.changeTab(tab, group, options);
+        if (group==="macros" && tab==="laziriti" && previous!==tab) this.render().catch(reportError);
+        return result;
     }
 
     async prepareLaziriti(packs) {
@@ -129,26 +136,28 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
             ?? packs.find(pack => pack.collection === currentPackId) ?? packs[0];
         if (!pack) return {status: label("noPacks")};
 
-        this.packId = pack.collection;
-        const context = {
-            packId: this.packId,
-            packs: packs.map(candidate => ({
-                id: candidate.collection, name: packLabel(candidate), selected: candidate === pack
-            }))
-        };
-        try {
-            const index = await pack.getIndex();
-            const collator = new Intl.Collator(game.i18n.lang, {numeric: true});
-            context.macros = [...index.values()].map(({_id, name, img, folder}) => {
-                const directory = pack.folders.get(folder);
-                const path = directory ? [directory, ...directory.ancestors].reverse().map(item => item.name).join(" / ") : "";
-                return {id: _id, name, img, path, search: normalize(`${name} ${path}`)};
-            }).sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.path, b.path));
-            if (!context.macros.length) context.status = label("emptyPack");
-        } catch (error) {
-            reportError(error);
-            context.status = label("loadFailed");
-        }
+        const all = this.packId === "*" && packs.length > 1;
+        this.packId = all ? "*" : pack.collection;
+        const options = packs.map(candidate => ({
+            id: candidate.collection, name: packLabel(candidate), selected: !all && candidate === pack
+        }));
+        if (packs.length > 1) options.unshift({id:"*", name:label("allPacks"), selected:all});
+        const context = {packId:this.packId, packs:options};
+        const loaded = await Promise.allSettled((all ? packs : [pack]).map(async sourcePack => {
+            const index = await sourcePack.getIndex();
+            return [...index.values()].map(({_id, name, img, folder}) => {
+                const directory = sourcePack.folders.get(folder);
+                const parts = directory ? [directory, ...directory.ancestors].reverse().map(item=>item.name) : [];
+                if (all) parts.unshift(packLabel(sourcePack));
+                const path = parts.join(" / ");
+                return {id:_id, packId:sourcePack.collection, name, img, path, search:normalize(name+" "+path)};
+            });
+        }));
+        const collator = new Intl.Collator(game.i18n.lang, {numeric:true});
+        context.macros = loaded.flatMap(entry => entry.status==="fulfilled" ? entry.value : [])
+            .sort((a,b)=>collator.compare(a.name,b.name) || collator.compare(a.path,b.path));
+        if (loaded.some(entry=>entry.status==="rejected")) context.status = label("loadFailed");
+        else if (!context.macros.length) context.status = label("emptyPack");
         return {...context, query: this.query};
     }
 
@@ -158,7 +167,7 @@ class MasterMacrosApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const root = this.element;
         root.querySelector('[name="pack"]')?.addEventListener("change", event => {
             this.packId = event.target.value;
-            const list = root.querySelector(".mm-list");
+            const list = root.querySelector('.tab[data-tab="laziriti"] .mm-list');
             if (list) list.scrollTop = 0;
             this.render().then(() => {
                 const active = root.ownerDocument.activeElement;

@@ -79,7 +79,8 @@ function choosePackTheme({target}) {
     // Explicit overrides from a previous custom color would hide the new theme.
     // Let DSN handle its own color pickers, preview and conversion to Custom.
     const changed = [];
-    for (const [field, value] of Object.entries({...themeDefaults, colorset: id})) {
+    const preserve = game.settings.settings?.has(C.ID+".diceKeepStyle") && game.settings.get(C.ID,"diceKeepStyle");
+    for (const [field, value] of Object.entries({...(preserve ? {} : themeDefaults), colorset: id})) {
         const select = option(field, value)?.closest("select");
         if (!select || select.value === value) continue;
         select.value = value;
@@ -97,6 +98,10 @@ onComponentSetup("masterDice", () => {
     const dsn = game.modules.get("dice-so-nice");
     if (!dsn?.active || (Number.parseInt(dsn.version, 10) || 0) < 7) return;
 
+    game.settings.register?.(C.ID, "diceKeepStyle", {
+        scope:"user",config:true,type:Boolean,default:false,
+        name:C.ID+".masterDice.keepStyle",hint:C.ID+".masterDice.keepHint"
+    });
     const group = localize("masterDice.title");
     const packs = Object.entries(designs).map(([key, design]) =>
         makeTheme(key, key === "planescape" ? "masterDice.planescape" : `colorPresets.names.${key}`, design));

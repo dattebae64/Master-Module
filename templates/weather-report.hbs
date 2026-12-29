@@ -207,6 +207,7 @@
                     {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
+            {{#if pendingRegion}}<small role="status">{{localize "master-module.weatherReport.commitRegion"}} · {{pendingRegion}}</small>{{/if}}
             <button type="button" class="wr-sun" data-action="page" data-page="lighting" title="{{localize "master-module.weatherReport.light.title"}}">
                 <span class="wr-location"><strong>{{localize "master-module.weatherReport.light.title"}}</strong><span>{{lightStatus}} <i class="fa-solid fa-angle-right" aria-hidden="true"></i></span></span>
                 {{#if sunrise}}

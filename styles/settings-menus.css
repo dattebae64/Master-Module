@@ -29,3 +29,8 @@
 .master-troubleshooter .cat-id-results th[scope="row"] { font-weight: 600; }
 .master-troubleshooter .cat-id-results td { vertical-align: top; }
 .master-troubleshooter .cat-id-results small { display: block; overflow-wrap: anywhere; }
+
+#master-module-selector .checkbox {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#master-module-selector .ms-state {margin-inline-start:auto;opacity:.85}
+.master-troubleshooter .mm-diagnostics {max-height:30vh;overflow:auto}
+.master-troubleshooter .mm-diagnostics li {margin:5px 0}

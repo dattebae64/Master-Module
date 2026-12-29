@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {onComponentSetup} from "../module-selector.js";
 import {placeSettingsWindow} from "../window-position.js";
-import {exportScale, marginScale, canReplace, isActor, saveMonster} from "./monster.js";
+import {exportScale, marginScale, canReplace, isActor, replacementChanges, saveMonster} from "./monster.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const prefix = C.ID + ".monsterMaker";
@@ -116,6 +116,9 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
             this.field("dynamic").checked = true;
         }
         this.field("actorLink").checked = Boolean(actor.prototypeToken.actorLink);
+        this.changeVisibility = false;
+        this.field("everyone").checked = game.settings.get(C.ID, visibilityKey);
+        this.field("everyone").onchange = () => { this.changeVisibility = true; };
         this.source = actor;
         const name = this.field("monsterName");
         name.value = actor.name;
@@ -194,7 +197,7 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         const actor = this.source;
         if (this.busy || this.scaleRequest?.pending || !game.user.isGM || !actor || (replace && !canReplace(actor))) return;
         const draft = {
-            name: this.field("monsterName").value.trim(), everyone: this.field("everyone").checked,
+            changeVisibility: this.changeVisibility, name: this.field("monsterName").value.trim(), everyone: this.field("everyone").checked,
             token: this.field("token").value ?? "", portrait: this.field("portrait").value ?? "",
             scale: this.field("autoScale").checked && !this.field("token").value?.trim()
                 ? null : Number(this.element.querySelector(".maker-scale input[name=scale]:checked").value),
@@ -204,9 +207,34 @@ class MonsterMaker extends HandlebarsApplicationMixin(ApplicationV2) {
         if (!draft.name) return;
         this.setBusy(true);
         try {
+            const fields = replace ? foundry.utils.flattenObject(replacementChanges(actor, draft, CONST.TOKEN_DISPLAY_MODES)) : {};
+            const list = document.createElement("ul");
+            list.style.overflowWrap = "anywhere";
+            const names = {name:"name", img:"portrait", "prototypeToken.texture.src":"token",
+                    "prototypeToken.actorLink":"actorLink", "prototypeToken.displayName":"visibility",
+                    "prototypeToken.texture.scaleX":"scaleX", "prototypeToken.texture.scaleY":"scaleY",
+                    "prototypeToken.ring.subject.scale":"ringScale","prototypeToken.ring.subject.texture":"ringImage",
+                    "prototypeToken.ring.enabled":"dynamic","prototypeToken.randomImg":"random"};
+            for (const [path, value] of Object.entries(fields)) {
+                const old = foundry.utils.getProperty(actor, path);
+                if (old === value) continue;
+                const row = document.createElement("li");
+                const display = v => {
+                    if (typeof v==="boolean") return v ? "✓" : "—";
+                    if (path==="prototypeToken.displayName") {
+                        const mode = Object.entries(CONST.TOKEN_DISPLAY_MODES).find(([,id])=>id===v)?.[0];
+                        return mode ? label("show"+mode) : v;
+                    }
+                    return v ?? "—";
+                };
+                row.textContent = (names[path] ? label(names[path]) : path) + " · " + display(old) + " → " + display(value);
+                list.append(row);
+            }
+            if (replace && !list.childElementCount) return ui.notifications.info(label("same"));
             if (replace && !await DialogV2.confirm({
                 window: {title: label("replace")}, modal: true, rejectClose: false,
-                content: "<p>" + foundry.utils.escapeHTML(game.i18n.format(prefix + ".confirm", {name: actor.name})) + "</p>"
+                content: (actor.type==="character" ? "<strong>"+label("pc")+"</strong>" : "")
+                    + "<p>" + foundry.utils.escapeHTML(game.i18n.format(prefix + ".confirm", {name: actor.name})) + "</p>" + list.outerHTML
             })) return;
             if (!this.rendered || this.source !== actor) return;
             const result = await saveMonster(actor, draft, replace);

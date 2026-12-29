@@ -168,3 +168,9 @@
     .master-encounters .et-rows { max-height: 160px; }
     .master-encounters .et-bar { flex-wrap: wrap; }
 }
+
+.master-encounters .et-filter {display:flex; align-items:center; gap:5px; white-space:nowrap; padding:3px}
+.master-encounters .et-filter select {min-width:0; flex:1; background:#323340; color:white}
+.master-encounters [data-field] {color:var(--color-warm-1,#ba6831); flex:none}
+
+.master-encounters [data-field][hidden] {display:none}

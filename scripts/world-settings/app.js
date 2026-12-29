@@ -55,7 +55,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             exportWorldSettings() { this.exportProfile("settings"); },
             exportSettings: WorldSettingsApp.exportSettings,
             applySettings: WorldSettingsApp.applySelected,
-            applyTemplate() { return this.applyProfile(() => true); },
+            applyTemplate() { return this.applyProfile(() => true, true); },
             activateModules: WorldSettingsApp.activateModules,
             downloadBackup: WorldSettingsApp.backup,
             downloadCompendiumBackup: WorldSettingsApp.compendiumBackup,
@@ -101,7 +101,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             const {namespace, key, scope, id, current, incoming} = item;
             const group = groups.get(namespace) ?? {id: namespace, items: []};
             group.items.push({
-                id, key, selected: selected.has(id), scope: label(`scope.${scope}`),
+                id, key, title:game.i18n.localize(game.settings.settings.get(id)?.name || key), selected: selected.has(id), scope: label(`scope.${scope}`),
                 current: displayValue(current), incoming: displayValue(incoming)
             });
             groups.set(namespace, group);
@@ -147,7 +147,29 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             toggle.indeterminate = count > 0 && !toggle.checked;
         }
         const apply = part.querySelector('[data-action="applySettings"]');
-        if (apply && !this.busy) apply.disabled = !part.querySelector("[data-setting]:checked");
+        part.querySelector(".mw-search")?.addEventListener("input",event=>{
+            const query = event.target.value.trim().toLowerCase();
+            for (const group of part.querySelectorAll(".mw-group")) {
+                let found = false;
+                for (const row of group.querySelectorAll(".mw-item")) {
+                    const match = row.textContent.toLowerCase().includes(query)
+                        || row.querySelector("input").value.toLowerCase().includes(query);
+                    row.hidden = !match;
+                    row.nextElementSibling.hidden = !match;
+                    found ||= match;
+                }
+                group.hidden = !found;
+                group.querySelector("details").open = Boolean(query && found);
+                group.querySelector("[data-group]").disabled = Boolean(query);
+            }
+        });
+        const updateApply = () => {
+            if (!apply) return;
+            const count = part.querySelectorAll("[data-setting]:checked").length;
+            apply.disabled = this.busy || !count;
+            apply.textContent = label("apply")+" ("+count+")";
+        };
+        updateApply();
         part.addEventListener("toggle", () => placeSettingsWindow(this), {capture: true});
         part.addEventListener("change", event => {
             const input = event.target;
@@ -165,8 +187,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             }
             const download = part.querySelector('[data-action="exportSettings"]');
             if (download) download.disabled = this.busy || !part.querySelector("[data-export-setting]:checked");
-            const apply = part.querySelector('[data-action="applySettings"]');
-            if (apply) apply.disabled = this.busy || !part.querySelector("[data-setting]:checked");
+            updateApply();
         });
     }
 
@@ -259,7 +280,7 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         return this.applyProfile(item => selected.has(item.id));
     }
 
-    async applyProfile(include) {
+    async applyProfile(include, full = false) {
         if (this.busy || !this.profile) return;
         const currentPlan = () => planImport(this.profile).changes;
         const plan = currentPlan();
@@ -276,6 +297,14 @@ export class WorldSettingsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.error = "";
         this.result = null;
         try {
+            if (full) {
+                const selected = new Set([...this.element.querySelectorAll("[data-setting]:checked")].map(el=>el.value));
+                const extra = changes.filter(item=>!selected.has(item.id)).length;
+                if (!await foundry.applications.api.DialogV2.confirm({
+                    window:{title:label("applyTemplate")}, modal:true, rejectClose:false,
+                    content:"<p>"+game.i18n.format(prefix+".allWarning",{count:changes.length,extra})+"</p>"
+                })) return;
+            }
             const template = stagedProfile(this.profile);
             const prior = readRecovery();
             const retry = prior?.pending && prior.template === template;

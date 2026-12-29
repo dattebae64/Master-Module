@@ -108,7 +108,8 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return {
             folder: this.folder && (this.folder.path || "/"),
             background, tiles, sceneName: this.sceneName, busy: this.busy, status: this.status,
-            separateScenes: this.separateScenes, images: this.images,
+            separateScenes: this.separateScenes, images: this.images.map(image=>({...image,checked:!this.excluded?.has(image.src)})),
+            count:this.images.filter(image=>!this.excluded?.has(image.src)).length,
             canSubmit: !this.busy && Boolean(this.images.length && (this.separateScenes || this.sceneName.trim()))
         };
     }
@@ -116,6 +117,16 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        for (const field of this.element.querySelectorAll("[data-image-index]")) {
+            field.addEventListener("change",()=>{
+                const src = this.images[Number(field.dataset.imageIndex)].src;
+                if (field.checked) this.excluded.delete(src);
+                else this.excluded.add(src);
+                const count=this.images.filter(image=>!this.excluded.has(image.src)).length;
+                this.element.querySelector("[data-batch-count]").textContent=count;
+                this.element.querySelector('[data-action="createScene"]').disabled=this.busy || !count;
+            });
+        }
         this.element.querySelector('[name="sceneName"]')?.addEventListener("input", event => {
             this.sceneName = event.target.value;
             this.element.querySelector('[data-action="createScene"]').disabled = this.busy || !this.sceneName.trim();
@@ -160,6 +171,7 @@ export class SceneImportApp extends HandlebarsApplicationMixin(ApplicationV2) {
             await this.render();
             const FilePicker = foundry.applications.apps.FilePicker.implementation;
             const {files} = await FilePicker.browse(source, s3?.target ?? path, s3 ? {bucket: s3.bucket} : {});
+            this.excluded?.clear();
             this.images = folderImages(files);
             this.sceneName = pathName(path).trim() || label("title");
             this.status = this.images.length ? "" : label("noImages");
@@ -227,9 +239,10 @@ export class BatchSceneImportApp extends SceneImportApp {
     };
 
     separateScenes = true;
+    excluded = new Set();
 
     async createScenes() {
-        if (this.busy || this.importCancelled || !this.images.length || !canCreateScene()) return;
+        if (this.busy || this.importCancelled || !this.images.some(image=>!this.excluded.has(image.src)) || !canCreateScene()) return;
         this.busy = true;
         this.status = label("batchCreating");
         const entries = [];
@@ -238,6 +251,7 @@ export class BatchSceneImportApp extends SceneImportApp {
         try {
             await this.render();
             for (const image of this.images) {
+                if (this.excluded.has(image.src)) continue;
                 if (this.importCancelled) return;
                 let dimensions;
                 try {

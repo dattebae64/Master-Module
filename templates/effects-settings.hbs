@@ -1,7 +1,8 @@
 <div class="pe-content">
     <div class="me-page">
         <p>{{localize "master-module.effects.help"}}</p>
-        {{#if legacy}}<p class="pe-notice">{{localize "master-module.effects.migration"}}</p>{{/if}}
+        {{#if legacy}}<label class="pe-notice"><input type="checkbox" name="migrate"> {{localize "master-module.effects.migrate"}}</label>
+        <small>{{localize "master-module.effects.migration"}}</small>{{/if}}
         {{#each groups}}
             {{#if fold}}<details><summary>{{fold}}</summary>{{/if}}
             {{#each rows}}

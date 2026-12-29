@@ -16,11 +16,11 @@ const write = (k, v) => game.settings.set("calendaria", k, v);
 const text = k => localize("calendariaHelper.quick." + k);
 export async function applyProfile(id) {
     if (!game.user.isGM || !profiles[id]) return;
-    const changes = [];
+    const changes = [], missing = [];
     const list = document.createElement("ul");
     for (const [k,v] of Object.entries(profiles[id])) {
         const setting = game.settings.settings.get("calendaria." + k);
-        if (!setting) continue;
+        if (!setting) { missing.push(k); continue; }
         const old = read(k);
         if (old === v) continue;
         const li = document.createElement("li");
@@ -30,9 +30,14 @@ export async function applyProfile(id) {
         list.append(li);
         changes.push([k,v,old]);
     }
-    if (!changes.length) return ui.notifications.info(text("same"));
+    const total = Object.keys(profiles[id]).length;
+    const summary = localize("calendariaHelper.matched")+" "+(total-missing.length-changes.length)
+        +" · "+localize("calendariaHelper.changes")+" "+changes.length
+        +" · "+localize("calendariaHelper.unavailable")+" "+missing.length;
+    if (missing.length === total) return ui.notifications.warn(localize("calendariaHelper.incompatible"));
+    if (!changes.length) return missing.length ? ui.notifications.warn(summary) : ui.notifications.info(text("same"));
     const ok = await foundry.applications.api.DialogV2.confirm({
-        window: {title: text(id)}, content: list.outerHTML, rejectClose: false
+        window: {title: text(id)}, content: "<p>"+summary+"</p>"+list.outerHTML, rejectClose: false
     });
     if (!ok) return;
     const undo = [];

@@ -76,3 +76,30 @@ test("History isolates scenes and refuses to undo exhaustion after another sheet
     assert.equal(actor.system.attributes.exhaustion,0);
     assert.equal(history(scene)[0].kind,"undone");
 });
+
+test("Personal alerts do not migrate legacy rules, approvals follow their own effective mode", async () => {
+    const {scene,state,settings} = fixture();
+    Object.assign(state,{outerPlane:"ysgard",heroicRest:true});
+    game.modules.set("calendaria",{active:true});
+    globalThis.foundry = {utils:{randomID:()=>crypto.randomUUID()}, applications:{api:{
+        ApplicationV2:class {}, HandlebarsApplicationMixin: base=>base
+    }}};
+    const {Preferences} = await import("../scripts/planar-effects/preferences.js");
+    const app = new Preferences();
+    const save = async changes => {
+        const {groups} = await app._prepareContext();
+        const object = Object.fromEntries(groups.flatMap(g=>g.rows.map(r=>[r.key,r.choices.find(c=>c.selected).id])));
+        await Preferences.save.call(app,null,{elements:{weatherAlerts:{checked:true}}},{object:{...object,...changes}});
+    };
+    await save({});
+    assert.equal(settings.weatherAlerts,true);
+    assert.deepEqual(settings.masterEffectsPolicy,{});
+    assert.equal(sceneEffects(scene).heroicRest,true);
+    settings.masterEffectsPolicy = {base:"reference",planes:"confirm",revision:"old"};
+    state.approval="old";
+    await save({weather_wind:"auto"});
+    assert.equal(sceneEffects(scene).heroicRest,true);
+    await save({planes:"reference"});
+    await save({planes:"confirm"});
+    assert.equal(sceneEffects(scene).heroicRest,undefined);
+});

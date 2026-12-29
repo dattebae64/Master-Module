@@ -162,7 +162,11 @@ function textColor(field, hex) {
 
 function applyColor(field, companion, hex) {
     const value = field.matches("input:not([type]), input[type=text]") ? textColor(field, hex) : hex;
-    if (value === undefined || field.matches(":disabled, [readonly]")) return;
+    if (value === undefined) {
+        ui.notifications.warn(localize("colorPresets.invalid"));
+        return;
+    }
+    if (field.matches(":disabled, [readonly]")) return;
     field.value = value;
     const targets = [field];
     if (companion && !companion.matches(":disabled, [disabled], [readonly]")) {
@@ -182,6 +186,12 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
     wrapper.className = "master-color-presets";
     const title = localize("colorPresets.title");
     const toggle = button(doc, fieldLabel ? `${title} · ${fieldLabel}` : title, "master-color-toggle");
+    toggle.title = toggle.textContent;
+    toggle.setAttribute("aria-label",toggle.title);
+    const icon = doc.createElement("i");
+    icon.className = "fa-solid fa-palette";
+    toggle.replaceChildren(icon);
+    if (fieldLabel) toggle.append(fieldLabel);
     toggle.setAttribute("aria-expanded", "false");
     const panel = doc.createElement("div");
     panel.className = "master-color-panel";
@@ -215,6 +225,11 @@ function createPalette(field, companion, palettes, fieldLabel = "") {
     field.addEventListener("change", sync);
 
     toggle.addEventListener("click", () => {
+        for (const other of mountedPalettes) {
+            if (other===wrapper || other.ownerDocument!==doc) continue;
+            other.querySelector(".master-color-panel").hidden = true;
+            other.querySelector(".master-color-toggle").setAttribute("aria-expanded","false");
+        }
         panel.hidden = !panel.hidden;
         toggle.setAttribute("aria-expanded", String(!panel.hidden));
         if (!panel.hidden && !panel.firstChild) buildPalette(panel, field, companion, palettes);

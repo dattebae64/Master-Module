@@ -1,5 +1,6 @@
 <div class="tf-editor">
     <h3>{{name}}</h3>
+    <small role="status" class="tf-pending" hidden></small>
     {{#unless presets.length}}<p class="hint">{{localize "master-module.tokenFlip.empty"}}</p>{{/unless}}
     <div class="tf-presets">
         {{#each presets}}
@@ -8,6 +9,7 @@
                     {{localize "master-module.tokenFlip.preset"}} {{number}}
                     <span class="tf-current" {{#unless active}}hidden{{/unless}}>{{localize "master-module.tokenFlip.current"}}</span>
                 </legend>
+                <div class="tf-preview"></div>
                 <label>
                     <span>{{localize "master-module.tokenFlip.name"}}</span>
                     <input type="text" name="{{id}}.name" data-field="name" value="{{name}}" required>

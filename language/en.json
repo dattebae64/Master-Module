@@ -1,16 +1,16 @@
 {
     "master-module": {
         "settings": {
-            "soundCreate": "Sound on request creation",
-            "soundCreateHint": "Play a sound when creating a request (button click)",
-            "soundActivate": "Sound on request activation",
-            "soundActivateHint": "Play a sound when activating a request (click on someone's request as GM)",
-            "messageActivate": "Message on request activation",
-            "messageActivateHint": "If enabled, a message will be send in the chat when a request is activated",
+            "soundCreate": "New request sound",
+            "soundCreateHint": "Play a sound when a player sends a request.",
+            "soundActivate": "Activation sound",
+            "soundActivateHint": "Play a sound when the GM activates a request.",
+            "messageActivate": "Chat message",
+            "messageActivateHint": "Post a message when the GM activates a request.",
             "reqClickSound": "Request activation sound file",
             "reqClickSoundHint": "Path to the file for the sound when activating a request",
-            "useForRequests": "What to use for requests",
-            "useForRequestsHint": "Choose what will be used for the name and image of your requests. If the \"Custom\" option is selected, you can specify the name and image file path in the setting below",
+            "useForRequests": "Request name and image",
+            "useForRequestsHint": "Select Custom to enter both manually.",
             "ufrToken": "Selected actor token artwork",
             "ufrActor": "Selected actor character artwork",
             "ufrPlayerToken": "User token artwork",
@@ -22,28 +22,28 @@
             "customImageHint": "Path to the image for requests (if the \"Custom\" option is selected)",
             "customName": "Custom name for requests",
             "customNameHint": "Name for requests (if the \"Custom\" option is selected)",
-            "chatQueueHeight": "Height of the request queue below the chat",
-            "chatQueueHeightHint": "Height of the request queue element (default is 60)",
-            "requestsPosition": "Requests window position",
-            "requestsPositionHint": "With \"Free on screen\" selected, you can freely move the requests window around the entire FoundryVTT window. Hovering over the requests window while holding \"Shift\" will reveal a button that toggles this setting when pressed",
+            "chatQueueHeight": "Queue height below chat",
+            "chatQueueHeightHint": "Minimum 48 pixels. Default 60.",
+            "requestsPosition": "Queue position",
+            "requestsPositionHint": "Drag the floating window to move it. Click the chat icon to dock the queue.",
             "qpChat": "Under the chat",
             "qpFreeScreen": "Free on screen",
-            "freeScreenZIndex": "Z-index of the Requests window",
-            "freeScreenZIndexHint": "zIndex of the Requests Window when the \"Free on screen\" option is selected in the \"Requests window position\" setting",
-            "firstRequest": "First request",
-            "firstRequestHint": "Show the 'First request' button (common)",
-            "secondRequest": "Second request",
-            "secondRequestHint": "Show the 'Second request' button (important)",
-            "thirdRequest": "Third request",
-            "thirdRequestHint": "Show the 'Third request' button (urgent!)",
-            "widthDependOnQueue": "Width depends on the number of requests",
-            "widthDependOnQueueHint": "If active, the width of the requests field in the Free Window will depend on the number of requests, setting the minimum possible width",
-            "selectedActorId": "ID of the Actor selected for requests",
-            "selectedActorIdHint": "The actor with this ID will be used for requests if the \"Token/Image of the selected actor\" option is selected in the \"What to use for requests\" setting",
+            "freeScreenZIndex": "Window order",
+            "freeScreenZIndexHint": "Higher values move the floating queue closer to the front.",
+            "firstRequest": "Normal request",
+            "firstRequestHint": "Show the normal request button.",
+            "secondRequest": "Important request",
+            "secondRequestHint": "Show the important request button.",
+            "thirdRequest": "Urgent request",
+            "thirdRequestHint": "Show the urgent request button.",
+            "widthDependOnQueue": "Automatic queue width",
+            "widthDependOnQueueHint": "Fit the floating window to the number of requests.",
+            "selectedActorId": "Actor ID",
+            "selectedActorIdHint": "Enter the actor ID to use its token or portrait.",
             "soundCreateVolume": "Sound volume when creating a request",
-            "soundCreateVolumeHint": "Volume for this sound: 0% is silent, 100% is full volume. Foundry interface master volume also applies.",
+            "soundCreateVolumeHint": "0% mutes the sound. Foundry interface volume also applies.",
             "soundActivateVolume": "Sound volume when activating a request",
-            "soundActivateVolumeHint": "Volume for this sound: 0% is silent, 100% is full volume. Foundry interface master volume also applies.",
+            "soundActivateVolumeHint": "0% mutes the sound. Foundry interface volume also applies.",
             "visualNovelSync": "Synchronizing requests with Visual Novel Dialogues",
             "visualNovelSyncHint": "Receive request updates from Visual Novel Dialogues when the module is active."
         },
@@ -61,12 +61,15 @@
         "buttons": {
             "firstRequestTooltip": "Common request",
             "secondRequestTooltip": "Important request",
-            "thirdRequestTooltip": "Urgent request!",
+            "thirdRequestTooltip": "Urgent request",
             "queueTransferTooltip": "Open queue in a separate window",
             "requestsMenuTooltip": "Open the requests settings menu",
             "backToChat": "Move queue to chat",
             "moveWindow": "Move queue (arrow keys)",
-            "resizeWindow": "Resize queue (arrow keys)"
+            "resizeWindow": "Resize queue (arrow keys)",
+            "accept": "Activate request",
+            "dismiss": "Dismiss without activating",
+            "withdraw": "Withdraw request"
         },
         "imageHelper": {
             "useForRequests": "Use for requests:",
@@ -76,7 +79,7 @@
             "imagePath": "Path to image:",
             "imageName": "Name:",
             "playerActorTooltip": "Drop an actor here to use its image for requests.",
-            "choosenActorTooltip": "Right-click to clear the actor selection",
+            "choosenActorTooltip": "Right-click to clear the selection.",
             "imageDoesntExistTooltip": "Image unavailable. Choose another source or check the file path.",
             "windowTitle": "Request appearance"
         },
@@ -160,7 +163,10 @@
             "privacyHint": "Review hidden third-party settings before sharing the file. The filter may miss private data.",
             "exportHelp": "Select the settings you want to share. Settings recognized as containing credentials are omitted.",
             "currentValue": "Current",
-            "incomingValue": "After import"
+            "incomingValue": "After import",
+            "full": "Full import",
+            "allWarning": "Apply all changes ({count}), including unchecked settings ({extra})?",
+            "search": "Find a setting or module"
         },
         "calendariaHelper": {
             "title": "Calendaria+",
@@ -191,7 +197,12 @@
                 "import": "Import",
                 "forecast": "Forecast days",
                 "periods": "Intraday"
-            }
+            },
+            "inherit": "Use calendar zone",
+            "matched": "Match",
+            "changes": "Changes",
+            "unavailable": "Unavailable",
+            "incompatible": "Calendaria does not support this profile’s settings."
         },
         "masterDice": {
             "title": "Master Dice",
@@ -209,7 +220,9 @@
                 "fey": "Fey · Wild Garden",
                 "elemental": "Elemental · Ice Storm"
             },
-            "planescape": "Planescape · Sigil"
+            "planescape": "Planescape · Sigil",
+            "keepStyle": "Master Dice · Keep styling",
+            "keepHint": "Keep texture, material, ink and font overrides when switching themes. They may hide the theme artwork."
         },
         "colorPresets": {
             "title": "Color Presets",
@@ -264,14 +277,15 @@
                 "elementalChaos": "Elemental Chaos",
                 "carceri": "Carceri",
                 "outlands": "Outlands"
-            }
+            },
+            "invalid": "This field does not support this color format."
         },
         "requestsAccepted": "GM confirmed the request operation.",
         "requestsDeclined": "The GM could not apply the request operation. Check the queue.",
         "requestsTimeout": "No GM acknowledgement within 15 seconds. Check the queue before retrying.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
-            "settingsHint": "World region, wind recording and weather volume. Open the forecast for the current scene from the same window.",
+            "settingsHint": "Set the region and audio. Open the scene forecast.",
             "openForecast": "Open forecast",
             "legacyGuide": {
                 "search": "Search rules",
@@ -311,7 +325,7 @@
             "atacama": "Atacama wind · felix.blume",
             "regionLabel": "World region",
             "worldRegion": "World region",
-            "worldHint": "Sets climate and seasonal daylight for all scenes. Selecting a region in the forecast updates the world immediately.",
+            "worldHint": "The region sets climate and daylight for all scenes. Select Apply in the forecast to change it.",
             "legacyRegion": "Use previous scene settings",
             "volume": "Weather volume (%)",
             "volumeHint": "Shared wind and precipitation level. Each player also controls their environment volume.",
@@ -602,17 +616,19 @@
             "failed": "Could not update the weather. See the console for details.",
             "noScene": "View a scene you have permission to edit.",
             "changed": "The scene, date or weather has changed. Reopen the forecast.",
-            "unavailable": "Weather effect unavailable. The scene was left unchanged."
+            "unavailable": "Weather effect unavailable. The scene was left unchanged.",
+            "commitRegion": "Apply changes the world region",
+            "regionFailed": "Scene weather saved. Could not update the world region."
         },
         "masterMacros": {
             "title": "Master Macros",
             "open": "Open macro launcher",
-            "hint": "Run built-in macros and browse Laziriti's optional macro collection.",
+            "hint": "Your macros and Laziriti library search.",
             "laziriti": "Laziriti",
             "own": "My macros",
             "snapshot": {
                 "title": "Tile from snapshot",
-                "description": "Select a map area on the grid to save a full-size, lossless PNG and place a tile in the same spot.",
+                "description": "Select a grid area. The PNG includes map art and visible tiles, without grid lines or tokens. The tile appears in place.",
                 "instructions": "Drag to select an area · Esc or right-click to cancel",
                 "cells": "{width} × {height} cells",
                 "noScene": "Open a scene on the canvas first.",
@@ -677,7 +693,13 @@
                 "stageButtons": "Map stages",
                 "stageButton": "Stage {number} · {name}",
                 "switchFailed": "Could not switch the map stage."
-            }
+            },
+            "roll": "Roll",
+            "chat": "Show in chat",
+            "close": "Close",
+            "skip": "Skip animation",
+            "reset": "Reset",
+            "allPacks": "All packs"
         },
         "dungeonMule": {
             "title": "Dungeon Mule",
@@ -690,7 +712,7 @@
             "addItem": "Add item",
             "dropTitle": "Drop items here",
             "withdrawPosition": "Withdraw position",
-            "dropHint": "Drop items from your sheet here. Stacks and containers are submitted in full.",
+            "dropHint": "Drag items from your sheet. Choose the stack quantity. Bags include all contents.",
             "removeItem": "Remove from draft",
             "coins": "Coins",
             "allCoins": "All coins",
@@ -724,7 +746,9 @@
             "approvedPositionTo": "Position transferred to {target}.",
             "rejectedPosition": "The GM rejected a position.",
             "approvedTo": "Loot transferred to {target}.",
-            "rejected": "The GM rejected the loot request."
+            "rejected": "The GM rejected the loot request.",
+            "all": "All",
+            "confirmAll": "Transfer the entire request to “{name}”?"
         },
         "encounters": {
             "calculator": "Master Calculator",
@@ -792,21 +816,27 @@
             "monsters": "Monsters",
             "clear": "Clear",
             "minor": "Minor",
-            "minorHint": "Mark negligible threats as Minor to exclude them from the multiplier count while keeping their XP.",
+            "minorHint": "Minor enemies give XP but do not count toward the multiplier.",
             "dropMonsters": "Drop a monster or encounter. Counts are added together. Formula-only quantities are rolled once.",
             "perHero": "per hero",
             "outmatched": "A monster’s CR exceeds the highest hero level. Check its damage in a single turn.",
             "createEncounter": "Create encounter",
             "target": "New CR",
-            "reset": "Reset estimates",
+            "reset": "Reset edits",
             "hp": "Hit points",
             "ac": "Armor Class",
-            "estimate": "Estimate based on D&D 2024 SRD 5.2 creatures. Review multiattack, spells, special actions and descriptions manually. The source sheet stays unchanged.",
+            "estimate": "Estimate from SRD 5.2 (2024). Check multiattack, spells, special actions and descriptions. The original stays unchanged.",
             "fixedAC": "The copy will use a fixed Armor Class.",
             "review": "Review formulas for",
             "name": "Copy name",
             "copy": "Create copy",
-            "dropNPC": "Drop a monster here or search by name"
+            "dropNPC": "Drop a monster here or search by name",
+            "autoField": "Restore the suggested value",
+            "copyTokens": "The encounter needs permanent actors for unlinked tokens. Create world copies ({count}) and add them to the encounter?",
+            "more": "Show more",
+            "retry": "Retry unavailable packs",
+            "originFilter": "All sources",
+            "ratingFilter": "All CRs"
         },
         "monsterMaker": {
             "auto": "Auto",
@@ -833,12 +863,26 @@
             "world": "World actor",
             "synthetic": "Unlinked token",
             "copyHint": "The copy will appear in the Actors directory. The original stays unchanged.",
-            "editHint": "Editing the original changes its sheet and prototype. Existing scene tokens keep their appearance.",
+            "editHint": "Edits preserve the token name. Toggle visibility to change it. Existing tokens stay unchanged.",
             "confirm": "Update the sheet and prototype token of “{name}” without creating a copy?",
             "invalid": "Drop an actor or select one token with an actor.",
             "created": "Actor copied.",
             "updated": "Actor and prototype token updated.",
-            "failed": "Monster Maker could not load or save the actor. See the console for details."
+            "failed": "Monster Maker could not load or save the actor. See the console for details.",
+            "same": "No changes.",
+            "pc": "You are editing the original character.",
+            "visibility": "Token name",
+            "scaleX": "Horizontal scale",
+            "scaleY": "Vertical scale",
+            "ringImage": "Ring image",
+            "ringScale": "Ring scale",
+            "random": "Random image",
+            "showNONE": "Hidden",
+            "showCONTROL": "When controlled",
+            "showOWNER_HOVER": "Owners on hover",
+            "showHOVER": "Everyone on hover",
+            "showOWNER": "Owners",
+            "showALWAYS": "Everyone"
         },
         "tokenFlip": {
             "writeCancelled": "Token changes were not confirmed. Check the values and try again.",
@@ -853,13 +897,15 @@
             "ringImage": "Dynamic ring image",
             "ringHint": "Leave this field empty to use the token image in the ring. Scale correction applies when the dynamic ring is enabled.",
             "add": "Add from current appearance",
-            "apply": "Save and apply",
+            "apply": "Save all and apply this look",
             "empty": "Save the current appearance, then add other image and scale options.",
             "saved": "Appearances saved.",
             "applied": "Appearance applied.",
             "invalid": "Enter a name, image, scale greater than zero, and scale correction of at least 0.5 for each appearance.",
             "conflict": "The saved appearances have changed. Reopen Token Flip to load the latest settings.",
-            "failed": "Could not save appearances or flip the token."
+            "failed": "Could not save appearances or flip the token.",
+            "pending": "Edited",
+            "removed": "Pending deletion"
         },
         "troubleshooter": {
             "title": "Troubleshooter",
@@ -900,7 +946,8 @@
                 "ambiguous": "Ambiguous match", "unknown": "No match",
                 "edition": "Different rules edition", "unverifiedEdition": "Entry edition unverified",
                 "unverified": "Insufficient matching evidence", "incomplete": "Incomplete compendium search"
-            }
+            },
+            "find": "Find an actor"
         },
         "whyNotWorking": {
             "title": "Why Not Working",
@@ -920,7 +967,14 @@
             "keepAndDisable": "Keep effects and disable",
             "cancel": "Cancel",
             "title": "Module Selector",
-            "hint": "Choose the active components for this world. The changes take effect after reloading Foundry."
+            "hint": "Select world features. Reload Foundry to apply changes.",
+            "on": "Enabled",
+            "off": "Disabled",
+            "calendar": "Calendaria manages weather",
+            "needCalendar": "Requires Calendaria",
+            "needDice": "Requires Dice So Nice 7+",
+            "needSystem": "Requires D&D 5e",
+            "noSequencer": "Sound only without Sequencer"
         },
         "effects": {
             "reference": "Reference",
@@ -955,31 +1009,32 @@
             "configure": "Configure plane",
             "pending": "Awaiting approval",
             "preview": "You are viewing another map. Weather affects rolls only on the active scene.",
-            "rosterHint": "Click a name to toggle planar participation. Weather checkboxes save immediately and independently. Changes require renewed approval for wind and precipitation.",
+            "rosterHint": "Click a name to toggle plane effects. Weather options save immediately. Confirm wind and precipitation again after edits.",
             "copy": "Use planar participants as exposed",
             "clear": "Clear weather selections",
             "present": "Planar effects and total exhaustion",
             "history": "Impact history",
-            "historyHint": "Scene events from the active GM’s last 100 records, by year, day of year and world time. Weather exhaustion can be undone until the sheet changes.",
+            "historyHint": "Scene events in the GM’s last 100 entries. Dates use world time. Undo weather exhaustion before the next sheet edit.",
             "none": "No active planar effects on creatures in this scene.",
             "undo": "Undo exhaustion",
             "undoHint": "Remove one exhaustion level for this failed save? The roll will remain in chat.",
             "stale": "Data changed. Check the current state and try again.",
             "pause": "Suspend rules",
             "enable": "Approve plane rules",
-            "paused": "Plane rules are suspended. Review and configure them without applying them to creatures.",
+            "paused": "Rules paused. Edits do not affect creatures yet.",
             "inherit": "Inherit",
             "legacy": "Previous settings",
             "base": "Default mode",
             "overrides": "Individual modes for 44 planes",
-            "help": "Reference mode keeps rules in the atlas. In confirmation mode the GM approves the plane in Planes and saving throws use requests. Automatic mode runs supported mechanics. Changing modes clears approvals.",
-            "disHint": "Requires an enabled plane and active 5e rules. Reference disables dissonance checks.",
-            "migration": "The first save replaces previous plane modes worldwide. Review individual overrides before saving. Assigned planes and rosters are retained.",
+            "help": "Reference shows rules. With confirmation, the GM enables the plane and receives save requests. Automatic runs supported rules. A mode change clears its approval.",
+            "disHint": "Checks require an active plane with 5e rules. Reference mode skips them.",
+            "migration": "Changing modes replaces legacy world rules. Planes and rosters stay. Check the box to migrate without edits.",
             "applied": "Applied",
             "removed": "Removed",
             "exhausted": "Exhaustion",
             "undone": "Undone",
-            "batch": "hours. Current conditions apply for up to 24 checks per creature. Declining skips the entire period."
+            "batch": "hours. Current conditions apply for up to 24 checks per creature. Declining skips the entire period.",
+            "migrate": "Apply new modes to the world"
         },
         "planarEffects": {
             "targets": {
@@ -1697,7 +1752,7 @@
             "autoColor": "Plane color",
             "customColor": "Custom color",
             "create": "Create portal",
-            "undo": "Remove last portal on this level",
+            "undo": "Remove a portal on this level",
             "placeHint": "Click to place, right-click to cancel",
             "noScene": "Open a scene to place a portal.",
             "noPortals": "There are no Master Module portals on this level.",
@@ -1791,7 +1846,8 @@
                 "железо": "Iron",
                 "серебро": "Silver",
                 "платина": "Platinum"
-            }
+            },
+            "locate": "Locate on map"
         }
     }
 }

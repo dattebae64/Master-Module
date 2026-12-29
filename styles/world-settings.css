@@ -72,3 +72,9 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.mw-groups :is(.mw-group,.mw-item,details)[hidden] {display:none}
+
+.world-settings .mw-group summary {overflow-wrap:anywhere}
+.world-settings .mw-actions details[open] {flex-basis:100%}
+.world-settings .mw-actions details button {height:auto;min-height:32px;white-space:normal}

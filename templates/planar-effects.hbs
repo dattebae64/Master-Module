@@ -64,6 +64,9 @@
     {{/if}}
     {{#unless overview}}{{#unless log}}
     <div data-exposure="{{sceneId}}" data-stamp="{{weather.stamp}}" data-snapshot="{{weather.snapshot}}">
+        {{#if weatherPage}}
+        <p>{{localize "master-module.effects.exposed"}} · {{weather.count}} {{weather.names}}</p>
+        {{else}}
         {{#each recipients.list}}
         <div class="me-person" data-creature="{{uuid}}">
             <button type="button" data-action="recipients" data-choice="toggle" data-uuid="{{uuid}}" aria-pressed="{{included}}" {{#unless @root.canEditScene}}disabled{{/unless}}>
@@ -72,12 +75,12 @@
             </button>
             {{#each conditions}}<label><input type="checkbox" data-condition="{{field}}" {{#if checked}}checked{{/if}}> {{label}}</label>{{/each}}
         </div>
-        {{else}}<p>{{localize "master-module.planarEffects.targets.noTokens"}}</p>{{/each}}
+        {{else}}<p>{{localize "master-module.planarEffects.targets.noTokens"}}</p>{{/each}}{{/if}}
     </div>
     {{#if weather}}
     <div class="pe-actions">
-        <button type="button" data-action="exposure" data-op="copy">{{localize "master-module.effects.copy"}}</button>
-        <button type="button" data-action="exposure" data-op="clear">{{localize "master-module.effects.clear"}}</button>
+        {{#if participants}}<button type="button" data-action="exposure" data-op="copy">{{localize "master-module.effects.copy"}}</button>
+        <button type="button" data-action="exposure" data-op="clear">{{localize "master-module.effects.clear"}}</button>{{/if}}
         {{#if weather.needsApproval}}<button type="button" data-action="exposure" data-op="approve">{{localize "master-module.effects.approve"}}</button>{{/if}}
     </div>
     {{/if}}

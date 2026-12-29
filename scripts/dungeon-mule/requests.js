@@ -1,7 +1,7 @@
 import {Constants as C} from "../requests/constants.js";
 import {settingOperation} from "../world-settings/setting-operation.js";
 import {
-    available, checkCoins, coinName, coinSource, commitInventoryBatch, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
+    available, canSplit, checkCoins, coinName, coinSource, commitInventoryBatch, format, inventoryOperations, label, MuleError, resolveActor, selectInventoryItems
 } from "./inventory.js";
 
 const requestFlag = "dungeonMuleRequest";
@@ -30,6 +30,10 @@ function parseRequest(request) {
             || (row.container !== null && !validId(row.container))) return null;
         itemIds.add(row.id);
         const item = {id: row.id, quantity: row.quantity, container: row.container};
+        if (row.stock !== undefined) {
+            if (!Number.isSafeInteger(row.stock) || row.stock <= row.quantity || row.container !== null) return null;
+            item.stock = row.stock;
+        }
         if (row.balance !== undefined) {
             if (!Array.isArray(row.balance) || row.balance.some(coin => !coinSource(coin?.key)
                 || coin.key.includes(":") || !Number.isFinite(coin.amount) || coin.amount <= 0)) return null;
@@ -86,9 +90,17 @@ export function pendingRequests(user) {
     });
 }
 
-export async function submitRequest(source, roots, coins) {
+export async function submitRequest(source, roots, coins, amounts = new Map()) {
     if (!available()) throw new MuleError("unavailable");
     const items = selectInventoryItems(source, roots, game.user);
+    for (const row of items) {
+        const amount = amounts.get(row.id);
+        if (amount === undefined || amount === row.quantity) continue;
+        if (!canSplit(source.items.get(row.id)) || row.container !== null || !Number.isSafeInteger(amount)
+            || amount < 1 || amount > row.quantity) throw new MuleError("inventoryChanged");
+        row.stock = row.quantity;
+        row.quantity = amount;
+    }
     checkCoins(source, coins, null, game.user, items);
     if (!items.length && !coins.length) return;
     const pending = pendingRequests(game.user);

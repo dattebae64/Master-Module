@@ -7,7 +7,7 @@
                     <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="icon" data-action="approve" data-position="{{position}}" data-user-id="{{userId}}" data-request-id="{{requestId}}" {{#unless canApprove}}disabled{{/unless}}
-                        aria-label="{{localize "master-module.dungeonMule.approve"}}: {{name}}" title="{{localize "master-module.dungeonMule.approve"}}">
+                        aria-label="{{localize "master-module.dungeonMule.approve"}}{{#if @root.recipientName}} → {{@root.recipientName}}{{/if}}: {{name}}" title="{{localize "master-module.dungeonMule.approve"}}">
                     <i class="fa-solid fa-check" aria-hidden="true"></i>
                 </button>
             {{else}}
@@ -72,7 +72,7 @@
                     </button>
                     <button type="button" data-action="approve" data-user-id="{{userId}}" data-request-id="{{requestId}}" {{#unless canApprove}}disabled{{/unless}}>
                         <i class="fa-solid fa-check" aria-hidden="true"></i>
-                        {{localize "master-module.dungeonMule.approve"}}
+                        {{localize "master-module.dungeonMule.approve"}}{{#if @root.recipientName}} → {{@root.recipientName}}{{/if}}
                     </button>
                 </footer>
             </article>
@@ -111,7 +111,8 @@
                 {{#each items}}
                     <li>
                         <span>{{name}}</span>
-                        <span>×{{quantity}}</span>
+                        {{#if split}}<span><input type="number" data-stack="{{id}}" value="{{amount}}" min="1" max="{{quantity}}" step="1" required aria-label="{{name}}"> / {{quantity}}</span>
+                        {{else}}<span>{{localize "master-module.dungeonMule.all"}} ×{{quantity}}</span>{{/if}}
                         <button type="button" data-action="removeItem" data-item-id="{{id}}" {{#if ../busy}}disabled{{/if}}
                                 aria-label="{{localize "master-module.dungeonMule.removeItem"}}: {{name}}"
                                 title="{{localize "master-module.dungeonMule.removeItem"}}">

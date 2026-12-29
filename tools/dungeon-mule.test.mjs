@@ -217,3 +217,27 @@ test("moving a closed nested bag protects contents and checks every wallet again
     outer.system.identified = true;
     assert.equal(visibleInventory(source, child.id, user), true);
 });
+
+test("Dungeon Mule transfers a partial stack and rejects stale stock, invalid counts and split containers", async () => {
+    const {source,destination,user} = setup();
+    const {inventoryOperations} = await import("../scripts/dungeon-mule/inventory.js");
+    const id = "aaaaaaaaaaaaaaaa";
+    const item = {id, type:"loot", system:{isPhysical:true, quantity:12}, testUserPermission:()=>true};
+    source.items.set(id,item);
+    game.items = {fromCompendium: doc=>({system:structuredClone(doc.system)})};
+    foundry.utils.randomID = ()=>"bbbbbbbbbbbbbbbb";
+    const plan = quantity=>inventoryOperations(source,destination,
+        {items:[{id,quantity,stock:12,container:null}],coins:[],id:requestId},user);
+    const {operations,wallets} = plan(5);
+    assert.deepEqual(operations.map(op=>op.action),["create","update"]);
+    assert.equal(operations[0].data[0].system.quantity,5);
+    assert.equal(operations[1].updates[0]["system.quantity"],7);
+    assert.equal(wallets[0].after,7);
+    assert.equal(item.system.quantity,12);
+    for (const n of [-1,0,1.5,13]) assert.throws(()=>plan(n),/inventoryChanged/);
+    item.system.quantity=10;
+    assert.throws(()=>plan(5),/inventoryChanged/);
+    item.system.quantity=12;
+    item.type="container";
+    assert.throws(()=>plan(5),/inventoryChanged/);
+});

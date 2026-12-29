@@ -114,6 +114,7 @@
                 </details>
             {{/if}}
             {{#if hasChanges}}
+                <input type="search" class="mw-search" placeholder="{{localize "master-module.worldSettings.search"}}" aria-label="{{localize "master-module.worldSettings.search"}}">
                 <div class="mw-groups">
                     {{#each groups}}
                         <div class="mw-group">
@@ -121,11 +122,11 @@
                             <details>
                                 <summary>{{localize "master-module.worldSettings.settings"}} ({{items.length}})</summary>
                                 {{#each items}}
-                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}" {{#if selected}}checked{{/if}}> <span>{{key}}</span> <small>{{scope}}</small></label>
-                                    <dl class="mw-values">
+                                    <label class="mw-item"><input type="checkbox" data-setting value="{{id}}" {{#if selected}}checked{{/if}}> <span>{{title}}</span> <small>{{scope}}</small></label>
+                                    <details><summary>{{id}}</summary><dl class="mw-values">
                                         <dt>{{localize "master-module.worldSettings.currentValue"}}</dt><dd tabindex="0"><code>{{current}}</code></dd>
                                         <dt>{{localize "master-module.worldSettings.incomingValue"}}</dt><dd tabindex="0"><code>{{incoming}}</code></dd>
-                                    </dl>
+                                    </dl></details>
                                 {{/each}}
                             </details>
                         </div>
@@ -133,7 +134,7 @@
                 </div>
                 <footer class="mw-actions">
                     {{#unless enableModules.length}}
-                        <button type="button" data-action="applyTemplate" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.applyTemplate"}}</button>
+                        <details><summary>{{localize "master-module.worldSettings.full"}}</summary><button type="button" data-action="applyTemplate" {{#if busy}}disabled{{/if}}>{{localize "master-module.worldSettings.applyTemplate"}}</button></details>
                     {{/unless}}
                     <button type="button" data-action="applySettings" disabled>
                         <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.worldSettings.apply"}}

@@ -198,6 +198,11 @@ function remapItemActivities(copy, target, ids, uuids) {
     }
 }
 
+export function canSplit(item) {
+    return item?.type !== "container" && item?.system.quantity > 1 && !item.system.uses?.max
+        && !item.system.currency;
+}
+
 export function inventoryOperations(source, target, request, requester) {
     const roots = request.items.filter(row => row.container === null).map(row => row.id);
     const items = selectInventoryItems(source, roots, requester);
@@ -205,7 +210,10 @@ export function inventoryOperations(source, target, request, requester) {
     const snapshot = new Map(request.items.map(row => [row.id, row]));
     if (items.length !== snapshot.size || items.some(row => {
         const old = snapshot.get(row.id);
-        return !old || row.quantity !== old.quantity || row.container !== old.container;
+        if (!old || row.container !== old.container || row.quantity !== (old.stock ?? old.quantity)) return true;
+        if (old.stock === undefined) return false;
+        return row.container !== null || !canSplit(source.items.get(row.id)) ||
+            !Number.isSafeInteger(old.quantity) || old.quantity < 1 || old.quantity >= old.stock;
     })) throw new MuleError("inventoryChanged");
 
     const {debits, credit} = checkCoins(source, request.coins, target, requester, items);
@@ -218,13 +226,20 @@ export function inventoryOperations(source, target, request, requester) {
             bag: row.id, moving: row.balance
         });
     }
-    const operations = [];
+    const operations = [], bagUpdates = [];
     if (items.length) {
         const ids = new Map(items.map(row => [row.id, foundry.utils.randomID()]));
         const uuids = new Map(items.map(({id}) => [source.items.get(id).uuid, ids.get(id)]).filter(([uuid]) => uuid));
         const data = items.map(({id, container}) => {
             const copy = game.items.fromCompendium(source.items.get(id), {keepId: true, clearSort: false});
             copy._id = ids.get(id);
+            const {stock, quantity} = snapshot.get(id);
+            if (stock !== undefined) {
+                copy.system.quantity = quantity;
+                bagUpdates.push({_id:id,"system.quantity":stock-quantity});
+                wallets.push({uuid:source.uuid, baseId:source.isToken ? source.parent.actorId : source.id,
+                    bag:id, stack:true, before:stock, after:stock-quantity});
+            }
             copy.system.container = ids.get(container) ?? null;
             remapItemActivities(copy, target, ids, uuids);
             if (Object.hasOwn(copy.system, "equipped")) copy.system.equipped = false;
@@ -232,9 +247,9 @@ export function inventoryOperations(source, target, request, requester) {
             return copy;
         });
         operations.push({action: "create", documentName: "Item", parent: target, data, keepId: true});
-        operations.push({action: "delete", documentName: "Item", parent: source, ids: items.map(row => row.id), masterModuleMuleTransfer: request.id});
+        const removed = items.filter(row=>snapshot.get(row.id).stock===undefined).map(row=>row.id);
+        if (removed.length) operations.push({action: "delete", documentName: "Item", parent: source, ids:removed, masterModuleMuleTransfer: request.id});
     }
-    const bagUpdates = [];
     const changes = [...debits];
     if (request.coins.length) changes.push([target, credit]);
     for (const [wallet, values] of changes) {
@@ -266,6 +281,7 @@ export async function commitInventoryBatch(operations, wallets, transferId) {
     let conflict = false;
     const matchesBalances = stage => wallets.every(wallet => {
         const actor = resolveActor(wallet.uuid);
+        if (wallet.stack) return actor?.items.get(wallet.bag)?.system.quantity === wallet[stage];
         if (wallet.moving) {
             if (stage === "after") return true;
             const bag = actor?.items.get(wallet.bag);
@@ -290,7 +306,8 @@ export async function commitInventoryBatch(operations, wallets, transferId) {
         const nested = prefix ? changes.delta : changes;
         const amounts = changes[path] ?? nested?.system?.currency;
         if (wallets.some(wallet => wallet.bag === bag && (wallet.uuid === actor.uuid || (!actor.isToken && wallet.baseId === actor.id))
-            && (wallet.moving ? amounts !== undefined || Object.keys(changes).some(k => k.startsWith(path + "."))
+            && (wallet.stack ? changes["system.quantity"] !== undefined || changes.system?.quantity !== undefined
+                : wallet.moving ? amounts !== undefined || Object.keys(changes).some(k => k.startsWith(path + "."))
                 : wallet.coins.some(({key}) => Object.hasOwn(changes, `${path}.${key}`)
                 || Object.hasOwn(nested ?? {}, `system.currency.${key}`) || Object.hasOwn(amounts ?? {}, key))))) {
             conflict = true;

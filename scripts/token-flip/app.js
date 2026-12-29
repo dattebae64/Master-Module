@@ -106,6 +106,45 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        const editor = this.element.querySelector(".tf-editor");
+        const saved = new Map(JSON.parse(this.snapshot).map(p=>[p.id,p]));
+        const update = () => {
+            const removed = new Set(saved.keys());
+            let changed = 0;
+            for (const row of editor.querySelectorAll("[data-preset]")) {
+                const id = row.dataset.preset;
+                removed.delete(id);
+                const preset = saved.get(id);
+                if (!preset || [...row.querySelectorAll("[data-field]")].some(input=>{
+                    const key = input.dataset.field;
+                    const old = key==="scale" ? Math.abs(preset.scaleX) : preset[key];
+                    return String(old ?? "") !== String(input.value ?? "");
+                })) changed++;
+            }
+            const status = editor.querySelector(".tf-pending");
+            status.hidden = !changed && !removed.size;
+            status.textContent = label("pending")+" "+changed+" · "+label("removed")+" "+removed.size;
+        };
+        for (const row of editor.querySelectorAll("[data-preset]")) {
+            const field = row.querySelector('[data-field="src"]');
+            const preview = row.querySelector(".tf-preview");
+            const draw = () => {
+                const src = field.value?.trim();
+                preview.replaceChildren();
+                if (!src || /^(javascript|data|file):/i.test(src)) return;
+                const video = /\.(webm|mp4|m4v|ogg)(?:$|[?#])/i.test(src);
+                const media = document.createElement(video ? "video" : "img");
+                if (video) { media.muted = true; media.controls = true; media.preload = "metadata"; }
+                else media.alt = row.querySelector('[data-field="name"]').value;
+                media.src = src;
+                preview.append(media);
+            };
+            draw();
+            field.addEventListener("change",draw);
+        }
+        update();
+        editor.addEventListener("input", update);
+        editor.addEventListener("change", update);
     }
 
     _onClose(options) {
@@ -168,6 +207,10 @@ class TokenFlipApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (presets.some(preset => !preset.name || !preset.src || !Number.isFinite(preset.scaleX) || preset.scaleX === 0
             || !Number.isFinite(preset.scaleY) || !Number.isFinite(preset.ringScale) || preset.ringScale < 0.5)
             || this.drafts.some(draft => Number(draft.scale) <= 0)) {
+            const invalid = [...form.querySelectorAll("[data-field]")].find(input=>
+                ["name","src"].includes(input.dataset.field) ? !input.value?.trim()
+                    : ["scale","ringScale"].includes(input.dataset.field) && !(Number(input.value)>0));
+            invalid?.focus();
             ui.notifications.warn(label("invalid"));
             return;
         }

@@ -76,6 +76,16 @@ export async function clearPlanarWorld() {
     return resetPlanarInfluences(undefined, "world");
 }
 
+function availability(key) {
+    const active = id => game.modules.get(id)?.active;
+    if (key==="weatherReport" && active("calendaria")) return "calendar";
+    if (key==="calendariaHelper" && !active("calendaria")) return "needCalendar";
+    if (key==="masterDice" && !(active("dice-so-nice") && parseInt(game.modules.get("dice-so-nice").version,10)>=7)) return "needDice";
+    if (["weatherReport","masterCalculator","monsterUp","dungeonMule"].includes(key) && game.system.id!=="dnd5e") return "needSystem";
+    if (key==="planarPortals" && !active("sequencer")) return "noSequencer";
+    return "on";
+}
+
 class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-module-selector",
@@ -91,13 +101,21 @@ class ModuleSelector extends HandlebarsApplicationMixin(ApplicationV2) {
     async _prepareContext() {
         const saved = preferences();
         return {components: Object.entries(components).map(([key, name]) => ({
-            key, label: localize(name), enabled: saved[key] !== false
+            key, label: localize(name), status:localize("moduleSelector." + availability(key)), enabled: saved[key] !== false
         }))};
     }
 
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
+        for (const input of this.element.querySelectorAll("input[type=checkbox]")) {
+            const status = input.closest("label").querySelector("small");
+            const update = () => {
+                status.textContent = input.checked ? status.dataset.status : localize("moduleSelector.off");
+            };
+            input.addEventListener("change",update);
+            update();
+        }
     }
 
     static async save(_event, form) {

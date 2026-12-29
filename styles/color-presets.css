@@ -65,3 +65,8 @@
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 3px;
 }
+
+.master-color-presets:has(.master-color-panel[hidden]) {
+  display:inline-flex;vertical-align:middle;max-width:100%;margin:2px 3px 2px 0;
+}
+.master-color-presets .master-color-toggle {max-width:100%;overflow:hidden;min-height:24px;font-size:12px;padding:3px 6px}

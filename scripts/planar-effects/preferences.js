@@ -1,5 +1,6 @@
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
-import {modes, caption, policy, policyKey, weatherMode} from "./policy.js";
+import {modes, caption, policy, policyKey, weatherMode, resolveMode} from "./policy.js";
+import {planarSettings,worldScope} from "./state.js";
 import {planeGroups} from "./alignments.js";
 import {hazards} from "./weather-rules.js";
 
@@ -42,14 +43,45 @@ export class Preferences extends HandlebarsApplicationMixin(ApplicationV2) {
     static async save(_event,form,{object}) {
         if (!game.user.isGM) return;
         if (this.snapshot !== JSON.stringify(policy())) return ui.notifications.warn(caption("stale"));
-        const next = {...policy()};
-        const before = JSON.stringify(next);
-        for (const {rows} of fields()) for (const {key} of rows) {
-            if (modes.includes(object[key]) || (object[key]==="inherit" && key!=="base")) next[key]=object[key];
+        const saved = policy();
+        const next = {...saved};
+        let changed = false;
+        for (const {rows} of fields()) for (const {key,choices} of rows) {
+            if (!choices.some(c=>c.id===object[key])) continue;
+            if (!choices.some(c=>c.selected && c.id===object[key])) changed = true;
+            next[key] = object[key];
         }
-        if (hasWeather()) await game.settings.set(C.ID,"weatherAlerts",form.elements.weatherAlerts.checked);
-        if (before !== JSON.stringify(next)) {
-            next.revision = foundry.utils.randomID();
+        if (hasWeather() && form.elements.weatherAlerts && form.elements.weatherAlerts.checked !== Boolean(game.settings.get(C.ID,"weatherAlerts"))) {
+            await game.settings.set(C.ID,"weatherAlerts",form.elements.weatherAlerts.checked);
+        }
+        if (!changed && !form.elements.migrate?.checked) return;
+        if (!saved.base) {
+            const scenes = worldScope() ? [game.scenes.active] : [...game.scenes.values()];
+            const list = document.createElement("ul");
+            for (const scene of scenes.filter(Boolean)) {
+                const state = planarSettings(scene);
+                if (!state.outerPlane) continue;
+                const line = document.createElement("li");
+                line.textContent = scene.name + " · " + localize("planarEffects.atlas.names."+state.outerPlane)
+                    + " → " + caption(resolveMode(next,"planes",state.outerPlane));
+                list.append(line);
+            }
+            if (list.childElementCount && !await foundry.applications.api.DialogV2.confirm({
+                window:{title:caption("migrate")}, content:"<p>"+caption("migration")+"</p>"+list.outerHTML,
+                modal:true, rejectClose:false
+            })) return;
+        }
+        if (this.snapshot !== JSON.stringify(policy())) return ui.notifications.warn(caption("stale"));
+        if (JSON.stringify(next) !== this.snapshot) {
+            next.revision ??= foundry.utils.randomID();
+            next.revisions = {...saved.revisions};
+            for (const [group,ids] of [["planes",Object.values(planeGroups).flat()],["weather",hazards]]) {
+                for (const id of ids) {
+                    if (resolveMode(saved,group,id) !== resolveMode(next,group,id)) {
+                        next.revisions[group+"_"+id] = foundry.utils.randomID();
+                    }
+                }
+            }
             await game.settings.set(C.ID,policyKey,next);
         }
     }

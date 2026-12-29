@@ -34,7 +34,7 @@ function calculatorContext(roster, rulesOpen) {
         })),
         party: roster.party.map(row => ({...row, name: row.actor?.name ?? label("manual"), img: row.actor?.img})),
         enemies: roster.enemies.map(row => ({
-            ...row, atLimit: row.count >= maxCount, name: row.actor.name, img: row.actor.img, cr: ratingName(row.cr), subtotal: number(row.count * row.xp)
+            ...row, atLimit: row.count >= maxCount, name: (row.actor.isToken && row.actor.token?.name) || row.actor.name, img: row.actor.img, cr: ratingName(row.cr), subtotal: number(row.count * row.xp)
         })),
         difficulty: label(difficulty), level: difficulty,
         tiers: result.tiers.map(tier => ({...tier, name: label(tier.id), value: number(tier.xp)})),
@@ -102,7 +102,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async _prepareContext() {
-        return this.roster ? calculatorContext(this.roster, this.rulesOpen) : scalingContext(this.source, this.draft);
+        return this.roster ? calculatorContext(this.roster, this.rulesOpen) : {...scalingContext(this.source, this.draft), edited:this.edited};
     }
 
     _onRender(context, options) {
@@ -111,10 +111,11 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         const search = body.querySelector('[name="lookup"]');
         const results = body.querySelector(".et-results");
         this.searchVersion++;
+        this.rating = this.origin = "";
         search.addEventListener("input", () => this.search(search.value, results).catch(report));
         search.addEventListener("focus", () => this.search(search.value, results).catch(report));
         body.addEventListener("focusout", event => {
-            if (event.target.closest(".et-picker") && !event.relatedTarget?.closest(".et-picker")) {
+            if (!this.redrawingResults && event.target.closest(".et-picker") && !event.relatedTarget?.closest(".et-picker")) {
                 this.searchVersion++;
                 results.hidden = true;
             }
@@ -139,7 +140,11 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         body.addEventListener("input", event => {
             if (event.target.name === "newName") {
                 if (this.roster) this.roster.name = event.target.value;
-                else this.draft.name = event.target.value;
+                else {
+                    this.draft.name = event.target.value;
+                    this.edited.name = true;
+                    body.querySelector('[data-field="name"]').hidden = false;
+                }
             }
         });
         // A numeric field commits on blur, before the button receives its click.
@@ -159,6 +164,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     async search(value, results) {
         const query = normal(value);
         const version = ++this.searchVersion;
+        if (!query) this.rating = this.origin = "";
         results.hidden = !query;
         if (!query) return;
         const types = this.roster ? ["character", "npc", "group", "encounter"] : ["npc"];
@@ -174,12 +180,44 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
                 });
             }
         };
-        const draw = pending => {
+        let limit = 50;
+        const draw = (pending, failed = []) => {
             const doc = results.ownerDocument;
-            results.replaceChildren();
+            // Replacing a focused filter or "Show more" button fires focusout synchronously.
+            this.redrawingResults = true;
+            try { results.replaceChildren(); }
+            finally { this.redrawingResults = false; }
             matches.sort((a, b) => Number(normal(b.name) === query) - Number(normal(a.name) === query)
                 || a.name.localeCompare(b.name, game.i18n.lang));
-            for (const {name, origin, uuid, rating} of matches.slice(0, 50)) {
+            const filtered = matches.filter(m => (!this.origin || this.origin===m.origin) && (!this.rating || this.rating===m.rating));
+            if (!pending && (matches.length > 10 || this.origin || this.rating || failed.length)) {
+                const controls = doc.createElement("div");
+                controls.className = "et-filter";
+                for (const key of ["origin","rating"]) {
+                    const select = doc.createElement("select");
+                    select.setAttribute("aria-label", label(key+"Filter"));
+                    select.add(new Option(label(key+"Filter"),""));
+                    for (const item of new Set([this[key], ...matches.map(m=>m[key])].filter(Boolean))) select.add(new Option(item,item));
+                    select.value=this[key] || "";
+                    select.onchange=()=>{
+                        this[key]=select.value;
+                        limit=50;
+                        draw(false,failed);
+                        results.querySelectorAll("select")[key==="origin"?0:1].focus();
+                    };
+                    controls.append(select);
+                }
+                controls.append(Math.min(limit,filtered.length)+" / "+filtered.length);
+                results.append(controls);
+                if (failed.length) {
+                    const retry = doc.createElement("button");
+                    retry.type="button";
+                    retry.textContent=label("retry")+" · "+failed.join(", ");
+                    retry.onclick=()=>this.element.querySelector('[name="lookup"]').focus();
+                    results.append(retry);
+                }
+            }
+            for (const {name, origin, uuid, rating} of filtered.slice(0, limit)) {
                 const button = doc.createElement("button");
                 button.type = "button";
                 button.dataset.action = "operate";
@@ -196,18 +234,30 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
                 }
                 results.append(button);
             }
-            if (!matches.length || pending) results.append(label(pending ? "searching" : "noResults"));
+            if (!pending && filtered.length>limit) {
+                const more=doc.createElement("button");
+                more.type="button";
+                more.textContent=label("more");
+                more.onclick=()=>{
+                    const index=limit;
+                    limit+=50;
+                    draw(false,failed);
+                    results.querySelectorAll("[data-uuid]")[index]?.focus();
+                };
+                results.append(more);
+            }
+            if (!filtered.length || pending) results.append(label(pending ? "searching" : "noResults"));
         };
         collect(game.actors.values());
         draw(true);
         await new Promise(resolve => setTimeout(resolve, 200));
         if (this.searchVersion !== version) return;
         const packs = [...game.packs.values()].filter(pack => pack.visible && pack.documentName === "Actor");
-        await Promise.allSettled(packs.map(async pack => {
+        const loaded = await Promise.allSettled(packs.map(async pack => {
             const index = await pack.getIndex({fields: ["system.details.cr"]});
             if (this.searchVersion === version) collect(index.values(), pack);
         }));
-        if (this.searchVersion === version) draw(false);
+        if (this.searchVersion === version) draw(false, packs.filter((_,i)=>loaded[i].status==="rejected").map(p=>p.title));
     }
 
     async load(uuid) {
@@ -249,6 +299,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         } else {
             if (actors.length !== 1 || !eligible(actors[0], false)) return warn("needNPC");
             this.source = actors[0];
+            this.edited = {};
             const index = ratings.indexOf(this.source.system.details.cr);
             this.suggest(ratings[index + 1] ?? ratings[index - 1]);
         }
@@ -256,10 +307,13 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     suggest(target) {
-        this.draft = {
-            ...suggestion(this.source, target),
-            name: ratedName(this.source.name, target, label("cr"))
-        };
+        const next = {...suggestion(this.source, target), name:ratedName(this.source.name, target, label("cr"))};
+        for (const key of Object.keys(this.edited)) {
+            const value = this.draft[key];
+            next[key] = key==="name" && /\((?:ПО|CR)\s*[\d/.,]+\)\s*$/iu.test(value)
+                ? ratedName(value,target,label("cr")) : value;
+        }
+        this.draft = next;
     }
 
     async change(input, render = true) {
@@ -268,7 +322,7 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         if (name === "edition") this.roster.edition = value;
         else if (name === "target") this.suggest(Number(value));
         else if (["hp", "ac", "damage"].includes(name)) {
-            if (input.checkValidity()) this.draft[name] = valueAsNumber;
+            if (input.checkValidity()) { this.draft[name] = valueAsNumber; this.edited[name] = true; }
         } else if (["level", "count", "minor"].includes(name)) {
             const {side, index} = input.closest("[data-side]").dataset;
             const row = this.roster[side][index];
@@ -295,7 +349,11 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         if (op === "create") return this.create();
         if (op === "manual") this.roster.party.push({level: 1, count: 1});
-        else if (op === "reset") this.suggest(this.draft.target);
+        else if (op === "reset") {
+            if (target.dataset.field) delete this.edited[target.dataset.field];
+            else this.edited = {};
+            this.suggest(this.draft.target);
+        }
         else if (op === "clear") this.roster.enemies = [];
         else {
             const {side, index} = target.closest("[data-side]").dataset;
@@ -318,7 +376,12 @@ class ActorTool extends HandlebarsApplicationMixin(ApplicationV2) {
             let created;
             if (this.roster) {
                 if (!this.roster.enemies.length) return warn("invalid");
-                created = await this.roster.create();
+                const count = this.roster.enemies.filter(row=>row.actor.isToken).length;
+                if (count && !await foundry.applications.api.DialogV2.confirm({
+                    window:{title:label("createEncounter")},content:"<p>"+format("copyTokens",{count})+"</p>",
+                    modal:true,rejectClose:false
+                })) return;
+                created = await this.roster.create({copyTokens: Boolean(count)});
                 if (!created) return warn("stale");
             } else {
                 const {data} = scaledCopy(this.source, this.draft);

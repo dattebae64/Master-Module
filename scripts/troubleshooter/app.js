@@ -1,3 +1,4 @@
+import {activationReasons} from "../module-availability.js";
 import {onComponentSetup} from "../module-selector.js";
 import {Constants as C, ROOT, localize} from "../requests/constants.js";
 import {placeSettingsWindow} from "../window-position.js";
@@ -38,6 +39,16 @@ async function loadCprTranslation(collection) {
     }
 }
 
+function diagnostics() {
+    const Module = foundry.packages?.Module;
+    if (!Module?.testDependencyCompatibility || !globalThis.CONST?.PACKAGE_AVAILABILITY_CODES) return [];
+    const state = {modules:game.modules, system:game.system, version:game.version,
+        availability:CONST.PACKAGE_AVAILABILITY_CODES,
+        compatible:(limits,dependency)=>Module.testDependencyCompatibility(limits,dependency)};
+    return [...game.modules.values()].filter(m=>!m.active).flatMap(m=>
+        activationReasons(m,state).map(({key,...values})=>game.i18n.format(C.ID+".whyNotWorking."+key,values)));
+}
+
 export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
         id: "master-module-troubleshooter",
@@ -70,7 +81,7 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         this.actorUuid ??= actors.find(choice => choice.preferred)?.uuid ?? "";
         const preview = this.preview?.actorUuid === this.actorUuid ? this.preview : undefined;
         return {
-            legacy, cprOutdated: Boolean(cprVersion()) && !supportsCpr(cprVersion()), catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
+            diagnostics:this.sceneId || this.sheetActor ? [] : diagnostics(), legacy, cprOutdated: Boolean(cprVersion()) && !supportsCpr(cprVersion()), catActive: game.modules.get("cat")?.active, canLookup: Boolean(catLookup()),
             actors: actors.map(actor => ({...actor, selected: this.actorUuid === actor.uuid})),
             sceneMode: Boolean(this.sceneId), sceneName: scene?.name,
             canScan: legacy && (this.sceneId ? Boolean(scene) : actors.some(actor => actor.uuid === this.actorUuid)),
@@ -88,6 +99,12 @@ export class TroubleshooterApp extends HandlebarsApplicationMixin(ApplicationV2)
         super._onRender(context, options);
         placeSettingsWindow(this);
         const root = this.element;
+        root.querySelector(".cat-filter")?.addEventListener("input",event=>{
+            const query = event.target.value.toLowerCase().trim();
+            for (const option of root.querySelectorAll('[name="actor"] option')) {
+                option.hidden = Boolean(option.value && !option.textContent.toLowerCase().includes(query));
+            }
+        });
         root.querySelector('[name="actor"]')?.addEventListener("change", event => {
             if (this.busy) return;
             this.actorUuid = event.target.value;

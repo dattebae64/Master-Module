@@ -1,4 +1,5 @@
 <div class="image-helper">
+    {{#if showImage}}<div class="ar-preview"><img src="{{imagePath}}" alt=""><strong>{{name}}</strong></div>{{/if}}
     <p class="ih-status" role="status" {{#unless missingImage}}hidden{{/unless}}>
         <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
         {{localize "master-module.imageHelper.imageDoesntExistTooltip"}}
@@ -16,7 +17,6 @@
         <span>{{actorLabel}}</span>
         <div class="ih-actor">
             {{#if hasActor}}
-                {{#if showImage}}<img src="{{imagePath}}" alt="">{{/if}}
                 <span>{{name}}</span>
             {{else}}
                 <span>{{localize "master-module.imageHelper.actorDropArea"}}</span>

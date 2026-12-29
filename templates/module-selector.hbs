@@ -4,7 +4,7 @@
         {{#each components}}
             <label class="checkbox">
                 <input type="checkbox" name="{{key}}" {{#if enabled}}checked{{/if}}>
-                {{label}}
+                {{label}}<small class="ms-state" data-status="{{status}}">{{status}}</small>
             </label>
         {{/each}}
     </div>

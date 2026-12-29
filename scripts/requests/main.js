@@ -30,7 +30,8 @@ function requestElement(item, mode) {
     const element = document.createElement(editable ? "button" : "div");
     element.className = `ar-request ar-request-container-${mode} ar-level-${item.level}`;
     const priority = localize(`buttons.${LEVELS[item.level]}RequestTooltip`);
-    const label = `${item.name} · ${priority}`;
+    const action = localize(game.user.isGM ? "buttons.accept" : "buttons.withdraw");
+    const label = [item.name, priority, editable && action].filter(Boolean).join(" · ");
     element.title = label;
     element.dataset.requestId = item.id;
     if (editable) {
@@ -55,6 +56,14 @@ function requestElement(item, mode) {
     icon.src = `${ROOT}/assets/request${item.level}.webp`;
     icon.alt = "";
     element.append(image, icon);
+    if (game.user.isGM) {
+        const container = document.createElement("div");
+        container.className = "ar-entry";
+        const dismiss = iconButton("ar-dismiss", "fa-solid fa-xmark",
+            localize("buttons.dismiss")+" · "+item.name, ()=>deleteRequest(item.id).catch(report));
+        container.append(element,dismiss);
+        return container;
+    }
     return element;
 }
 

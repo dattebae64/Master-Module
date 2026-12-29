@@ -5,8 +5,6 @@ import "./settings-menus.js";
 import "./world-settings/app.js";
 import "./master-macros/app.js";
 import "./weather-report/app.js";
-import "./calendaria-helper.js";
-import "./calendaria-presets.js";
 import "./dungeon-mule/app.js";
 import "./planar-portals/app.js";
 import "./planar-effects/app.js";

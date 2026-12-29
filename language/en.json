@@ -168,42 +168,6 @@
             "allWarning": "Apply all changes ({count}), including unchecked settings ({extra})?",
             "search": "Find a setting or module"
         },
-        "calendariaHelper": {
-            "title": "Calendaria+",
-            "hint": "Game profiles, forecasts and zones for the active calendar.",
-            "quick": {
-                "task": "What do you want to set up? Review changes before applying.",
-                "table": "At the table",
-                "tableHint": "Show season, cycles and weather on the HUD and calendar. Leave time alone.",
-                "journey": "Overland travel",
-                "journeyHint": "One weather per day. Seven-day forecast and chronicle.",
-                "campaign": "Hour by hour",
-                "campaignHint": "Intraday changes and a 30-day forecast for every zone.",
-                "atmosphere": "Light and sound",
-                "atmosphereHint": "Sync lighting and enable weather audio subject to scene overrides.",
-                "manual": "Manual weather",
-                "manualHint": "Disable generation and intraday weather. Leave lighting and audio alone.",
-                "zones": "Weather zones",
-                "explain": "Calendaria forecasts every zone. Share a zone across nearby scenes. Counts include scenes inheriting the default zone.",
-                "add": "Create one zone",
-                "assign": "Assign to scene",
-                "assigned": "Scene zone updated.",
-                "created": "Zone created. Choose it for the desired scene.",
-                "failed": "Check Calendaria, the calendar and the selected scene.",
-                "same": "Settings already match.",
-                "done": "Settings applied.",
-                "edit": "Calendar editor",
-                "settings": "Settings and export",
-                "import": "Import",
-                "forecast": "Forecast days",
-                "periods": "Intraday"
-            },
-            "inherit": "Use calendar zone",
-            "matched": "Match",
-            "changes": "Changes",
-            "unavailable": "Unavailable",
-            "incompatible": "Calendaria does not support this profile’s settings."
-        },
         "masterDice": {
             "title": "Master Dice",
             "open": "Choose dice",
@@ -285,6 +249,7 @@
         "requestsTimeout": "No GM acknowledgement within 15 seconds. Check the queue before retrying.",
         "requestsSubmitted": "Request operation sent to the active GM. Check the queue for the result.",
         "weatherReport": {
+            "effectsFailed": "Weather effects failed. Check Calendaria and GM permissions.",
             "settingsHint": "Set the region and audio. Open the scene forecast.",
             "openForecast": "Open forecast",
             "legacyGuide": {
@@ -971,7 +936,6 @@
             "on": "Enabled",
             "off": "Disabled",
             "calendar": "Calendaria manages weather",
-            "needCalendar": "Requires Calendaria",
             "needDice": "Requires Dice So Nice 7+",
             "needSystem": "Requires D&D 5e",
             "noSequencer": "Sound only without Sequencer"

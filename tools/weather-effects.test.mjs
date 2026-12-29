@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {exposureSave} from "../scripts/planar-effects/weather-rules.js";
+import {exposureSave, risks} from "../scripts/planar-effects/weather-rules.js";
 
 test("Exposure takes equipment, edition, protection and rising heat DC into account", () => {
     const actor = {system:{traits:{}},items:[{system:{equipped:true,type:{value:"heavy"}}}]};
@@ -103,4 +103,10 @@ test("Weather hooks are passive by default, respect GM approvals, scene exposure
     values.weatherMode_cold = "reference";
     await tick(3);
     assert.equal(rolls,4);
+});
+
+test("Weather Effects flags strong wind, heavy rain and extreme exposure", () => {
+    assert.deepEqual(risks({temperature:-18,wind:{speed:3},precipitation:{intensity:1}}),["wind","precipitation","cold"]);
+    assert.deepEqual(risks({temperature:38}),["heat"]);
+    assert.deepEqual(risks({temperature:10,wind:{speed:2}}),[]);
 });

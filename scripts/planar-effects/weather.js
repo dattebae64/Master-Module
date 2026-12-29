@@ -1,5 +1,4 @@
 import {Constants as C, localize} from "../requests/constants.js";
-import {zoneInfo} from "../calendaria-zones.js";
 import {hazards, risks, hazardForRoll, applies, exposureSave} from "./weather-rules.js";
 import {caption as text, ruleRevision, weatherMode as mode} from "./policy.js";
 import {rulesChanged, viewedScene} from "./state.js";
@@ -15,14 +14,15 @@ const escape = s => foundry.utils.escapeHTML(String(s));
 const primary = () => game.user.isGM && game.user.isActiveGM;
 const fail = error => {
     console.error("Master Effects | Weather", error);
-    ui.notifications.error(localize("calendariaHelper.quick.failed"));
+    ui.notifications.error(localize("weatherReport.effectsFailed"));
 };
 
 function report(scene = game.scenes.active) {
     const api = globalThis.CALENDARIA?.api;
     if (!scene || !api || !enabled()) return;
-    const zone = zoneInfo(scene).active;
-    const weather = zone && api.getCurrentWeather(zone);
+    const zone = scene.getFlag("calendaria","climateZoneOverride") || api.getActiveZone?.()?.id;
+    if (!zone || zone==="none" || !api.getCalendarZones?.().some(z=>z.id===zone)) return;
+    const weather = api.getCurrentWeather(zone);
     if (!weather) return;
     const edition = game.settings.get("dnd5e","rulesVersion") === "legacy" ? "2014" : "2024";
     const name = [game.i18n.localize(weather.label ?? weather.id),

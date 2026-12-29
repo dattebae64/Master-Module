@@ -1,6 +1,6 @@
 import {accepts} from "./targets.js";
 import {layers, borders, laws} from "./layer-data.js";
-import {label, planarSettings, canEditScene, viewedScene} from "./state.js";
+import {label, activeSettings, canEditScene, viewedScene} from "./state.js";
 
 const light = ["day", "twilight", "night"];
 const gravity = ["floor", "wall", "face", "shard", "void"];
@@ -76,7 +76,7 @@ export function layerDarkness(state) {
 
 export async function rollLayer(key) {
     const scene = viewedScene();
-    if (!canEditScene(scene) || !manual.has(key) || !layerEnabled(planarSettings(scene), key)) return;
+    if (!canEditScene(scene) || !manual.has(key) || !layerEnabled(activeSettings(scene), key)) return;
     const actors = new Map();
     for (const token of canvas.tokens.controlled) {
         if (token.actor && accepts(scene, token.actor)) actors.set(token.actor.uuid, token.actor);

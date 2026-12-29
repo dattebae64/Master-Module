@@ -1,3 +1,4 @@
+import {policy, policyKey, permitted, planeControl} from "./policy.js";
 import {Constants as C, localize} from "../requests/constants.js";
 import {arcadiaLightingMode, arcadiaRealClock} from "./arcadia-clock.js";
 
@@ -15,8 +16,13 @@ export function viewedScene() {
     return globalThis.canvas?.scene ?? game.scenes?.viewed;
 }
 
-export function sceneEffects(scene = viewedScene()) {
+export function activeSettings(scene = viewedScene()) {
     const state = planarSettings(scene);
+    return permitted(state) ? state : {modernRules:false, physicalRules:false, resetId:state.resetId, visitId:state.visitId};
+}
+
+export function sceneEffects(scene = viewedScene()) {
+    const state = activeSettings(scene);
     if (state.modernRules !== false) return state;
     // Keep the selected destination and settings stored while suspending 5e triggers.
     return {modernRules: false, resetId: state.resetId, visitId: state.visitId, celestiaOff: true};
@@ -33,7 +39,13 @@ export function worldScope() {
     return globalThis.game?.settings?.get?.(C.ID, scopeKey) === "world";
 }
 
-export function rollMode(plane) {
+export function rollMode(plane, scene = viewedScene()) {
+    const settings = policy();
+    if (settings.base) {
+        const mode = planeControl({...planarSettings(scene), outerPlane:plane === "general" ? planarSettings(scene).outerPlane : plane}, settings);
+        return (plane === "general" && ["auto","confirm"].includes(settings.dissonance)
+            ? settings.dissonance : mode) === "auto" ? "automatic" : "manual";
+    }
     return game.settings?.get?.(C.ID, rollsKey)?.[plane] === "automatic" ? "automatic" : "manual";
 }
 
@@ -51,7 +63,7 @@ export function setSceneEffects(scene, changes, extra = {}) {
 }
 
 export function registerPlanarSettings() {
-    for (const [key, type, value] of [[scopeKey, String, "scene"], [worldRulesKey, Object, {}], [rollsKey, Object, {}]]) {
+    for (const [key, type, value] of [[policyKey, Object, {}], [scopeKey, String, "scene"], [worldRulesKey, Object, {}], [rollsKey, Object, {}]]) {
         game.settings.register(C.ID, key, {
             scope: "world", config: false, type, default: value, onChange: () => Hooks.callAll(rulesChanged, key)
         });
@@ -88,6 +100,7 @@ export async function activatePlane(scene, plane, targets = {}) {
     if (plane && plane === state.outerPlane) return;
     await setSceneEffects(scene, {
         ...planeMode(plane, state),
+        managed: true, approval: "",
         ...targets,
         visitId: globalThis.foundry?.utils?.randomID?.() ?? crypto.randomUUID(),
         arboreaStarted: plane === "arborea" ? game.time.worldTime : null

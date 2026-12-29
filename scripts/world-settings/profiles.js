@@ -9,7 +9,7 @@ const excluded = new Set([
     "core.moduleConfiguration", `core.${compendiumSetting}`, "core.time", "core.worldTime",
     "master-module.queue", "master-module.requestMigrationworld", "master-module.requestMigrationclient",
     // These are live state and recovery data. Scope and roll-mode preferences are portable.
-    "master-module.feywildTime", "master-module.planarEffectsWorldRules",
+    "master-module.effectsHistory", "master-module.feywildTime", "master-module.planarEffectsWorldRules",
     "master-module.planarEffectsRestBefore", "master-module.planarEffectsReset", "master-module.dungeonMuleDecisions",
     "master-module.masterCalendarData", "master-module.calendariaHelperProgress",
     "advanced-requests.queue"

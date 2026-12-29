@@ -1,0 +1,18 @@
+<div class="pe-content">
+    <div class="me-page">
+        <p>{{localize "master-module.effects.help"}}</p>
+        {{#if legacy}}<p class="pe-notice">{{localize "master-module.effects.migration"}}</p>{{/if}}
+        {{#each groups}}
+            {{#if fold}}<details><summary>{{fold}}</summary>{{/if}}
+            {{#each rows}}
+            <label class="me-entry">
+                <span>{{label}}{{#if hint}}<br><small>{{hint}}</small>{{/if}}</span>
+                <select name="{{key}}">{{#each choices}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+            </label>
+            {{/each}}
+            {{#if fold}}</details>{{/if}}
+        {{/each}}
+        {{#if weather}}<label class="pe-checkbox"><input type="checkbox" name="weatherAlerts" {{#if alerts}}checked{{/if}}>{{localize "master-module.effects.alerts"}}</label>{{/if}}
+    </div>
+    <footer class="pe-footer"><button type="submit"><i class="fa-solid fa-floppy-disk"></i>{{localize "Save"}}</button></footer>
+</div>

@@ -2,7 +2,7 @@ import {affected} from "./targets.js";
 import {traits} from "./traits.js";
 import {layerEnabled, layerGravity, layerOptions} from "./layers.js";
 import {profiles} from "./profiles.js";
-import {canEditScene, label, planarSettings, viewedScene} from "./state.js";
+import {canEditScene, label, activeSettings, viewedScene} from "./state.js";
 
 const text = key => label("atlas." + key);
 export const gravities = ["default", "off", "3e", "3.5", "5e14", "normal", "heavy", "light", "none", "subjective"];
@@ -47,7 +47,7 @@ export function applyTraits(config, _dialog, message) {
     const speaker = message?.data?.speaker;
     const scene = actor.token?.parent ?? (speaker?.scene ? game.scenes.get(speaker.scene) : viewedScene());
     if (!scene?.tokens?.some(token => token.actor?.uuid === actor.uuid)) return;
-    const state = planarSettings(scene);
+    const state = activeSettings(scene);
     if (state.physicalRules === false || !affected(state, actor)) return;
     const profile = profiles[state.outerPlane];
     if (!profile) return;
@@ -182,7 +182,7 @@ async function tableRoll(key, speaker) {
 
 export async function rollTrait(root, button) {
     const scene = viewedScene();
-    const state = planarSettings(scene);
+    const state = activeSettings(scene);
     const id = button.dataset.profile;
     const action = button.dataset.trait;
     if (!canEditScene(scene) || state.outerPlane !== id || !profiles[id]) return;
@@ -198,7 +198,7 @@ export async function rollTrait(root, button) {
     if (!actors.size) return ui.notifications.warn(text("select"));
     const number = name => root.querySelector('[name="' + name + '"]')?.valueAsNumber;
     for (const actor of actors.values()) {
-        const current = planarSettings(scene);
+        const current = activeSettings(scene);
         if (!canEditScene(scene) || viewedScene()?.id !== scene.id || current.outerPlane !== id
             || current.physicalRules !== state.physicalRules || current.classicRules !== state.classicRules) return;
         if (!affected(current, actor)) continue;

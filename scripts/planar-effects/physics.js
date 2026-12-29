@@ -1,6 +1,6 @@
 import {Constants as C} from "../requests/constants.js";
 import {layerEnabled} from "./layers.js";
-import {planarSettings, rulesChanged, viewedScene} from "./state.js";
+import {activeSettings, rulesChanged, viewedScene} from "./state.js";
 import {effectState, planarEffect} from "./outer-effects.js";
 
 // Work on prepared values only. Keep other modules' adjustments and never write item sources.
@@ -51,7 +51,7 @@ export function registerPhysics() {
     });
     for (const kind of ["Token", "AmbientLight"]) {
         wrap(kind, "objectClass", "_getLightSourceData", function(wrapped, ...args) {
-            return lightData(wrapped(...args), planarSettings(this.document.parent));
+            return lightData(wrapped(...args), activeSettings(this.document.parent));
         });
     }
     const refresh = () => {

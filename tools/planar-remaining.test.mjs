@@ -442,7 +442,7 @@ test("selecting Ysgard and resting changes only the duration for actors in that 
     game.user = {isGM: true};
     game.system = {id: "dnd5e"};
     game.scenes = {active: other};
-    game.settings = {get: () => "scene", set: () => assert.fail("scene selection must not write D&D settings")};
+    game.settings = {get: (_,key) => key==="masterEffectsPolicy" ? {base:"auto"} : "scene", set: () => assert.fail("scene selection must not write D&D settings")};
     globalThis.foundry = {documents: {modifyBatch() {}}};
     globalThis.CONFIG = {DND5E: {requests: {}, restTypes: {long: {duration: {epic: 3600}}}}, ActiveEffect: {}};
     globalThis.Hooks = {once() {}, on: (name, callback) => hooks.set(name, callback)};

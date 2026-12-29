@@ -1,6 +1,6 @@
 import {Constants as C} from "../requests/constants.js";
 import {layerDarkness} from "../planar-effects/layers.js";
-import {flag as planarFlag, planarSettings, rulesChanged} from "../planar-effects/state.js";
+import {flag as planarFlag, activeSettings, rulesChanged} from "../planar-effects/state.js";
 import {daylight, worldRegion} from "./daylight.js";
 import {calendarSeason} from "./weather.js";
 
@@ -64,7 +64,7 @@ export function darknessAt({minute, sunrise, sunset, length}, {day, night, twili
 export function lightingBlock(scene) {
     if (scene.environment?.darknessLock) return "locked";
     if (game.settings.get(C.ID, "components")?.planarEffects !== false) {
-        const state = planarSettings(scene);
+        const state = activeSettings(scene);
         if ((state.outerPlane === "arcadia" && state.modernRules !== false)
             || layerDarkness(state) !== undefined) return "planar";
     }

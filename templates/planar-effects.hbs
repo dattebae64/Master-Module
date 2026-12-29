@@ -1,21 +1,108 @@
 {{#if isGM}}
 <section class="pe-content">
+{{#if dnd5e}}
     <header class="pe-top">
-        {{#if dnd5e}}
-        <div class="pe-editions" role="group" aria-label="{{localize 'master-module.planarEffects.layout.browse'}}">
-            {{#if weatherAvailable}}<button type="button" data-action="weatherEffects"><i class="fa-solid fa-cloud-sun"></i> Weather Effects</button>{{/if}}
-            <button type="button" data-action="sceneRules" aria-pressed="{{home}}">
-                <i class="fa-solid fa-house" aria-hidden="true"></i> {{localize "master-module.planarEffects.atlas.home"}}
-            </button>
-            <button type="button" data-action="browsePlane" data-plane="{{catalogPlane}}" aria-pressed="{{#if home}}false{{else}}true{{/if}}">
-                <i class="fa-solid fa-book-open" aria-hidden="true"></i> {{localize "master-module.planarEffects.atlas.catalog"}}
-            </button>
+        <div class="pe-scene-name"><i class="fa-solid fa-map-location-dot"></i>
+            {{#if sceneName}}{{sceneName}} · <small>{{#if active}}{{localize "master-module.effects.active"}}{{else}}{{localize "master-module.effects.viewing"}}{{/if}}</small>{{else}}{{localize "master-module.planarEffects.noScene"}}{{/if}}
         </div>
-        {{/if}}
-        <div class="pe-scene-name"><i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>
-            {{#if sceneName}}{{sceneName}}{{else}}{{localize "master-module.planarEffects.noScene"}}{{/if}}
-        </div>
+        <button type="button" data-action="preferences"><i class="fa-solid fa-sliders"></i>{{localize "master-module.effects.preferences"}}</button>
     </header>
+    <nav class="me-tabs">
+        {{#each tabs}}<button type="button" data-action="page" data-page="{{key}}" aria-pressed="{{selected}}"><i class="fa-solid fa-{{icon}}"></i>{{title}}</button>{{/each}}
+    </nav>
+{{/if}}
+{{#unless planePage}}
+<div class="me-page">
+    {{#if overview}}
+        <div class="me-cards">
+            <button type="button" class="me-card" data-action="page" data-page="planes">
+                {{#if planeArt}}<img src="{{planeArt}}" alt="">{{else}}<i class="fa-solid fa-compass"></i>{{/if}}
+                <span><small>Planar Effects · {{modeName}}</small><strong>{{planeName}}</strong>
+                {{#if running}}{{localize "master-module.effects.running"}} · {{recipients.count}}{{else}}{{localize "master-module.effects.configure"}}{{/if}}</span>
+            </button>
+            {{#if weather}}
+            <button type="button" class="me-card me-sky" data-action="page" data-page="weather">
+                <i class="fa-solid fa-cloud-sun"></i><span><small>Weather Effects · Calendaria</small>
+                <strong>{{weather.name}}</strong>{{localize "master-module.effects.exposed"}} · {{weather.count}}</span>
+            </button>
+            {{/if}}
+        </div>
+        {{#if opposed}}<div class="me-entry">
+            <span>{{localize "master-module.planarEffects.outer.dissonance"}} · {{opposed}}</span>
+            <button type="button" data-action="page" data-page="planes">{{localize "master-module.effects.planes"}}</button>
+        </div>{{/if}}
+    {{/if}}
+    {{#if weatherPage}}
+        <h2>{{weather.name}}</h2>
+        {{#if weather.edition}}<small>D&D {{weather.edition}} · {{localize "master-module.effects.advice"}}</small>{{/if}}
+    {{/if}}
+    {{#unless participants}}{{#unless log}}
+        {{#if weather}}
+            {{#unless active}}<p class="pe-notice">{{localize "master-module.effects.preview"}}</p>{{/unless}}
+            {{#each weather.risks}}
+                <div class="me-entry"><span><i class="fa-solid fa-triangle-exclamation"></i> {{title}}
+                {{#if pending}}<small> · {{localize "master-module.effects.pending"}}</small>{{/if}}</span>
+                <strong>{{mode}}</strong></div>
+                {{#if @root.weatherPage}}<p>{{description}}</p>{{/if}}
+            {{else}}{{#if weather.edition}}<p>{{localize "master-module.effects.safe"}}</p>{{/if}}{{/each}}
+        {{/if}}
+        {{#if weatherPage}}<p>{{localize "master-module.effects.scope"}}</p>{{/if}}
+        <div class="me-entry">
+            <button type="button" data-action="page" data-page="actors"><i class="fa-solid fa-users"></i>{{localize "master-module.effects.actors"}} · {{recipients.count}} / {{recipients.list.length}}</button>
+            <div class="me-faces">{{#each included}}{{#if image}}<img src="{{image}}" loading="lazy" alt="{{name}}" title="{{name}}">{{/if}}{{/each}}</div>
+        </div>
+    {{/unless}}{{/unless}}
+    {{#if participants}}
+        <div class="pe-actions">
+            <strong>Planar Effects · {{recipients.mode}}</strong>
+            {{#each targetButtons}}<button type="button" data-action="recipients" data-choice="{{id}}" {{#unless @root.canEditScene}}disabled{{/unless}}>{{name}}</button>{{/each}}
+        </div>
+        <small>{{localize "master-module.planarEffects.targets.hint"}}</small>
+        {{#if weather}}<p>{{localize "master-module.effects.rosterHint"}}</p>
+            {{#unless active}}<p class="pe-notice">{{localize "master-module.effects.preview"}}</p>{{/unless}}
+        {{/if}}
+    {{/if}}
+    {{#unless overview}}{{#unless log}}
+    <div data-exposure="{{sceneId}}" data-stamp="{{weather.stamp}}" data-snapshot="{{weather.snapshot}}">
+        {{#each recipients.list}}
+        <div class="me-person" data-creature="{{uuid}}">
+            <button type="button" data-action="recipients" data-choice="toggle" data-uuid="{{uuid}}" aria-pressed="{{included}}" {{#unless @root.canEditScene}}disabled{{/unless}}>
+                {{#if image}}<img src="{{image}}" loading="lazy" alt="">{{/if}}
+                <span>{{name}}<br><small>Planar Effects {{#if included}}✓{{else}}—{{/if}}</small></span>
+            </button>
+            {{#each conditions}}<label><input type="checkbox" data-condition="{{field}}" {{#if checked}}checked{{/if}}> {{label}}</label>{{/each}}
+        </div>
+        {{else}}<p>{{localize "master-module.planarEffects.targets.noTokens"}}</p>{{/each}}
+    </div>
+    {{#if weather}}
+    <div class="pe-actions">
+        <button type="button" data-action="exposure" data-op="copy">{{localize "master-module.effects.copy"}}</button>
+        <button type="button" data-action="exposure" data-op="clear">{{localize "master-module.effects.clear"}}</button>
+        {{#if weather.needsApproval}}<button type="button" data-action="exposure" data-op="approve">{{localize "master-module.effects.approve"}}</button>{{/if}}
+    </div>
+    {{/if}}
+    {{/unless}}{{/unless}}
+    {{#unless participants}}{{#unless weatherPage}}
+        <div class="me-entry"><h3>{{localize "master-module.effects.present"}} · {{applied.length}}</h3>
+            {{#if overview}}<button type="button" data-action="page" data-page="effects">{{localize "master-module.effects.history"}}</button>{{/if}}
+        </div>
+        {{#each applied}}<div class="me-entry"><span>{{who}} · {{name}}</span><small>{{source}} {{remaining}}</small></div>
+        {{else}}<small>{{localize "master-module.effects.none"}}</small>{{/each}}
+    {{/unless}}{{/unless}}
+    {{#if log}}
+        <h3>{{localize "master-module.effects.history"}}</h3>
+        <small>{{localize "master-module.effects.historyHint"}}</small>
+        {{#each history}}<div class="me-entry">
+            <span><small>{{date}} · {{action}}</small><br>{{who}} · {{name}}{{#if level}} · {{level}}{{/if}}</span>
+            {{#if undo}}<button type="button" data-action="undoWeather" data-id="{{id}}">{{localize "master-module.effects.undo"}}</button>{{/if}}
+        </div>{{/each}}
+        <footer class="pe-footer">
+            {{#if outerPlanes}}<button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>{{localize "master-module.planarEffects.outer.dispel"}}</button>{{/if}}
+            <button type="button" data-action="resetPlanar">{{localize "master-module.planarEffects.outer.planarReset"}}</button>
+        </footer>
+    {{/if}}
+</div>
+{{else}}
     <div class="pe-workspace">
         {{#if home}}
         <aside class="pe-sidebar">
@@ -57,29 +144,13 @@
                 <label><input type="checkbox" name="showLaws" data-edition="showLaws" {{#if showLaws}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}> {{localize "master-module.planarEffects.atlas.public"}}</label>
                 {{#unless classic}}{{#unless modern}}<small>{{localize "master-module.planarEffects.atlas.bothOff"}}</small>{{/unless}}{{/unless}}
             </section>
-            <details class="pe-targets">
-                <summary>{{localize "master-module.planarEffects.targets.heading"}}
-                    <span aria-live="polite">{{recipients.count}} / {{recipients.list.length}}</span>
-                </summary>
-                <small>{{recipients.mode}}</small>
-                <div class="pe-batch">
-                    {{#each targetButtons}}
-                        <button type="button" data-action="recipients" data-choice="{{id}}" {{#unless @root.canEditScene}}disabled{{/unless}}>{{name}}</button>
-                    {{/each}}
-                </div>
-                <div class="pe-roster">
-                    {{#each recipients.list}}
-                        <button type="button" data-action="recipients" data-choice="toggle" data-uuid="{{uuid}}"
-                                aria-pressed="{{included}}" {{#unless @root.canEditScene}}disabled{{/unless}}>
-                            {{#if image}}<img src="{{image}}" loading="lazy" alt="">{{/if}}
-                            <span>{{name}}</span>
-                        </button>
-                    {{else}}
-                        <small>{{localize "master-module.planarEffects.targets.noTokens"}}</small>
-                    {{/each}}
-                </div>
-                <small>{{localize "master-module.planarEffects.targets.hint"}}</small>
-            </details>
+            <section>
+                <button type="button" data-action="page" data-page="actors">{{localize "master-module.effects.actors"}} · {{recipients.count}} / {{recipients.list.length}}</button>
+                <p>{{modeName}}</p>
+                {{#if waiting}}<button type="button" data-action="approvePlane" {{#unless canEditScene}}disabled{{/unless}}>
+                    {{#if running}}{{localize "master-module.effects.pause"}}{{else}}{{localize "master-module.effects.enable"}}{{/if}}
+                </button>{{/if}}
+            </section>
         </aside>
         {{else}}
         <nav class="pe-navigation" aria-label="{{localize 'master-module.planarEffects.layout.browse'}}">
@@ -121,7 +192,7 @@
                 </div>
                 <div>
                     {{#if atlas}}<small>{{#if pane.onScene}}{{localize "master-module.planarEffects.targets.active"}}{{else}}{{localize "master-module.planarEffects.targets.preview"}}{{/if}}</small>{{/if}}
-                    <h2 id="pe-plane-heading" tabindex="-1">{{pane.name}}</h2>
+                    <h2 id="pe-plane-heading" tabindex="-1">{{#if pane}}{{pane.name}}{{else}}{{planeName}}{{/if}}</h2>
                     {{#if atlas}}<p>{{atlas.description}}</p>{{/if}}
                 </div>
                 {{#if pane.canActivate}}
@@ -183,22 +254,15 @@
                     <p>{{localize "master-module.planarEffects.targets.choose"}}</p>
                 </div>
             {{/if}}
+            {{#if home}}{{#unless operating}}{{#if hasPlane}}
+                <p class="pe-notice">{{localize "master-module.effects.paused"}}</p>
+            {{/if}}{{/unless}}{{/if}}
             {{#if operating}}
                 {{#if modern}}
                 {{#if pane.hasDetails}}
-                {{#if outerPlanes}}
-                    <label class="pe-field">
-                        <span>{{localize "master-module.planarEffects.scope.rollMode"}}</span>
-                        <select name="planarRollMode">
-                            <option value="manual">{{localize "master-module.planarEffects.scope.manual"}}</option>
-                            <option value="automatic" {{#if pane.automaticRolls}}selected{{/if}}>{{localize "master-module.planarEffects.scope.automatic"}}</option>
-                        </select>
-                    </label>
-                {{/if}}
                 {{#if pane.rules}}
                     <section class="pe-section">
                         <h3>{{localize "master-module.planarEffects.layout.activeRules"}}</h3>
-                        {{#if pane.topic}}<h4>{{pane.topic}}</h4>{{/if}}
                         {{#if pane.hint}}<p>{{pane.hint}}</p>{{/if}}
                         {{#if pane.actions.length}}
                             <div class="pe-actions">
@@ -357,21 +421,15 @@
                 {{/unless}}
                 {{/if}}
                 {{/if}}
-                {{#if showDissonance}}
+                {{#if dissonancePlane}}
                     <section class="pe-section">
                         <label class="pe-checkbox">
-                            <input type="checkbox" name="dissonanceRules" data-edition="dissonanceRules" {{#if dissonanceEnabled}}checked{{/if}} {{#unless canEditScene}}disabled{{/unless}}>
+                            <input type="checkbox" name="dissonanceRules" data-edition="dissonanceRules" {{#unless disControl}}<small>{{localize "master-module.effects.reference"}}</small>{{/unless}}{{#if disControl}}{{#if dissonanceEnabled}}checked{{/if}}{{else}}disabled{{/if}} {{#unless canEditScene}}disabled{{/unless}}>
                             {{localize "master-module.planarEffects.outer.dissonance"}}
                         </label>
-                        <div class="pe-actions">
+                        {{#unless disControl}}<small>{{localize "master-module.effects.reference"}}</small>{{/unless}}{{#if disControl}}{{#if dissonanceEnabled}}
                             <button type="button" data-action="dissonance" {{#unless canEditScene}}disabled{{/unless}}>{{localize "master-module.planarEffects.outer.checkDissonance"}}</button>
-                            <label>{{localize "master-module.planarEffects.scope.rollMode"}}
-                                <select name="generalRollMode">
-                                    <option value="manual">{{localize "master-module.planarEffects.scope.manual"}}</option>
-                                    <option value="automatic" {{#if generalAutomatic}}selected{{/if}}>{{localize "master-module.planarEffects.scope.automatic"}}</option>
-                                </select>
-                            </label>
-                        </div>
+                        {{/if}}{{/if}}
                         <p>{{localize "master-module.planarEffects.outer.dissonanceHint"}}</p>
                     </section>
                 {{/if}}
@@ -425,7 +483,7 @@
                     </section>
                 {{/if}}
             {{/if}}
-            {{#if operating}}
+            {{#if home}}
             {{#if layer.rules.length}}
                 <section class="pe-section">
                     <div class="pe-layer-list">
@@ -437,7 +495,7 @@
                                     {{#unless reference}}<input type="checkbox" data-layer-effect="{{key}}" {{#if enabled}}checked{{/if}} {{#if disabled}}disabled{{/if}}>{{/unless}}
                                     {{title}} <small>{{edition}}</small>
                                 </label>
-                                {{#if roll}}<button type="button" data-action="layerRoll" data-key="{{key}}">{{localize "master-module.planarEffects.atlas.rollLayer"}}</button>{{/if}}
+                                {{#if @root.operating}}{{#if roll}}<button type="button" data-action="layerRoll" data-key="{{key}}">{{localize "master-module.planarEffects.atlas.rollLayer"}}</button>{{/if}}{{/if}}
                                 <details><summary>{{localize "master-module.planarEffects.atlas.reference"}}</summary><p>{{text}}</p></details>
                             </div>
                         {{/each}}
@@ -446,6 +504,11 @@
             {{/if}}
             {{/if}}
             <div class="pe-guides">
+                {{#unless operating}}{{#if dissonancePlane}}
+                    <details><summary>{{localize "master-module.planarEffects.outer.dissonance"}}</summary>
+                        <p>{{localize "master-module.planarEffects.outer.dissonanceHint"}}</p>
+                    </details>
+                {{/if}}{{/unless}}
                 {{#if pane.hasDetails}}
                     <details class="pe-rule-details" {{#if pane.detailsOpen}}open{{/if}}>
                         <summary>{{localize "master-module.planarEffects.layout.ruleDetails"}}</summary>
@@ -481,7 +544,7 @@
             </div>
         </section>
     </div>
-    {{#if operating}}
+    {{#unless dnd5e}}
         <footer class="pe-footer">
             {{#if outerPlanes}}
                 <button type="button" data-action="dispelOuter" {{#unless canEditScene}}disabled{{/unless}}>
@@ -492,6 +555,7 @@
                 <i class="fa-solid fa-power-off" aria-hidden="true"></i> {{localize "master-module.planarEffects.outer.planarReset"}}
             </button>
         </footer>
-    {{/if}}
+    {{/unless}}
+{{/unless}}
 </section>
 {{/if}}

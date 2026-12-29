@@ -1,7 +1,7 @@
 import {Constants as C, ROOT, localize} from "./requests/constants.js";
 import {onComponentSetup} from "./module-selector.js";
 import {applyProfile, profiles} from "./calendar-profiles.js";
-import {installZone, zoneInfo, regionId, mapping} from "./weather-report/calendaria.js";
+import {installZone, zoneInfo, regionId, mapping} from "./calendaria-zones.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 const component = "calendariaHelper";

@@ -188,6 +188,7 @@ test("a delayed old scene render cannot replace the Modern Arcadia clock after c
     game.scenes.active = scene;
     game.scenes.viewed = {...scene, id: "old", name: "old"};
     const app = new PlanarEffectsApp();
+    app.section = "planes";
     const started = Promise.withResolvers();
     const wait = Promise.withResolvers();
     app.capture = async ctx => {

@@ -118,7 +118,7 @@ test("Arcadia starts in Modern with a 24-minute cycle anchored to the current wo
     const scene = {id: "arcadia", getFlag: () => local, canUserModify: () => true, async update(changes) {
         for (const [path, value] of Object.entries(changes)) local[path.split(".").at(-1)] = value;
     }};
-    const settings = new Map([["planarEffectsScope", "scene"]]);
+    const settings = new Map([["planarEffectsScope", "scene"],["masterEffectsPolicy",{base:"auto"}]]);
     globalThis.game = {
         user: {isGM: true}, system: {id: "dnd5e"}, scenes: {active: scene},
         time: {worldTime: 0, calendar: {timeToComponents: () => ({hour: 17, minute: 42, second: 30})}},

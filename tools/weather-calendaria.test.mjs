@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {installZone, regionFor, zoneInfo} from "../scripts/weather-report/calendaria.js";
+import {installZone, regionId, zoneInfo} from "../scripts/calendaria-zones.js";
 
 import {risks} from "../scripts/planar-effects/weather-rules.js";
 function setup() {
@@ -51,8 +51,8 @@ test("Regional zones vary independently and never replace an edited zone", async
     await installZone(scene, "harptos", "wr-waterdeep");
     assert.equal(zones.length, 2);
     await installZone(scene, "harptos", "wr-cormyr");
-    const coast = zones.find(z => regionFor(z) === "waterdeep");
-    const inland = zones.find(z => regionFor(z) === "cormyr");
+    const coast = zones.find(z => z.id === regionId("waterdeep"));
+    const inland = zones.find(z => z.id === regionId("cormyr"));
     assert.notEqual(coast.id, inland.id);
     assert.notDeepEqual(coast.windDirections, inland.windDirections);
     assert.notDeepEqual(coast.temperatures, inland.temperatures);
@@ -60,7 +60,7 @@ test("Regional zones vary independently and never replace an edited zone", async
         inland.seasonOverrides.Midwinter.presets.snow.chance);
     coast.name = "My coast";
     await installZone(scene, "harptos", "wr-waterdeep");
-    assert.equal(zones.filter(z => regionFor(z) === "waterdeep").length, 1);
+    assert.equal(zones.filter(z => z.id === regionId("waterdeep")).length, 1);
     assert.equal(coast.name, "My coast");
 });
 

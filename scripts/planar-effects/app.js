@@ -1,5 +1,9 @@
-import {registerWeather, showWeather} from "./weather.js";
-import {changeTargets, initialTargets, targetContext} from "./targets.js";
+import {dashboard} from "./dashboard.js";
+import {Preferences,registerPreferences} from "./preferences.js";
+import {registerHistory,undoWeather} from "./history.js";
+import {policy,planeControl} from "./policy.js";
+import {registerWeather,saveExposure} from "./weather.js";
+import {changeTargets, initialTargets} from "./targets.js";
 import {registerPhysics} from "./physics.js";
 import {layerContext, layerOptions, selectGravity, toggleLayer, rollLayer} from "./layers.js";
 import {onComponentSetup} from "../module-selector.js";
@@ -23,7 +27,7 @@ import {
 } from "./outer-planes.js";
 import {
     activatePlane, canEditScene, flag, hadesModes, hasRestVariants, isDnd5e, label, report,
-    registerPlanarSettings, restBeforeKey, restoreLegacyHeroicRest, rollMode, rollsKey, rulesChanged,
+    registerPlanarSettings, restBeforeKey, restoreLegacyHeroicRest, rulesChanged,
     planarSettings, sceneEffects, scopeKey, setSceneEffect, setSceneEffects, viewedScene, worldScope
 } from "./state.js";
 import {registerPlayerLaws} from "./player-laws.js";
@@ -40,7 +44,6 @@ const visualPlanes = new Set(["hades", "arcadia"]);
 const dndPlanes = new Set([...visualPlanes, "ysgard", "mechanus", "acheron", "outlands"]);
 const focusKey = element => element?.dataset.uuid ?? element?.dataset.choice ?? (element?.dataset.plane ? `plane:${element.dataset.plane}` : element?.dataset.action ?? element?.name);
 const outerCards = [
-    {key: "dissonance", actions: [["dissonance", "checkDissonance"]]},
     {key: "celestia", plane: "mount-celestia", actions: [["celestia", "applyBless"], ["removeCelestia", "removeBless"]]},
     {key: "bytopia", plane: "bytopia", actions: [["bytopia", "pervasiveGood"], ["leaveBytopia", "leaveBytopia"]]},
     {key: "elysium", plane: "elysium", actions: [["elysium", "overwhelmingJoy"]]},
@@ -83,7 +86,20 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         position: {width: 930, height: "auto"},
         window: {title, icon, resizable: true},
         actions: {
-            weatherEffects() { return showWeather(); },
+            page(_event,button) {
+                this.section = button.dataset.page;
+                this.rulePlane = this.section==="catalog" ? planarSettings().outerPlane || "material" : undefined;
+                return this.render();
+            },
+            preferences() { return new Preferences().render({force:true}); },
+            approvePlane() {
+                const state = planarSettings();
+                if (state.outerPlane && planeControl(state)==="confirm") {
+                    return this.performSceneEffect("approval",state.approval===policy().revision ? "" : policy().revision);
+                }
+            },
+            undoWeather(_event,button) { return this.perform(()=>undoWeather(viewedScene(),button.dataset.id)); },
+            exposure(_event,button) { return this.perform(()=>saveExposure(this.element,button.dataset.op)); },
             recipients(_event, button) { return this.perform(() => changeTargets(button.dataset.choice, button.dataset.uuid)); },
             browsePlane(_event, button) { return this.browse(button.dataset.plane); },
             layerRoll(_event, button) { return this.perform(() => rollLayer(button.dataset.key)); },
@@ -94,7 +110,6 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 return this.perform(() => rollTrait(this.element, button));
             },
             chooseCurrent(_event, button) { return this.choosePlane(button.dataset.plane); },
-            sceneRules() { return this.browse(); },
             heroicRest() { return this.performSceneEffect("heroicRest", !sceneEffects().heroicRest); },
             ysgard() { return this.perform(() => reviveYsgard(viewedScene())); },
             mechanus() { return this.performSceneEffect("mechanus", !averageDamageEnabled(viewedScene())); },
@@ -147,7 +162,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     static PARTS = {body: {
         template: `${ROOT}/templates/planar-effects.hbs`,
-        scrollable: [".pe-workspace", ".pe-navigation", ".pe-roster", ".pe-pane", ".pe-sidebar"]
+        scrollable: [".pe-workspace", ".pe-navigation", ".me-page", ".pe-pane", ".pe-sidebar"]
     }};
 
     busy = false;
@@ -156,8 +171,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     arcadiaDraft;
     rulePlane;
     expandedDetails = new Set();
-    rosterOpen;
-    rosterObserver;
+    section = "overview";
     renderQueue = Promise.resolve();
 
     async render(...args) {
@@ -178,7 +192,13 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
 
     static refresh({timersOnly = false} = {}) {
         const app = this.#openApp;
-        if (app?.rendered && !app.busy && (!timersOnly || app.element.querySelector(".pe-timers"))) app.render().catch(report);
+        if (!app?.rendered || app.busy || (timersOnly && !app.element.querySelector(".pe-timers"))) return;
+        if (app.refreshScheduled) return;
+        app.refreshScheduled = true;
+        requestAnimationFrame(()=>{
+            app.refreshScheduled = false;
+            if (app.rendered && !app.busy && this.#openApp===app) app.render().catch(report);
+        });
     }
 
     async _prepareContext() {
@@ -188,19 +208,20 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         const isGM = game.user.isGM;
         const outerPlanes = dnd5e && isGM && outerPlanesAvailable();
         const settings = planarSettings(scene);
+        const main = dnd5e ? dashboard(scene,settings,this.section) : {planePage:true};
+        if (!main.planePage) return {...main,outerPlanes};
         const modern = settings.modernRules !== false;
         const sceneOptions = isGM && outerPlaneOptions(scene);
         const outlands = dnd5e && outlandsContext(scene);
         const directory = isGM && [
-            ...(outerPlanes ? [{planes: [{id: "general", name: label("layout.general")}]}] : []),
             ...sceneOptions.map(group => ({...group, planes: group.planes.filter(({id}) =>
                 outerPlanes || (dnd5e ? dndPlanes : visualPlanes).has(id))})).filter(group => group.planes.length)
         ];
         const entries = directory ? directory.flatMap(group => group.planes) : [];
         const current = entries.find(entry => entry.selected);
-        const plane = entries.find(entry => entry.id === this.rulePlane) ?? current ?? entries[0];
+        const plane = entries.find(entry => entry.id === this.rulePlane) ?? current ?? (this.rulePlane || !dnd5e ? entries[0] : undefined);
         if (plane) plane.open = true;
-        const card = outerPlanes && outerCards.find(entry => (entry.plane ?? "general") === plane?.id);
+        const card = outerPlanes && plane && outerCards.find(entry => entry.plane === plane.id);
         const actions = (card?.actions ?? []).map(([id, name, toggle]) => ({
             id, label: label(`outer.${name}`), toggle,
             disabled: id === "hunter" && state.outerPlane !== "beastlands",
@@ -211,17 +232,12 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             : state.arcadiaPausedMinute ?? 360);
         const phase = modernArcadiaPhase(state);
         return {
-            weatherAvailable: Boolean(game.modules?.get("calendaria")?.active),
-            operating: !dnd5e || !this.rulePlane,
-            recipients: targetContext(scene, settings),
-            targetButtons: [["only","pick"], ["except","exclude"], ["all","allButton"], ["none","noneButton"]]
-                .map(([id, key]) => ({id, name: label("targets." + key)})),
+            ...main, operating: !dnd5e || (!this.rulePlane && main.running),
             physical: settings.physicalRules !== false, showLaws: Boolean(settings.showLaws),
             classic: settings.classicRules === true, modern,
-            generalAutomatic: rollMode("general") === "automatic",
-            catalogPlane: plane?.id, model: settings.gravityOverride,
-            dissonanceEnabled: settings.dissonanceRules !== false,
-            showDissonance: plane && plane === current && [...planeGroups.upper, ...planeGroups.lower].includes(plane.id),
+            model: settings.gravityOverride,
+            disControl: policy().dissonance !== "reference", dissonanceEnabled: settings.dissonanceRules !== false,
+            dissonancePlane: plane && [...planeGroups.upper, ...planeGroups.lower].includes(plane.id),
             layer: plane && layerContext(plane.id, settings),
             home: dnd5e && !this.rulePlane, atlas: dnd5e && atlasContext(plane?.id, settings),
             isGM, dnd5e, sceneName: scene?.name, canEditScene: canEditScene(scene),
@@ -234,13 +250,11 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
             outerPlanes, sceneOptions, directory, outlands,
             pane: plane && {
                 hasDetails: Boolean(card || dndPlanes.has(plane.id)),
-                canActivate: dnd5e && plane.id !== "general" && plane !== current && canEditScene(scene),
+                canActivate: dnd5e && plane !== current && canEditScene(scene),
                 id: plane.id, name: plane.name, onScene: plane === current,
-                automaticRolls: rollMode(plane.id) === "automatic",
-                image: !["general", ...planeGroups.special].includes(plane.id) && planeImage(plane.id),
-                topic: plane.id === "general" && label("outer.dissonance"),
+                image: !planeGroups.special.includes(plane.id) && planeImage(plane.id),
                 hint: card && label(`outer.${card.key}Hint`), actions,
-                timers: outerPlanes && planarVisitTimers(plane.id),
+                timers: main.running && !this.rulePlane && outerPlanes && planarVisitTimers(plane.id),
                 details: card || dndPlanes.has(plane.id) ? label(`ruleDetails.${card?.key ?? plane.id}`).split("\n\n") : [],
                 detailsOpen: this.expandedDetails.has(plane.id),
                 arcadiaModern: arcadiaLightingMode(state) === "modern",
@@ -260,25 +274,19 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     _onRender(context, options) {
         super._onRender(context, options);
         placeSettingsWindow(this);
-        const view = [viewedScene()?.id, context.home, context.pane?.id].join("/");
+        const view = [viewedScene()?.id, context.section, context.pane?.id].join("/");
         if (view !== this.lastView) {
             this.element.querySelector(".pe-pane")?.scrollTo(0, 0);
             this.element.querySelector(".pe-workspace")?.scrollTo(0, 0);
+            this.element.querySelector(".me-page")?.scrollTo(0,0);
             this.lastView = view;
         }
         this.element.querySelector(".pe-rule-details")?.addEventListener("toggle", event => {
             if (event.currentTarget.open) this.expandedDetails.add(context.pane.id);
             else this.expandedDetails.delete(context.pane.id);
         });
-        this.rosterObserver?.disconnect();
-        const roster = this.element.querySelector(".pe-targets");
-        if (roster) {
-            const container = this.element.querySelector(".pe-content");
-            const layout = () => { roster.open = this.rosterOpen ?? (container.clientWidth > 620); };
-            layout();
-            this.rosterObserver = new ResizeObserver(layout);
-            this.rosterObserver.observe(container);
-            roster.querySelector("summary").addEventListener("click", () => { this.rosterOpen = !roster.open; });
+        for (const input of this.element.querySelectorAll("[data-condition]")) {
+            input.addEventListener("change",()=>this.perform(()=>saveExposure(this.element,"edit")).catch(report));
         }
         const nav = this.element.querySelector(".pe-navigation");
         const current = nav?.querySelector('[aria-current="true"]');
@@ -330,7 +338,7 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         this.element.querySelectorAll("[data-edition]").forEach(input => {
             input.addEventListener("change", () => {
                 const key = input.dataset.edition;
-                if (["physicalRules", "showLaws", "modernRules", "classicRules", "alignmentRules", "dissonanceRules"].includes(key)) this.performSceneEffect(key, input.checked).catch(report);
+                if (["physicalRules", "showLaws", "modernRules", "classicRules", "dissonanceRules"].includes(key)) this.performSceneEffect(key, input.checked).catch(report);
             });
         });
         this.element.querySelector('[name="planarScope"]')?.addEventListener("change", event => {
@@ -343,12 +351,6 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
                 this.rulePlane = undefined;
             }).catch(report);
         });
-        this.element.querySelectorAll('[name="planarRollMode"], [name="generalRollMode"]').forEach(input => input.addEventListener("change", event => {
-            const mode = event.target.value;
-            const plane = input.name === "generalRollMode" ? "general" : context.pane?.id;
-            if (!game.user.isGM || !plane || !["manual", "automatic"].includes(mode)) return;
-            this.perform(() => game.settings.set(C.ID, rollsKey, {...game.settings.get(C.ID, rollsKey), [plane]: mode})).catch(report);
-        }));
         this.element.querySelector("select[name='rulePlane']")?.addEventListener("change", event => {
             this.browse(event.target.value).catch(report);
         });
@@ -407,7 +409,6 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
     }
 
     _onClose(options) {
-        this.rosterObserver?.disconnect();
         clearInterval(this.timer);
         if (PlanarEffectsApp.#openApp === this) PlanarEffectsApp.#openApp = undefined;
         super._onClose(options);
@@ -418,14 +419,16 @@ export class PlanarEffectsApp extends HandlebarsApplicationMixin(ApplicationV2) 
         if (!isOuterPlane(plane) || !canEditScene(scene)) return;
         return this.perform(async () => {
             await this.pausedSeek;
+            if (viewedScene()!==scene) return;
             await activatePlane(scene, plane, initialTargets(scene, planarSettings(scene)));
+            this.section = "planes";
             this.arcadiaDraft = undefined;
             this.rulePlane = undefined;
         });
     }
 
     async browse(plane) {
-        if (!game.user.isGM || (plane !== undefined && plane !== "general" && !isOuterPlane(plane))) return;
+        if (!game.user.isGM || (plane !== undefined && !isOuterPlane(plane))) return;
         return this.perform(() => { this.rulePlane = plane; });
     }
 
@@ -526,7 +529,11 @@ Hooks.once("init", () => {
 });
 
 onComponentSetup("planarEffects", () => {
-    registerWeather();
+    if (isDnd5e()) {
+        registerPreferences();
+        registerHistory(()=>PlanarEffectsApp.refresh());
+        registerWeather(()=>PlanarEffectsApp.refresh());
+    }
     game.settings.registerMenu(C.ID, "planarEffects", {
         name: title, label: `${C.ID}.menus.open`, icon, type: PlanarEffectsApp, restricted: true
     });
@@ -534,15 +541,23 @@ onComponentSetup("planarEffects", () => {
     registerCanvasEffects(flagPath);
     for (const event of ["createToken", "deleteToken", "updateToken", "controlToken"]) {
         Hooks.on(event, (token, changes) => {
+            if (token?.parent && token.parent.id!==viewedScene()?.id) return;
             if (event === "updateToken" && !["actorId", "actorLink", "name"].some(key => key in changes)) return;
             if (event === "controlToken" && (planarSettings().targetMode || planarSettings().outerPlane)) return;
             PlanarEffectsApp.refresh();
         });
     }
+    Hooks.on("updateActor",(actor,changes)=>{
+        if ((changes.name || changes.img || changes.system?.details?.alignment!==undefined ||
+             changes.system?.attributes?.exhaustion!==undefined) &&
+             viewedScene()?.tokens.some(t=>t.actor?.uuid===actor.uuid)) PlanarEffectsApp.refresh();
+    });
     Hooks.on("canvasReady", () => PlanarEffectsApp.refresh());
     Hooks.on(rulesChanged, () => PlanarEffectsApp.refresh());
     Hooks.on("updateScene", (scene, changes) => {
-        if (scene.id === viewedScene()?.id || "active" in changes) PlanarEffectsApp.refresh();
+        if ("active" in changes || (scene.id === viewedScene()?.id &&
+            (changes.name || changes.flags?.[C.ID]?.[flag] || changes.flags?.[C.ID]?.weatherExposure ||
+             changes.flags?.calendaria || Object.keys(changes).some(k=>k.startsWith("flags."))))) PlanarEffectsApp.refresh();
     });
     for (const hook of ["createSetting", "updateSetting"]) {
         Hooks.on(hook, setting => {
@@ -552,7 +567,7 @@ onComponentSetup("planarEffects", () => {
     Hooks.on("updateWorldTime", () => PlanarEffectsApp.refresh({timersOnly: true}));
     for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
         Hooks.on(hook, effect => {
-            if (["bytopia", "nineHells", "mechanusOrder", "abyss"].includes(effectState(effect)?.kind)) PlanarEffectsApp.refresh();
+            if (effectState(effect)) PlanarEffectsApp.refresh();
         });
     }
 

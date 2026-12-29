@@ -26,7 +26,9 @@ test("Weather hooks are passive by default, respect GM approvals, scene exposure
         async update(changes){this.system.attributes.exhaustion = changes["system.attributes.exhaustion"];}
     };
     const flag = {entries:[[actor.uuid,{exposed:true}]],start:0};
-    const scene = {id:"s",tokens:[{actor}],getFlag:(_,key)=>key==="weatherExposure"?flag:undefined};
+    const flags = {weatherExposure:flag};
+    const scene = {id:"s",tokens:[{actor}],getFlag:(_,key)=>flags[key],
+        setFlag:async(_,key,value)=>{ flags[key]=value; }};
     const weather = {temperature:-20,id:"snow",wind:{speed:3},precipitation:{intensity:1}};
     globalThis.foundry = {applications:{api:{ApplicationV2:class {},HandlebarsApplicationMixin:x=>x,
         DialogV2:{confirm:async()=>{ prompts++; return accepted; }}}},utils:{escapeHTML:x=>x}};
@@ -81,9 +83,24 @@ test("Weather hooks are passive by default, respect GM approvals, scene exposure
     values.weatherMode_cold = "auto";
     await tick(0);
     await tick(2);
-    assert.equal(prompts,2);
+    assert.equal(prompts,3);
     assert.equal(actor.system.attributes.exhaustion,3);
+    // Exposure survives a reload, a roster edit and a declined day of travel.
+    await tick(0.5);
+    flag.entries.push(["Actor.2",{exposed:false}]);
+    const reloaded = await import("../scripts/planar-effects/weather.js?reload");
+    reloaded.registerWeather();
+    values.weatherMode_cold = "auto";
+    hooks.canvasReady();
+    await tick(0.5);
+    assert.equal(rolls,4);
+    accepted = false;
+    await tick(24);
+    assert.equal(prompts,4);
+    assert.equal(rolls,4);
+    await tick(0);
+    assert.equal(prompts,4);
     values.weatherMode_cold = "reference";
     await tick(3);
-    assert.equal(rolls,3);
+    assert.equal(rolls,4);
 });

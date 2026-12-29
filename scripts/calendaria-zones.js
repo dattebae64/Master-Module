@@ -1,5 +1,5 @@
-import {regions} from "./regions.js";
-import {calendarSeason} from "./weather.js";
+import {regions} from "./weather-report/regions.js";
+import {calendarSeason} from "./weather-report/weather.js";
 
 
 const api = () => globalThis.CALENDARIA?.api;
@@ -73,7 +73,6 @@ export async function installZone(scene, calendarId, choice) {
 }
 
 export const regionId = region => "wr-" + region.toLowerCase();
-export const regionFor = zone => Object.keys(mapping).find(region => regionId(region) === zone?.id);
 
 // Illustrative regional variation on the native climate template, editable in Calendaria.
 const geography = {

@@ -69,6 +69,15 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
                 const remaining = this.steps.find(step => this.statuses[step.key] !== "done");
                 return this.navigate(remaining?.key ?? this.steps[0]?.key);
             },
+            async weatherRegions(_event, button) {
+                if (this.current !== "weather" || button.disabled) return;
+                button.disabled = true;
+                try {
+                    const {addZones} = await import("./weather-report/panel.js");
+                    const calendar = globalThis.CALENDARIA?.api?.getActiveCalendar?.();
+                    if (await addZones(true, calendar?.metadata?.id)) await this.activePane?.render();
+                } finally { button.disabled = false; }
+            },
             retry() { return this.loadPane(); }
         }
     };
@@ -102,6 +111,8 @@ class CalendariaHelper extends HandlebarsApplicationMixin(ApplicationV2) {
             if (step.skipped) skipped++;
         }
         if (current) {
+            current.regions = current.key === "weather" && game.system.id === "dnd5e"
+                && game.settings.get(C.ID, "components")?.weatherReport !== false;
             const instructions = text("steps." + current.key);
             current.instructions = instructions === C.ID + "." + component + ".steps." + current.key ? [text("extraGuide")] : instructions.split("\n");
         }

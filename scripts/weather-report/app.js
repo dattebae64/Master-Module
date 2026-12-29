@@ -1,4 +1,5 @@
-import {integrated, currentDay, installZones, zoneInfo, zoneNormals, sendWeather} from "./calendaria.js";
+import {integrated} from "./calendaria.js";
+import {openPicker, registerPanel} from "./panel.js";
 import {bindRuleSearch, legacyAdvisories, legacyGuide} from "./rules-2014.js";
 import {clock, installDaylight, worldRegion} from "./daylight.js";
 import {
@@ -89,10 +90,7 @@ async function writeSceneWeather(scene, next) {
     return Boolean(updated && scene.weather === effect);
 }
 
-function dateNow() {
-    const day = calendarDay(game.time, name => game.i18n.localize(name));
-    return integrated() ? currentDay(day) : day;
-}
+const dateNow = () => calendarDay(game.time, name => game.i18n.localize(name));
 const viewedScene = () => globalThis.canvas?.scene ?? game.scenes.viewed;
 const canEdit = scene => game.user.isGM && scene?.canUserModify(game.user, "update");
 const stateOf = scene => scene.getFlag(C.ID, key) ?? scene.getFlag(C.ID, "masterWeather");
@@ -131,8 +129,6 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         classes: ["weather-report"],
         window: {title, icon, frame: false, positioned: false},
         actions: {
-            installZones() { return this.configureZone(true); },
-            bindZone() { return this.configureZone(false); },
             audio() {
                 if (this.busy || this.page !== "forecast") return;
                 this.config.audio = !this.config.audio;
@@ -159,7 +155,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     listeners = new AbortController();
 
     async render(...args) {
-        if (!game.user.isGM) return this;
+        if (integrated() || !game.user.isGM) return this;
         if (!this.scene) {
             if (WeatherReport.instance) {
                 WeatherReport.instance.bringToFront();
@@ -173,8 +169,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             this.calendar = dateNow();
             this.snapshot = snapshot(this.scene);
             this.saved = stateOf(this.scene);
-            const savedConfig = integrated() ? this.scene.getFlag(C.ID, "weatherPlus") : this.saved?.config;
-            this.config = preferences(savedConfig, game.settings.get("dnd5e", "rulesVersion") === "legacy");
+            this.config = preferences(this.saved?.config, game.settings.get("dnd5e", "rulesVersion") === "legacy");
             if (this.canRestore && this.saved.day === this.calendar.day) {
                 this.dice = this.saved.dice;
                 this.conditions = this.saved.conditions;
@@ -182,11 +177,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (this.dice && !this.conditions && this.config.edition === "2024" && !this.saved.weatherTable
                     && [this.dice.wind, this.dice.precipitation].some(n => n === 13 || n === 14)) this.dirty = true;
             }
-            if (integrated()) {
-                this.calendarId = zoneInfo(this.scene).calendar;
-                if (!savedConfig) this.useRegion(worldRegion());
-                this.chooseZone(!savedConfig);
-            } else this.useRegion(worldRegion());
+            this.useRegion(worldRegion());
             WeatherReport.instance = this;
         }
         try {
@@ -203,48 +194,8 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.dice) this.dirty = true;
     }
 
-    chooseZone(suggest) {
-        const info = zoneInfo(this.scene, this.config.region);
-        this.zone = (suggest && info.suggestion ? info.recommended : info.active) ?? "";
-        if (suggest) this.useZoneNormals(info);
-    }
-
-    useZoneNormals(info) {
-        if (this.config.region !== "custom") return;
-        const normals = zoneNormals(info.zones.find(z => z.id === this.zone));
-        if (normals) this.config = preferences({...this.config, normals});
-    }
-
-    async configureZone(install) {
-        if (!integrated() || this.busy || !canEdit(this.scene) || this.scene !== viewedScene()) return;
-        const info = zoneInfo(this.scene);
-        if (!this.calendarId || this.calendarId !== info.calendar) return ui.notifications.warn(label("changed"));
-        this.busy = true;
-        this.element.setAttribute("aria-busy", "true");
-        try {
-            if (install) {
-                if (!await installZones(this.scene, this.calendarId)) ui.notifications.warn(label("plus.failed"));
-                if (!this.zone) this.chooseZone(true);
-            } else {
-                if (!info.zones.some(z => z.id === this.zone)) return;
-                await this.scene.update({
-                    "flags.calendaria.climateZoneOverride": this.zone,
-                    ["flags." + C.ID + ".weatherPlus"]: this.config
-                });
-                if (zoneInfo(this.scene).active !== this.zone) ui.notifications.warn(label("plus.failed"));
-                else ui.notifications.info(label("plus.saved"));
-            }
-        } catch (reason) {
-            error(reason);
-        } finally {
-            this.busy = false;
-            this.element?.removeAttribute("aria-busy");
-            await this.refresh('[name="zone"]');
-        }
-    }
-
     get canRestore() {
-        return !integrated() && Boolean((this.saved?.dice || this.saved?.conditions) && this.saved.effect === this.scene.weather);
+        return Boolean((this.saved?.dice || this.saved?.conditions) && this.saved.effect === this.scene.weather);
     }
 
     async _prepareContext() {
@@ -257,11 +208,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             : wind === "strong" ? "wind" : "cloud-sun";
         const seasonName = config.season === "auto" && calendar.name ? calendar.name : label("season." + season);
         const legacy = config.edition === "2014";
-        const plus = integrated();
-        const info = plus && zoneInfo(this.scene, config.region);
-        const target = plus && info.zones.find(z => z.id === this.zone);
-        const bound = target && info.active === target.id;
-        const light = plus ? {} : lightingContext(this.scene);
+        const light = lightingContext(this.scene);
         const {sun} = light;
         if (this.page === "lighting") this.lightSnapshot = JSON.stringify(lightingConfig(this.scene));
         const profile = regions[config.region];
@@ -283,12 +230,6 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         const type = precipitation && precipitation !== "none" ? form + "." + precipitation : "none";
         return {
-            plus, suggestion: info.suggestion, missing: info.missing?.length,
-            unavailable: plus && (!info.ready || !info.calendar),
-            inactive: plus && this.scene !== game.scenes.active,
-            zones: info.zones?.map(z => ({value: z.id, name: game.i18n.localize(z.name), selected: z === target})),
-            target, needsBinding: target && (!bound ||
-                JSON.stringify(this.scene.getFlag(C.ID, "weatherPlus")) !== JSON.stringify(config)),
             legacyGuide: legacyGuide(config.edition, this.page, game.i18n.lang),
             lighting: this.page === "lighting", light,
             lightStatus: label("light." + (light.enabled ? light.block ? "paused" : "auto" : "manual")),
@@ -299,7 +240,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             rawCelsius: result.celsius, editC: Number(result.celsius.toFixed(1)), editF: Number(result.fahrenheit.toFixed(1)),
             winds: options(winds, wind ?? "none", "wind"),
             precipitations: options(precipitationTypes, type, "precipitation"),
-            showAudio: !plus && this.page === "forecast",
+            showAudio: this.page === "forecast",
             audioHint: label(config.audio ? "mute" : "unmute"),
             help: this.page === "help", climate: this.page === "climate", scene: this.scene.name,
             calendar, seasonName, config, legacy, symbol, wet, notes, extreme,
@@ -311,10 +252,9 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
             limited: result.limited,
             rolledC: conditions ? null : number(result.rolledC),
             adjustment: config.adjustment ? number(config.adjustment) : null,
-            status: label(!hasForecast ? "baseline" : this.dirty ? "preview" : plus ? "plus.applied" : "applied"),
+            status: label(!hasForecast ? "baseline" : this.dirty ? "preview" : "applied"),
             celsius: number(result.celsius), fahrenheit: number(result.fahrenheit),
-            rows: hasForecast && readings(result, dice), canApply: hasForecast && this.dirty
-                && (!plus || (info.ready && bound && this.scene === game.scenes.active)),
+            rows: hasForecast && readings(result, dice), canApply: hasForecast && this.dirty,
             canRestore: this.canRestore, editions: options(editions, config.edition, "edition"),
             climates: options(Object.keys(climates), config.climate, "climate"),
             seasons: options(["auto", ...seasons], config.season, "season"),
@@ -372,12 +312,6 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 c.value = f.validity.valid ? this.editCelsius.toFixed(1) : "";
             });
         }
-        root.querySelector('[name="zone"]')?.addEventListener("change", event => {
-            this.zone = event.target.value;
-            this.useZoneNormals(zoneInfo(this.scene));
-            this.dirty = true;
-            this.refresh('[name="zone"]').catch(error);
-        });
         for (const name of ["edition", "region"]) {
             const selector = '[name="' + name + '"]';
             root.querySelector(selector)?.addEventListener("change", event => {
@@ -423,7 +357,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     changePage(page) {
-        if (this.busy || (integrated() && ["editor", "lighting"].includes(page))) return;
+        if (this.busy) return;
         const previous = this.page;
         this.page = page === previous ? "forecast" : page;
         if (this.page === "editor") return this.refresh('[name="celsius"]');
@@ -456,7 +390,7 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
     }
 
     async saveLighting(enable) {
-        if (integrated() || this.busy || this.page !== "lighting" || !canEdit(this.scene)) return;
+        if (this.busy || this.page !== "lighting" || !canEdit(this.scene)) return;
         if (enable) {
             for (const input of this.element.querySelectorAll(".wr-lighting input")) if (!input.reportValidity()) return;
         }
@@ -480,10 +414,9 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
         this.busy = true;
         this.element.setAttribute("aria-busy", "true");
         try {
-            if (!integrated()) await game.settings.set(C.ID, "weatherRegion", value);
+            await game.settings.set(C.ID, "weatherRegion", value);
             this.conditions = null;
             this.useRegion(value);
-            if (integrated()) this.chooseZone(true);
             this.dirty = true;
         } finally {
             this.busy = false;
@@ -535,15 +468,6 @@ class WeatherReport extends HandlebarsApplicationMixin(ApplicationV2) {
                 this.dice = await rollWeather(this.dice, stat);
                 this.conditions = null;
                 this.dirty = true;
-            } else if (integrated()) {
-                if (action !== "apply" || (!this.dice && !this.conditions) || !this.dirty) return;
-                const result = forecast(this.config, this.calendar, this.dice, this.conditions);
-                if (!await sendWeather(this.scene, this.calendarId, this.zone, result, this.config.edition)) {
-                    ui.notifications.warn(label("plus.failed"));
-                } else {
-                    this.dirty = false;
-                    ui.notifications.info(label("plus.sent"));
-                }
             } else {
                 const restore = action === "restore";
                 if (restore ? !this.canRestore : (!this.dice && !this.conditions) || !this.dirty) return;
@@ -607,6 +531,7 @@ class WeatherReportSettings extends ModuleSettingsMenu {
         actions: {
             openWeatherReport() {
                 if (!game.user.isGM) return;
+                if (integrated()) return openPicker();
                 const current = WeatherReport.instance;
                 if (current?.rendered) return current.bringToFront();
                 return new WeatherReport().render({force: true}).catch(error);
@@ -652,25 +577,18 @@ onComponentSetup(key, () => {
         Hooks.on("updateWorldTime", installDaylight);
         registerLighting();
     } else {
-        Hooks.on("renderApplicationV2", (app, html) => {
-            if (app.id !== "calendaria-weather-picker" || !game.user.isGM || html.querySelector(".wr-launch")) return;
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "wr-launch";
-            button.textContent = label("plus.title");
-            button.addEventListener("click", () => WeatherReportSettings.DEFAULT_OPTIONS.actions.openWeatherReport());
-            html.querySelector(".window-content")?.prepend(button);
-        });
+        registerPanel();
     }
     game.settings.registerMenu(C.ID, key, {
         name: plus ? C.ID + ".weatherReport.plus.title" : title, label: C.ID + ".menus.open",
         hint: C.ID + "." + key + (plus ? ".plus.hint" : ".settingsHint"),
         icon, type: WeatherReportSettings, restricted: true
     });
+    if (plus) return;
     Hooks.on("dnd5e.prepareCalendarButtons", (_hud, buttons) => {
         if (!game.user.isGM || buttons.some(button => button.action === key)) return;
         buttons.push({
-            action: key, icon, position: "end", tooltip: label(plus ? "plus.title" : "title"),
+            action: key, icon, position: "end", tooltip: label("title"),
             onClick(event) {
                 const anchor = event.target?.closest?.("button");
                 if (anchor && game.tooltips?.element === anchor) game.tooltips.deactivate();

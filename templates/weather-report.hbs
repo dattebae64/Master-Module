@@ -1,6 +1,6 @@
-<section class="wr-box" aria-label="Weather Report{{#if plus}}+ Calendaria Edition{{/if}}">
+<section class="wr-box" aria-label="Weather Report">
     <header class="wr-head">
-        <h2><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Weather Report{{#if plus}}+{{/if}}</h2>
+        <h2><i class="fa-solid fa-cloud-sun" aria-hidden="true"></i> Weather Report</h2>
         {{#if showAudio}}
             <button type="button" data-action="audio" aria-pressed="{{#if config.audio}}true{{else}}false{{/if}}"
                 aria-label="{{localize "master-module.weatherReport.audio"}}" title="{{audioHint}}">
@@ -67,14 +67,14 @@
             </div>
             <p>{{localize "master-module.weatherReport.regionalHelp"}}</p>
             <p>{{localize "master-module.weatherReport.chaosHelp"}}</p>
-            {{#unless plus}}<p>{{localize "master-module.weatherReport.audioHelp"}}</p>{{/unless}}
+            <p>{{localize "master-module.weatherReport.audioHelp"}}</p>
             {{#each rules}}
                 <details>
                     <summary>{{name}}</summary>
                     <p>{{text}}</p>
                 </details>
             {{/each}}
-            {{#unless plus}}<p class="wr-muted">{{localize "master-module.weatherReport.manual"}}</p>{{/unless}}
+            <p class="wr-muted">{{localize "master-module.weatherReport.manual"}}</p>
             <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.back"}}</button>
         </div>
     {{else if lighting}}
@@ -185,7 +185,7 @@
                     {{#each forms}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
-            <p class="wr-muted">{{#if plus}}{{localize "master-module.weatherReport.plus.tip"}}{{else}}{{localize "master-module.weatherReport.climateTip"}}{{/if}}</p>
+            <p class="wr-muted">{{localize "master-module.weatherReport.climateTip"}}</p>
             <footer>
                 <button type="button" data-action="page" data-page="forecast">{{localize "master-module.weatherReport.cancel"}}</button>
                 <button class="wr-primary" type="button" data-action="done">{{localize "master-module.weatherReport.done"}}</button>
@@ -200,38 +200,13 @@
                 </select>
             </div>
             <label class="wr-region">
-                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{#if plus}}{{localize "master-module.weatherReport.plus.region"}}{{else}}{{localize "master-module.weatherReport.regionLabel"}}{{/if}}</span>
+                <span><i class="fa-solid fa-location-dot" aria-hidden="true"></i> {{localize "master-module.weatherReport.regionLabel"}}</span>
                 <select name="region">
                     {{#if manualMode}}<option selected disabled value="manual">Master Weather</option>{{/if}}
                     <option value="chaos" {{#if chaos}}selected{{/if}}>{{localize "master-module.weatherReport.chaos"}}</option>
                     {{#each regions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
                 </select>
             </label>
-            {{#if plus}}
-                <div class="wr-plus">
-                    <strong>Calendaria Edition</strong>
-                    {{#if unavailable}}
-                        <p>{{localize "master-module.weatherReport.plus.failed"}}</p>
-                    {{else}}
-                        <label class="wr-region">
-                            <span>{{localize "master-module.weatherReport.plus.zone"}}</span>
-                            <select name="zone">
-                                {{#unless target}}<option selected disabled value="">—</option>{{/unless}}
-                                {{#each zones}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{name}}</option>{{/each}}
-                            </select>
-                        </label>
-                        {{#if suggestion}}<p class="wr-muted">{{localize "master-module.weatherReport.plus.suggest"}} · {{suggestion}}</p>{{/if}}
-                        {{#if missing}}
-                            <button type="button" data-action="installZones">{{localize "master-module.weatherReport.plus.install"}} ({{missing}})</button>
-                        {{/if}}
-                        {{#if needsBinding}}
-                            <button type="button" data-action="bindZone">{{localize "master-module.weatherReport.plus.bind"}}</button>
-                        {{/if}}
-                        {{#if inactive}}<p>{{localize "master-module.weatherReport.plus.inactive"}}</p>{{/if}}
-                        <p class="wr-muted">{{#if legacy}}{{localize "master-module.weatherReport.plus.day"}}{{else}}{{localize "master-module.weatherReport.plus.period"}}{{/if}} {{localize "master-module.weatherReport.plus.scope"}}</p>
-                    {{/if}}
-                </div>
-            {{else}}
             <button type="button" class="wr-sun" data-action="page" data-page="lighting" title="{{localize "master-module.weatherReport.light.title"}}">
                 <span class="wr-location"><strong>{{localize "master-module.weatherReport.light.title"}}</strong><span>{{lightStatus}} <i class="fa-solid fa-angle-right" aria-hidden="true"></i></span></span>
                 {{#if sunrise}}
@@ -241,7 +216,6 @@
                     </span>
                 {{/if}}
             </button>
-            {{/if}}
             <div class="wr-sky {{#if wet}}wr-wet{{/if}} {{#if extreme}}wr-{{extreme}}{{/if}}" aria-live="polite">
                 <div class="wr-date">
                     <span>{{seasonName}}{{#if calendar.date}} · {{calendar.date}}{{/if}}</span>
@@ -299,7 +273,7 @@
                     {{#if manualMode}}{{localize "master-module.weatherReport.roll"}}{{else if rows}}{{localize "master-module.weatherReport.again"}}{{else}}{{localize "master-module.weatherReport.roll"}}{{/if}}
                 </button>
                 <button type="button" class="{{#if canApply}}wr-primary{{/if}}" data-action="apply" {{#unless canApply}}disabled{{/unless}}>
-                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{#if plus}}{{localize "master-module.weatherReport.plus.send"}}{{else}}{{localize "master-module.weatherReport.apply"}}{{/if}}
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> {{localize "master-module.weatherReport.apply"}}
                 </button>
             </footer>
             {{#if canRestore}}

@@ -1,0 +1,7 @@
+<section style="overflow:auto">
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button type="button" data-action="schedule">{{localize "master-module.almanac.schedule"}}</button>
+        <button type="button" data-action="cycles">{{localize "master-module.almanac.cycles"}}</button>
+    </div>
+    {{#each sections}}<details style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:bold">{{title}}</summary>{{{html}}}</details>{{/each}}
+</section>

@@ -169,7 +169,13 @@
             "search": "Find a setting or module"
         },
         "almanac": {
-            "title": "Calendaria Almanac",
+            "title": "Calendaria+",
+            "guide": "Sigil · GM guide (RU)",
+            "schedule": "Schedules",
+            "cycles": "Rare events",
+            "install": "Add selected",
+            "activate": "Select Planescape · Сигил in Calendaria.",
+            "result": "Added {added}. Already present {skipped}.",
             "add": "Add Outlands",
             "hint": "Add a zone with all weather presets to this calendar? The first zone becomes the default.",
             "failed": "Check the calendar and Calendaria error log."

@@ -1,3 +1,6 @@
+import {registerGuide} from "./calendaria/events.js";
+import {sigil} from "./calendaria/sigil.js";
+import {localizeCalendars} from "./calendaria/translate.js";
 import {onComponentSetup} from "./module-selector.js";
 import {localize} from "./requests/constants.js";
 import {planescapeCalendar, planescapeId, outlandsZone, outlandsId} from "./almanac-data.js";
@@ -8,15 +11,29 @@ const hasZone = api => api.getCalendarZones().some(zone=>zone.id===outlandsId);
 let creating = false;
 
 function failure(error) {
-    console.error("Calendaria Almanac",error);
+    console.error("Calendaria+",error);
     if (game.user.isGM) ui.notifications.error(text("failed"));
 }
 
 async function register(api) {
-    if (api.getAllCalendars().has(planescapeId)) return;
+    const calendars = api.getAllCalendars();
+    if (calendars.has(sigil.id) && calendars.has(planescapeId)) return;
     const presets = await api.getWeatherPresets();
-    const calendar = planescapeCalendar(russian(),presets);
-    if (!await api.addCalendar(planescapeId,calendar)) throw Error("Calendar registration failed");
+    if (!calendars.has(sigil.id)) {
+        // Calendaria stores notes separately. Only the GM installs them from the guide.
+        const {notes,...calendar} = structuredClone(sigil);
+        calendar.metadata.id = calendar.id;
+        calendar.metadata.system = "Planescape";
+        const zone = outlandsZone(presets,Object.values(calendar.seasons.values),russian());
+        calendar.weather = {activeZone:zone.id,zones:{outlands00000000:zone}};
+        if (!await api.addCalendar(calendar.id,calendar)) throw Error("Sigil registration failed");
+    }
+    // Existing worlds may still reference the 16.0 calendar and its journal.
+    if (!calendars.has(planescapeId)) {
+        const previous = planescapeCalendar(russian(),presets);
+        previous.name += " (16.0)";
+        if (!await api.addCalendar(planescapeId,previous)) throw Error("Legacy calendar registration failed");
+    }
 }
 
 async function addZone(api, app) {
@@ -36,6 +53,8 @@ async function addZone(api, app) {
 
 onComponentSetup("almanac",()=>{
     if (!game.modules.get("calendaria")?.active) return;
+    registerGuide();
+    if (russian()) localizeCalendars();
     const start = () => {
         const api = globalThis.CALENDARIA?.api;
         if (api?.addCalendar) register(api).catch(failure);
